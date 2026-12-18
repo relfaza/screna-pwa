@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: healio-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: healio
+      POSTGRES_PASSWORD: healio_password_2026
+      POSTGRES_DB: healio_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - healio_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U healio -d healio_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  healio_pgdata:

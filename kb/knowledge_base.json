@@ -1,0 +1,684 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-18",
+  "disclaimer": "Healio adalah alat bantu skrining awal dan edukasi, bukan pengganti pemeriksaan oleh tenaga medis. Hasil skrining bukan diagnosis. Bila Anda merasa kondisi memburuk atau ragu, segera hubungi fasilitas kesehatan terdekat atau layanan darurat 119.",
+  "triageLevels": [
+    {
+      "code": "T1",
+      "name": "Gawat Darurat",
+      "colorHex": "#C62828",
+      "bgHex": "#FDECEA",
+      "timeframe": "Segera (Saat Ini Juga)",
+      "recommendation": "Segera ke IGD atau hubungi 119. Jangan makan/minum, jangan minum pencahar atau antinyeri tanpa arahan tenaga medis.",
+      "reminderHours": null,
+      "dontList": [
+        "Jangan menunda keberangkatan ke IGD atau menunggu gejala reda sendiri.",
+        "Jangan makan atau minum apa pun terlebih dahulu bila dicurigai apendisitis (radang usus buntu).",
+        "Jangan minum obat pencahar, obat antinyeri kuat, atau jamu tanpa arahan dokter IGD.",
+        "Jangan mengompres perut yang nyeri hebat dengan air panas."
+      ]
+    },
+    {
+      "code": "T2",
+      "name": "Perlu Konsultasi Dokter",
+      "colorHex": "#E08E0B",
+      "bgHex": "#FFF4E0",
+      "timeframe": "Dalam 24–72 jam",
+      "recommendation": "Konsultasi ke dokter atau puskesmas dalam 24–72 jam untuk evaluasi medis lebih lanjut.",
+      "reminderHours": 12,
+      "dontList": [
+        "Jangan menggunakan obat antinyeri golongan NSAID tanpa anjuran dokter.",
+        "Jangan mengabaikan gejala bila muncul tanda bahaya baru."
+      ]
+    },
+    {
+      "code": "T3",
+      "name": "Perawatan Mandiri & Pemantauan",
+      "colorHex": "#2E7D32",
+      "bgHex": "#E8F5E9",
+      "timeframe": "Pemantauan mandiri 24–48 jam",
+      "recommendation": "Ikuti panduan edukasi non-farmakologis, pantau perkembangan gejala, dan lakukan skrining ulang atau ke dokter bila keluhan memburuk.",
+      "reminderHours": 24,
+      "dontList": [
+        "Jangan melakukan swamedikasi berlebihan tanpa memahami penyebab keluhan.",
+        "Jangan ragu ke dokter bila keluhan tidak membaik atau bertambah berat."
+      ]
+    }
+  ],
+  "diseases": [
+    {
+      "code": "P01",
+      "name": "GERD (Asam Lambung Naik)",
+      "shortDescription": "Kondisi naiknya asam lambung kembali ke kerongkongan yang menimbulkan rasa panas di dada (heartburn) atau rasa asam di mulut.",
+      "triageRange": "T3 sampai T2",
+      "relatedSymptoms": ["G01", "G02", "G03", "G04"],
+      "educationDo": [
+        "Makan dengan porsi kecil tetapi lebih sering (5–6 kali sehari).",
+        "Beri jeda 2–3 jam setelah makan sebelum berbaring atau tidur.",
+        "Tinggikan posisi kepala dan dada sekitar 15–20 cm saat tidur.",
+        "Jaga berat badan ideal dan kenakan pakaian yang longgar di area perut."
+      ],
+      "educationAvoid": [
+        "Kurangi konsumsi kopi, teh pekat, cokelat, minuman bersoda, dan alkohol.",
+        "Hindari makanan berlemak tinggi, gorengan, santan kental, pedas, dan asam.",
+        "Berhenti merokok dan hindari makan larut malam menjelang tidur."
+      ],
+      "educationSeeDoctor": [
+        "Sulit menelan atau nyeri saat menelan makanan/minuman.",
+        "Berat badan turun tanpa penyebab yang jelas.",
+        "Muntah darah atau muntahan berwarna hitam seperti ampas kopi.",
+        "BAB berwarna hitam pekat seperti aspal.",
+        "Nyeri dada hebat yang menjalar ke lengan kiri, leher, atau rahang."
+      ]
+    },
+    {
+      "code": "P02",
+      "name": "Gastritis (Maag)",
+      "shortDescription": "Peradangan pada dinding lambung yang umumnya menimbulkan nyeri atau perih di ulu hati disertai mual dan begah.",
+      "triageRange": "T3 sampai T2",
+      "relatedSymptoms": ["G05", "G06", "G07", "G08"],
+      "educationDo": [
+        "Makan secara teratur pada jam yang konsisten, jangan melewatkan waktu makan.",
+        "Pilih makanan yang lembut, mudah dicerna, dan diolah dengan sedikit minyak.",
+        "Kelola stres dengan istirahat cukup dan teknik relaksasi pernapasan.",
+        "Minum air putih hangat secukupnya di sela waktu makan."
+      ],
+      "educationAvoid": [
+        "Hindari makanan terlalu pedas, asam, bersantan pekat, dan berlemak tinggi.",
+        "Batasi konsumsi kopi, minuman berenergi, dan alkohol.",
+        "Jangan mengonsumsi obat antinyeri (NSAID seperti ibuprofen/asam mefenamat) atau jamu pegal linu tanpa anjuran dokter."
+      ],
+      "educationSeeDoctor": [
+        "Muntah darah segar atau berwarna hitam seperti ampas kopi.",
+        "BAB berwarna hitam pekat dan lengket seperti aspal.",
+        "Nyeri ulu hati terasa sangat hebat atau perut terasa kaku.",
+        "Keluhan berlangsung lebih dari 2 minggu (14 hari) atau terus berulang."
+      ]
+    },
+    {
+      "code": "P03",
+      "name": "Diare Akut (Gastroenteritis Akut)",
+      "shortDescription": "Buang air besar cair 3 kali atau lebih dalam 24 jam, umumnya akibat infeksi saluran cerna atau iritasi makanan.",
+      "triageRange": "T3 sampai T1",
+      "relatedSymptoms": ["G09", "G10", "G06", "G11"],
+      "educationDo": [
+        "Minum cairan lebih banyak dari biasanya (air matang, kuah sup, atau larutan oralit sesuai petunjuk kemasan) setiap selesai BAB cair.",
+        "Tetap makan makanan lunak dan rendah serat sementara waktu (seperti bubur, nasi tim, pisang, roti panggang).",
+        "Cuci tangan dengan sabun dan air mengalir sebelum makan serta setelah dari toilet.",
+        "Pastikan kebersihan air minum dan peralatan makan."
+      ],
+      "educationAvoid": [
+        "Hindari susu tinggi laktosa sementara waktu bila memperparah diare.",
+        "Hindari makanan pedas, berminyak, minuman berkafein, atau minuman sangat manis.",
+        "Jangan sembarangan mengonsumsi antibiotik atau penghenti diare tanpa pemeriksaan dokter."
+      ],
+      "educationSeeDoctor": [
+        "Muncul tanda dehidrasi (sangat lemas, mulut sangat kering, tidak BAK > 8 jam, mata cekung).",
+        "Terdapat darah atau lendir berlebihan pada tinja.",
+        "Disertai demam tinggi (≥ 38,5 °C) atau nyeri perut hebat.",
+        "Diare berlangsung ≥ 3 hari tanpa perbaikan.",
+        "Terjadi pada balita, lansia ≥ 60 tahun, ibu hamil, atau penderita penyakit kronis."
+      ]
+    },
+    {
+      "code": "P04",
+      "name": "Konstipasi (Sembelit)",
+      "shortDescription": "Gangguan buang air besar berupa frekuensi kurang dari 3 kali seminggu, tinja keras, atau rasa tidak tuntas.",
+      "triageRange": "T3 sampai T2",
+      "relatedSymptoms": ["G12", "G13", "G14", "G07"],
+      "educationDo": [
+        "Tingkatkan asupan serat secara bertahap hingga 25–30 gram/hari (sayuran hijau, pepaya, pir, oatmeal, kacang-kacangan).",
+        "Minum air putih minimal 1,5–2 liter per hari (kecuali ada batasan cairan dari dokter).",
+        "Perbanyak aktivitas fisik atau jalan kaki ringan minimal 20–30 menit sehari.",
+        "Biasakan jadwal BAB secara rutin (misalnya 15–30 menit setelah sarapan) dan gunakan posisi jongkok atau sangga kaki."
+      ],
+      "educationAvoid": [
+        "Jangan menahan keinginan buang air besar saat sinyal muncul.",
+        "Hindari ketergantungan pada obat pencahar stimulan tanpa konsultasi dokter.",
+        "Kurangi pola makan tinggi makanan olahan rendah serat."
+      ],
+      "educationSeeDoctor": [
+        "BAB disertai darah segar atau tinja berwarna hitam.",
+        "Nyeri perut hebat, perut tampak membesar dan keras, serta tidak bisa buang angin (kentut).",
+        "Sembelit berlangsung lebih dari 3 minggu (21 hari) meski sudah memperbaiki pola makan.",
+        "Disertai penurunan berat badan tanpa sebab jelas atau riwayat keluarga kanker usus besar."
+      ]
+    },
+    {
+      "code": "P05",
+      "name": "Apendisitis Akut (Curiga Radang Usus Buntu)",
+      "shortDescription": "Peradangan akut pada usus buntu yang merupakan kegawatdaruratan bedah, ditandai nyeri perut yang berpindah ke kanan bawah.",
+      "triageRange": "Selalu T1",
+      "relatedSymptoms": ["G15", "G16", "G11", "G06", "G08"],
+      "educationDo": [
+        "Segera menuju Instalasi Gawat Darurat (IGD) rumah sakit terdekat atau hubungi 119.",
+        "Berbaring dalam posisi nyaman dengan lutut sedikit ditekuk sambil menunggu bantuan medis.",
+        "Bawa ringkasan hasil skrining ini untuk mempercepat anamnesis petugas IGD."
+      ],
+      "educationAvoid": [
+        "Tidak ada perawatan mandiri untuk kecurigaan apendisitis akut.",
+        "Jangan makan atau minum apa pun terlebih dahulu (persiapan bila diperlukan tindakan bedah segera).",
+        "Jangan minum obat pencahar karena dapat memicu pecahnya usus buntu.",
+        "Jangan minum obat pereda nyeri sebelum diperiksa dokter karena dapat menyamarkan gejala klinis.",
+        "Jangan mengompres perut dengan air panas dan jangan memijat perut."
+      ],
+      "educationSeeDoctor": [
+        "Segera ke IGD sekarang juga atau hubungi layanan darurat 119 tanpa menunggu gejala bertambah parah."
+      ]
+    }
+  ],
+  "symptoms": [
+    {
+      "code": "G01",
+      "question": "Apakah Anda merasakan sensasi panas atau terbakar di area dada (heartburn)?",
+      "label": "Panas/terbakar di dada (heartburn)",
+      "explanation": "Heartburn terasa seperti sensasi hangat, panas, atau perih di belakang tulang dada yang sering naik ke arah leher atau tenggorokan.",
+      "isRedFlag": false,
+      "painRegion": "chest",
+      "relatedDiseases": ["P01"],
+      "complaintCategories": ["CHEST_EPIGASTRIC"]
+    },
+    {
+      "code": "G02",
+      "question": "Apakah terasa cairan asam atau sisa makanan naik kembali ke kerongkongan/mulut?",
+      "label": "Regurgitasi asam/makanan ke mulut",
+      "explanation": "Regurgitasi adalah naiknya cairan lambung atau makanan yang sudah tertelan kembali ke kerongkongan atau mulut tanpa didahului muntah hebat.",
+      "isRedFlag": false,
+      "painRegion": "chest",
+      "relatedDiseases": ["P01"],
+      "complaintCategories": ["CHEST_EPIGASTRIC"]
+    },
+    {
+      "code": "G03",
+      "question": "Apakah mulut Anda terasa pahit atau asam, terutama saat bangun tidur atau setelah makan?",
+      "label": "Rasa pahit/asam di mulut",
+      "explanation": "Asam lambung atau cairan empedu yang naik hingga tenggorokan dapat meninggalkan rasa asam atau pahit di pangkal lidah.",
+      "isRedFlag": false,
+      "painRegion": null,
+      "relatedDiseases": ["P01"],
+      "complaintCategories": ["CHEST_EPIGASTRIC"]
+    },
+    {
+      "code": "G04",
+      "question": "Apakah keluhan di dada/ulu hati memburuk saat berbaring, membungkuk, atau tepat setelah makan?",
+      "label": "Memburuk saat berbaring/membungkuk atau setelah makan",
+      "explanation": "Posisi berbaring atau membungkuk memudahkan asam lambung mengalir naik ke kerongkongan karena pengaruh gravitasi.",
+      "isRedFlag": false,
+      "painRegion": "chest",
+      "relatedDiseases": ["P01"],
+      "complaintCategories": ["CHEST_EPIGASTRIC"]
+    },
+    {
+      "code": "G05",
+      "question": "Apakah Anda mengalami nyeri, perih, atau rasa melilit di ulu hati (perut bagian atas tengah)?",
+      "label": "Nyeri/perih ulu hati",
+      "explanation": "Ulu hati (epigastrium) terletak di bagian tengah atas perut, tepat di bawah lengkungan tulang iga dan di atas pusar.",
+      "isRedFlag": false,
+      "painRegion": "epigastric",
+      "relatedDiseases": ["P02"],
+      "complaintCategories": ["CHEST_EPIGASTRIC", "ABDOMINAL_PAIN", "CONSTIPATION"]
+    },
+    {
+      "code": "G06",
+      "question": "Apakah Anda merasa mual atau ingin muntah?",
+      "label": "Mual",
+      "explanation": "Perasaan tidak nyaman di lambung atau tenggorokan yang membuat Anda merasa hendak muntah.",
+      "isRedFlag": false,
+      "painRegion": "epigastric",
+      "relatedDiseases": ["P02", "P03", "P05"],
+      "complaintCategories": ["CHEST_EPIGASTRIC", "DIARRHEA", "CONSTIPATION", "ABDOMINAL_PAIN"]
+    },
+    {
+      "code": "G07",
+      "question": "Apakah perut terasa kembung, begah, penuh gas, atau cepat kenyang saat makan sedikit?",
+      "label": "Kembung, begah, cepat kenyang",
+      "explanation": "Perut terasa penuh atau tertekan oleh gas, atau baru makan beberapa suap sudah terasa sangat kenyang.",
+      "isRedFlag": false,
+      "painRegion": "general_abdomen",
+      "relatedDiseases": ["P02", "P04"],
+      "complaintCategories": ["CHEST_EPIGASTRIC", "CONSTIPATION", "ABDOMINAL_PAIN"]
+    },
+    {
+      "code": "G08",
+      "question": "Apakah nafsu makan Anda menurun dibanding biasanya sejak keluhan ini muncul?",
+      "label": "Nafsu makan menurun",
+      "explanation": "Keinginan untuk makan berkurang drastis atau merasa enggan melihat makanan sejak keluhan pencernaan dimulai.",
+      "isRedFlag": false,
+      "painRegion": null,
+      "relatedDiseases": ["P02", "P05"],
+      "complaintCategories": ["CHEST_EPIGASTRIC", "DIARRHEA", "ABDOMINAL_PAIN"]
+    },
+    {
+      "code": "G09",
+      "question": "Apakah Anda buang air besar (BAB) cair atau lembek berair sebanyak 3 kali atau lebih dalam 24 jam terakhir?",
+      "label": "BAB cair ≥ 3 kali dalam 24 jam",
+      "explanation": "Menurut definisi WHO, diare adalah keluarnya tinja cair atau tidak berbentuk sebanyak 3 kali atau lebih dalam sehari.",
+      "isRedFlag": false,
+      "painRegion": "lower_abdomen",
+      "relatedDiseases": ["P03"],
+      "complaintCategories": ["DIARRHEA", "ABDOMINAL_PAIN"]
+    },
+    {
+      "code": "G10",
+      "question": "Apakah perut terasa kram atau mulas melilit, terutama menjelang BAB?",
+      "label": "Kram atau mulas",
+      "explanation": "Nyeri perut hilang-timbul akibat gerakan usus yang meningkat cepat saat mendorong cairan di saluran cerna.",
+      "isRedFlag": false,
+      "painRegion": "lower_abdomen",
+      "relatedDiseases": ["P03"],
+      "complaintCategories": ["DIARRHEA", "ABDOMINAL_PAIN"]
+    },
+    {
+      "code": "G11",
+      "question": "Apakah Anda mengalami demam (suhu tubuh ≥ 37,5 °C atau badan terasa panas/menggigil)?",
+      "label": "Demam ≥ 37,5 °C",
+      "explanation": "Peningkatan suhu tubuh mulai dari 37,5 °C ke atas menggunakan termometer, atau tubuh terasa demam hangat disertai meriang.",
+      "isRedFlag": false,
+      "painRegion": null,
+      "relatedDiseases": ["P03", "P05"],
+      "complaintCategories": ["DIARRHEA", "ABDOMINAL_PAIN"]
+    },
+    {
+      "code": "G12",
+      "question": "Apakah frekuensi BAB Anda kurang dari 3 kali dalam seminggu?",
+      "label": "BAB < 3 kali per minggu",
+      "explanation": "Jarak antar buang air besar jarang, sehingga dalam 7 hari terakhir jumlah BAB kurang dari 3 kali.",
+      "isRedFlag": false,
+      "painRegion": "lower_abdomen",
+      "relatedDiseases": ["P04"],
+      "complaintCategories": ["CONSTIPATION", "ABDOMINAL_PAIN"]
+    },
+    {
+      "code": "G13",
+      "question": "Apakah tinja (feses) terasa keras/kering sehingga Anda harus mengejan kuat saat BAB?",
+      "label": "Feses keras, harus mengejan",
+      "explanation": "Tinja berbentuk bulat-bulat keras atau padat kering (tipe 1–2 skala Bristol) sehingga sulit dikeluarkan.",
+      "isRedFlag": false,
+      "painRegion": "lower_abdomen",
+      "relatedDiseases": ["P04"],
+      "complaintCategories": ["CONSTIPATION", "ABDOMINAL_PAIN"]
+    },
+    {
+      "code": "G14",
+      "question": "Apakah setelah BAB Anda masih merasa ada yang mengganjal atau BAB terasa tidak tuntas?",
+      "label": "BAB tidak tuntas",
+      "explanation": "Perasaan seolah masih ada sisa tinja yang belum keluar sepenuhnya walaupun sudah selesai dari toilet.",
+      "isRedFlag": false,
+      "painRegion": "lower_abdomen",
+      "relatedDiseases": ["P04"],
+      "complaintCategories": ["CONSTIPATION", "ABDOMINAL_PAIN"]
+    },
+    {
+      "code": "G15",
+      "question": "Apakah nyeri perut awalnya terasa di sekitar pusar/ulu hati lalu berpindah dan menetap di perut kanan bawah?",
+      "label": "Nyeri dari pusar pindah ke kanan bawah",
+      "explanation": "Pola khas radang usus buntu: nyeri berawal samar di tengah perut (sekitar pusar) kemudian dalam beberapa jam bergeser ke perut kanan bawah.",
+      "isRedFlag": false,
+      "painRegion": "umbilical_to_rlq",
+      "relatedDiseases": ["P05"],
+      "complaintCategories": ["ABDOMINAL_PAIN", "DIARRHEA"]
+    },
+    {
+      "code": "G16",
+      "question": "Apakah nyeri di perut kanan bawah terasa makin tajam saat Anda berjalan, batuk, berguncang, atau saat area tersebut ditekan?",
+      "label": "Nyeri kanan bawah bertambah saat berjalan, batuk, ditekan",
+      "explanation": "Area perut kanan bawah (titik McBurney, antara pusar dan tulang pinggul kanan) terasa sangat nyeri bila terguncang atau ditekan.",
+      "isRedFlag": false,
+      "painRegion": "rlq",
+      "relatedDiseases": ["P05"],
+      "complaintCategories": ["ABDOMINAL_PAIN", "DIARRHEA"]
+    },
+    {
+      "code": "G17",
+      "question": "Apakah Anda muntah bercampur darah segar ATAU muntah berwarna hitam kecokelatan seperti ampas kopi?",
+      "label": "Muntah darah atau hitam seperti ampas kopi",
+      "explanation": "Muntah darah merah atau hitam seperti bubuk kopi menandakan kemungkinan perdarahan pada kerongkongan atau lambung yang membutuhkan penanganan IGD segera.",
+      "isRedFlag": true,
+      "painRegion": "epigastric",
+      "relatedDiseases": [],
+      "complaintCategories": ["RED_FLAG"]
+    },
+    {
+      "code": "G18",
+      "question": "Apakah BAB Anda disertai darah merah segar yang banyak ATAU tinja berwarna hitam pekat dan lengket seperti aspal?",
+      "label": "BAB berdarah atau hitam seperti aspal",
+      "explanation": "Tinja hitam pekat (melena) atau berdarah banyak (hematokezia) adalah tanda perdarahan saluran cerna yang memerlukan pertolongan medis darurat.",
+      "isRedFlag": true,
+      "painRegion": "lower_abdomen",
+      "relatedDiseases": [],
+      "complaintCategories": ["RED_FLAG"]
+    },
+    {
+      "code": "G19",
+      "question": "Apakah Anda mengalami tanda dehidrasi berat: tubuh sangat lemas/hampir pingsan, tidak bisa minum sama sekali, atau tidak buang air kecil lebih dari 8 jam?",
+      "label": "Dehidrasi berat (sangat lemas, tidak bisa minum, tidak BAK > 8 jam)",
+      "explanation": "Kekurangan cairan berat mengganggu fungsi organ vital dan membutuhkan pemberian cairan medis segera di fasilitas gawat darurat.",
+      "isRedFlag": true,
+      "painRegion": null,
+      "relatedDiseases": [],
+      "complaintCategories": ["RED_FLAG"]
+    },
+    {
+      "code": "G20",
+      "question": "Apakah Anda merasakan nyeri perut yang sangat hebat tak tertahankan, perut teraba keras seperti papan, dan tidak bisa buang angin (kentut)?",
+      "label": "Nyeri perut hebat, perut keras, tidak bisa kentut",
+      "explanation": "Kombinasi nyeri hebat mendadak, dinding perut kaku/keras, dan berhentinya buang angin merupakan tanda bahaya abdomen akut atau sumbatan usus.",
+      "isRedFlag": true,
+      "painRegion": "general_abdomen",
+      "relatedDiseases": [],
+      "complaintCategories": ["RED_FLAG"]
+    }
+  ],
+  "contextFacts": [
+    {
+      "code": "F01",
+      "label": "Durasi gejala (hari)",
+      "type": "INTEGER",
+      "min": 0,
+      "max": 365,
+      "quickChips": [
+        { "label": "< 3 hari", "value": 1 },
+        { "label": "3–13 hari", "value": 5 },
+        { "label": "14–20 hari", "value": 15 },
+        { "label": "≥ 21 hari", "value": 21 }
+      ]
+    },
+    {
+      "code": "F02",
+      "label": "Kelompok rentan",
+      "type": "BOOLEAN",
+      "description": "Usia < 5 tahun atau ≥ 60 tahun, sedang hamil, memiliki penyakit kronis (diabetes, jantung, ginjal), atau daya tahan tubuh rendah."
+    },
+    {
+      "code": "F03",
+      "label": "Tanda waspada (alarm symptoms)",
+      "type": "BOOLEAN",
+      "description": "Sulit atau nyeri menelan, penurunan berat badan tanpa sebab yang jelas, atau muntah berulang."
+    }
+  ],
+  "rules": [
+    {
+      "code": "R01",
+      "type": "RED_FLAG",
+      "priority": 1,
+      "expression": "G17 ∨ G18",
+      "conclusion": "T1",
+      "conclusionLabel": "Red flag perdarahan saluran cerna",
+      "explanation": "Terdeteksi tanda bahaya perdarahan saluran cerna (muntah darah/hitam atau BAB berdarah/hitam), sehingga Anda harus segera ke IGD.",
+      "premises": [
+        { "clauseGroup": 1, "factCode": "G17", "operator": "EQ", "value": "true" },
+        { "clauseGroup": 1, "factCode": "G18", "operator": "EQ", "value": "true" }
+      ]
+    },
+    {
+      "code": "R02",
+      "type": "RED_FLAG",
+      "priority": 1,
+      "expression": "G19 ∨ G20",
+      "conclusion": "T1",
+      "conclusionLabel": "Red flag dehidrasi berat / abdomen akut",
+      "explanation": "Terdeteksi tanda bahaya dehidrasi berat atau kegawatan perut akut (nyeri perut hebat dan perut keras), sehingga memerlukan penanganan IGD segera.",
+      "premises": [
+        { "clauseGroup": 1, "factCode": "G19", "operator": "EQ", "value": "true" },
+        { "clauseGroup": 1, "factCode": "G20", "operator": "EQ", "value": "true" }
+      ]
+    },
+    {
+      "code": "R03",
+      "type": "DIAGNOSIS",
+      "priority": 3,
+      "expression": "G01 ∧ G02",
+      "conclusion": "P01",
+      "conclusionLabel": "Dugaan GERD",
+      "explanation": "Kombinasi rasa panas terbakar di dada (heartburn) dan naiknya cairan asam/makanan ke mulut mengarah pada gejala GERD.",
+      "premises": [
+        { "clauseGroup": 1, "factCode": "G01", "operator": "EQ", "value": "true" },
+        { "clauseGroup": 2, "factCode": "G02", "operator": "EQ", "value": "true" }
+      ]
+    },
+    {
+      "code": "R04",
+      "type": "DIAGNOSIS",
+      "priority": 3,
+      "expression": "G01 ∧ (G03 ∨ G04)",
+      "conclusion": "P01",
+      "conclusionLabel": "Dugaan GERD",
+      "explanation": "Rasa panas di dada yang disertai rasa pahit/asam di mulut atau memburuk saat berbaring/setelah makan sesuai dengan pola GERD.",
+      "premises": [
+        { "clauseGroup": 1, "factCode": "G01", "operator": "EQ", "value": "true" },
+        { "clauseGroup": 2, "factCode": "G03", "operator": "EQ", "value": "true" },
+        { "clauseGroup": 2, "factCode": "G04", "operator": "EQ", "value": "true" }
+      ]
+    },
+    {
+      "code": "R05",
+      "type": "DIAGNOSIS",
+      "priority": 3,
+      "expression": "G05 ∧ G06 ∧ (G07 ∨ G08)",
+      "conclusion": "P02",
+      "conclusionLabel": "Dugaan Gastritis",
+      "explanation": "Nyeri/perih ulu hati disertai mual serta perut kembung/begah atau penurunan nafsu makan mengarah pada keluhan gastritis (maag).",
+      "premises": [
+        { "clauseGroup": 1, "factCode": "G05", "operator": "EQ", "value": "true" },
+        { "clauseGroup": 2, "factCode": "G06", "operator": "EQ", "value": "true" },
+        { "clauseGroup": 3, "factCode": "G07", "operator": "EQ", "value": "true" },
+        { "clauseGroup": 3, "factCode": "G08", "operator": "EQ", "value": "true" }
+      ]
+    },
+    {
+      "code": "R06",
+      "type": "DIAGNOSIS",
+      "priority": 3,
+      "expression": "G05 ∧ G07 ∧ G08",
+      "conclusion": "P02",
+      "conclusionLabel": "Dugaan Gastritis",
+      "explanation": "Nyeri ulu hati disertai rasa kembung/cepat kenyang dan menurunnya nafsu makan menunjukkan pola gejala gastritis.",
+      "premises": [
+        { "clauseGroup": 1, "factCode": "G05", "operator": "EQ", "value": "true" },
+        { "clauseGroup": 2, "factCode": "G07", "operator": "EQ", "value": "true" },
+        { "clauseGroup": 3, "factCode": "G08", "operator": "EQ", "value": "true" }
+      ]
+    },
+    {
+      "code": "R07",
+      "type": "DIAGNOSIS",
+      "priority": 3,
+      "expression": "G09 ∧ G10",
+      "conclusion": "P03",
+      "conclusionLabel": "Dugaan Diare Akut",
+      "explanation": "BAB cair ≥ 3 kali dalam 24 jam disertai kram atau mulas perut mengarah pada diare akut.",
+      "premises": [
+        { "clauseGroup": 1, "factCode": "G09", "operator": "EQ", "value": "true" },
+        { "clauseGroup": 2, "factCode": "G10", "operator": "EQ", "value": "true" }
+      ]
+    },
+    {
+      "code": "R08",
+      "type": "DIAGNOSIS",
+      "priority": 3,
+      "expression": "G09 ∧ (G06 ∨ G11)",
+      "conclusion": "P03",
+      "conclusionLabel": "Dugaan Diare Akut",
+      "explanation": "BAB cair ≥ 3 kali dalam 24 jam disertai mual atau demam mengarah pada gastroenteritis / diare akut.",
+      "premises": [
+        { "clauseGroup": 1, "factCode": "G09", "operator": "EQ", "value": "true" },
+        { "clauseGroup": 2, "factCode": "G06", "operator": "EQ", "value": "true" },
+        { "clauseGroup": 2, "factCode": "G11", "operator": "EQ", "value": "true" }
+      ]
+    },
+    {
+      "code": "R09",
+      "type": "DIAGNOSIS",
+      "priority": 3,
+      "expression": "G12 ∧ G13",
+      "conclusion": "P04",
+      "conclusionLabel": "Dugaan Konstipasi",
+      "explanation": "Frekuensi BAB kurang dari 3 kali seminggu disertai tinja keras dan mengejan sesuai dengan pola konstipasi (sembelit).",
+      "premises": [
+        { "clauseGroup": 1, "factCode": "G12", "operator": "EQ", "value": "true" },
+        { "clauseGroup": 2, "factCode": "G13", "operator": "EQ", "value": "true" }
+      ]
+    },
+    {
+      "code": "R10",
+      "type": "DIAGNOSIS",
+      "priority": 3,
+      "expression": "G13 ∧ G14 ∧ G07",
+      "conclusion": "P04",
+      "conclusionLabel": "Dugaan Konstipasi",
+      "explanation": "Tinja keras, rasa BAB tidak tuntas, dan perut terasa begah/kembung mengarah pada konstipasi.",
+      "premises": [
+        { "clauseGroup": 1, "factCode": "G13", "operator": "EQ", "value": "true" },
+        { "clauseGroup": 2, "factCode": "G14", "operator": "EQ", "value": "true" },
+        { "clauseGroup": 3, "factCode": "G07", "operator": "EQ", "value": "true" }
+      ]
+    },
+    {
+      "code": "R11",
+      "type": "DIAGNOSIS",
+      "priority": 2,
+      "expression": "G15 ∧ G16",
+      "conclusion": "P05",
+      "conclusionLabel": "Dugaan Apendisitis Akut",
+      "explanation": "Nyeri perut yang berpindah dari sekitar pusar ke kanan bawah dan bertambah tajam saat berjalan, batuk, atau ditekan adalah tanda khas kecurigaan apendisitis akut.",
+      "premises": [
+        { "clauseGroup": 1, "factCode": "G15", "operator": "EQ", "value": "true" },
+        { "clauseGroup": 2, "factCode": "G16", "operator": "EQ", "value": "true" }
+      ]
+    },
+    {
+      "code": "R12",
+      "type": "DIAGNOSIS",
+      "priority": 2,
+      "expression": "G16 ∧ G11 ∧ (G06 ∨ G08)",
+      "conclusion": "P05",
+      "conclusionLabel": "Dugaan Apendisitis Akut",
+      "explanation": "Nyeri perut kanan bawah yang memburuk saat bergerak/ditekan disertai demam dan mual atau penurunan nafsu makan mengarah pada kecurigaan apendisitis akut.",
+      "premises": [
+        { "clauseGroup": 1, "factCode": "G16", "operator": "EQ", "value": "true" },
+        { "clauseGroup": 2, "factCode": "G11", "operator": "EQ", "value": "true" },
+        { "clauseGroup": 3, "factCode": "G06", "operator": "EQ", "value": "true" },
+        { "clauseGroup": 3, "factCode": "G08", "operator": "EQ", "value": "true" }
+      ]
+    },
+    {
+      "code": "R13",
+      "type": "TRIAGE",
+      "priority": 2,
+      "expression": "P05",
+      "conclusion": "T1",
+      "conclusionLabel": "Triase Gawat Darurat (Curiga Apendisitis)",
+      "explanation": "Kecurigaan apendisitis akut merupakan kegawatdaruratan bedah yang memerlukan evaluasi segera di IGD.",
+      "premises": [
+        { "clauseGroup": 1, "factCode": "P05", "operator": "EQ", "value": "true" }
+      ]
+    },
+    {
+      "code": "R14",
+      "type": "TRIAGE",
+      "priority": 4,
+      "expression": "(P01 ∨ P02) ∧ (F01 ≥ 14 ∨ F02 ∨ F03)",
+      "conclusion": "T2",
+      "conclusionLabel": "Perlu Konsultasi Dokter (GERD/Gastritis berisiko)",
+      "explanation": "Keluhan GERD atau gastritis yang telah berlangsung ≥ 14 hari, dialami kelompok rentan, atau disertai tanda waspada perlu diperiksa dokter dalam 24–72 jam.",
+      "premises": [
+        { "clauseGroup": 1, "factCode": "P01", "operator": "EQ", "value": "true" },
+        { "clauseGroup": 1, "factCode": "P02", "operator": "EQ", "value": "true" },
+        { "clauseGroup": 2, "factCode": "F01", "operator": "GTE", "value": "14" },
+        { "clauseGroup": 2, "factCode": "F02", "operator": "EQ", "value": "true" },
+        { "clauseGroup": 2, "factCode": "F03", "operator": "EQ", "value": "true" }
+      ]
+    },
+    {
+      "code": "R15",
+      "type": "TRIAGE",
+      "priority": 5,
+      "expression": "(P01 ∨ P02) ∧ F01 < 14 ∧ ¬F02 ∧ ¬F03",
+      "conclusion": "T3",
+      "conclusionLabel": "Perawatan Mandiri & Pemantauan (GERD/Gastritis ringan)",
+      "explanation": "Keluhan GERD atau gastritis berlangsung kurang dari 14 hari tanpa faktor risiko kelompok rentan maupun tanda waspada, sehingga dapat dipantau dengan perawatan mandiri non-farmakologis.",
+      "premises": [
+        { "clauseGroup": 1, "factCode": "P01", "operator": "EQ", "value": "true" },
+        { "clauseGroup": 1, "factCode": "P02", "operator": "EQ", "value": "true" },
+        { "clauseGroup": 2, "factCode": "F01", "operator": "LT", "value": "14" },
+        { "clauseGroup": 3, "factCode": "F02", "operator": "EQ", "value": "false" },
+        { "clauseGroup": 4, "factCode": "F03", "operator": "EQ", "value": "false" }
+      ]
+    },
+    {
+      "code": "R16",
+      "type": "TRIAGE",
+      "priority": 4,
+      "expression": "P03 ∧ (F01 ≥ 3 ∨ G11 ∨ F02 ∨ F03)",
+      "conclusion": "T2",
+      "conclusionLabel": "Perlu Konsultasi Dokter (Diare dengan risiko/demam)",
+      "explanation": "Diare akut yang berlangsung ≥ 3 hari, disertai demam, dialami kelompok rentan, atau disertai tanda waspada perlu dikonsultasikan ke dokter.",
+      "premises": [
+        { "clauseGroup": 1, "factCode": "P03", "operator": "EQ", "value": "true" },
+        { "clauseGroup": 2, "factCode": "F01", "operator": "GTE", "value": "3" },
+        { "clauseGroup": 2, "factCode": "G11", "operator": "EQ", "value": "true" },
+        { "clauseGroup": 2, "factCode": "F02", "operator": "EQ", "value": "true" },
+        { "clauseGroup": 2, "factCode": "F03", "operator": "EQ", "value": "true" }
+      ]
+    },
+    {
+      "code": "R17",
+      "type": "TRIAGE",
+      "priority": 5,
+      "expression": "P03 ∧ F01 < 3 ∧ ¬G11 ∧ ¬F02 ∧ ¬F03",
+      "conclusion": "T3",
+      "conclusionLabel": "Perawatan Mandiri & Pemantauan (Diare ringan)",
+      "explanation": "Diare akut kurang dari 3 hari tanpa demam, tanpa faktor kelompok rentan, dan tanpa tanda waspada dapat ditangani awal dengan rehidrasi mandiri dan pemantauan ketat.",
+      "premises": [
+        { "clauseGroup": 1, "factCode": "P03", "operator": "EQ", "value": "true" },
+        { "clauseGroup": 2, "factCode": "F01", "operator": "LT", "value": "3" },
+        { "clauseGroup": 3, "factCode": "G11", "operator": "EQ", "value": "false" },
+        { "clauseGroup": 4, "factCode": "F02", "operator": "EQ", "value": "false" },
+        { "clauseGroup": 5, "factCode": "F03", "operator": "EQ", "value": "false" }
+      ]
+    },
+    {
+      "code": "R18",
+      "type": "TRIAGE",
+      "priority": 4,
+      "expression": "P04 ∧ (F01 ≥ 21 ∨ F02 ∨ F03)",
+      "conclusion": "T2",
+      "conclusionLabel": "Perlu Konsultasi Dokter (Konstipasi berkepanjangan/berisiko)",
+      "explanation": "Konstipasi yang berlangsung ≥ 21 hari, dialami kelompok rentan, atau disertai tanda waspada memerlukan pemeriksaan dokter.",
+      "premises": [
+        { "clauseGroup": 1, "factCode": "P04", "operator": "EQ", "value": "true" },
+        { "clauseGroup": 2, "factCode": "F01", "operator": "GTE", "value": "21" },
+        { "clauseGroup": 2, "factCode": "F02", "operator": "EQ", "value": "true" },
+        { "clauseGroup": 2, "factCode": "F03", "operator": "EQ", "value": "true" }
+      ]
+    },
+    {
+      "code": "R19",
+      "type": "TRIAGE",
+      "priority": 5,
+      "expression": "P04 ∧ F01 < 21 ∧ ¬F02 ∧ ¬F03",
+      "conclusion": "T3",
+      "conclusionLabel": "Perawatan Mandiri & Pemantauan (Konstipasi ringan)",
+      "explanation": "Konstipasi kurang dari 21 hari tanpa faktor kelompok rentan maupun tanda waspada dapat diperbaiki melalui peningkatan serat, cairan, dan aktivitas fisik.",
+      "premises": [
+        { "clauseGroup": 1, "factCode": "P04", "operator": "EQ", "value": "true" },
+        { "clauseGroup": 2, "factCode": "F01", "operator": "LT", "value": "21" },
+        { "clauseGroup": 3, "factCode": "F02", "operator": "EQ", "value": "false" },
+        { "clauseGroup": 4, "factCode": "F03", "operator": "EQ", "value": "false" }
+      ]
+    },
+    {
+      "code": "R20",
+      "type": "DEFAULT",
+      "priority": 6,
+      "expression": "Tidak ada dugaan ∧ tidak ada red flag",
+      "conclusion": "T3",
+      "conclusionLabel": "Tidak Teridentifikasi Spesifik — Pemantauan Mandiri",
+      "explanation": "Kombinasi gejala saat ini tidak mengarah spesifik pada lima kondisi dalam cakupan skrining dan tidak ditemukan tanda bahaya. Pantau gejala Anda dan konsultasikan ke dokter bila keluhan menetap, terdapat tanda waspada, atau Anda termasuk kelompok rentan.",
+      "premises": [
+        { "clauseGroup": 1, "factCode": "NO_DIAGNOSIS", "operator": "EQ", "value": "true" },
+        { "clauseGroup": 2, "factCode": "NO_RED_FLAG", "operator": "EQ", "value": "true" }
+      ]
+    }
+  ]
+}

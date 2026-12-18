@@ -1,0 +1,38 @@
+{
+  "name": "healio-web",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Healio Fase 2 Fullstack TypeScript — Svelte + Vite + Elysia.js + Bun + PostgreSQL (+ PGlite fallback)",
+  "scripts": {
+    "dev:api": "bun run --watch server/index.ts",
+    "dev:api:node": "tsx watch server/index.ts",
+    "dev:web": "vite",
+    "build": "vite build",
+    "start": "bun run server/index.ts",
+    "start:node": "tsx server/index.ts",
+    "test": "bun test tests/healio.test.ts",
+    "test:node": "tsx tests/run-tests.ts",
+    "typecheck": "tsc --noEmit",
+    "check": "svelte-check --tsconfig ./tsconfig.json",
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down",
+    "export:cases": "tsx scripts/export-regression-cases.ts"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.2.17",
+    "@elysiajs/cors": "^1.2.0",
+    "elysia": "^1.2.25",
+    "pg": "^8.13.3"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^5.0.3",
+    "@types/node": "^22.13.4",
+    "@types/pg": "^8.11.11",
+    "bun-types": "^1.2.2",
+    "svelte": "^5.19.9",
+    "svelte-check": "^4.8.1",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.3",
+    "vite": "^6.1.0"
+  }
+}

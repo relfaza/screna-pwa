@@ -1,0 +1,460 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { PgDatabase } from './client';
+import { ForwardChainingEngine } from '../../shared/forwardChainingEngine';
+import type {
+  DiseaseInfo,
+  KbStatus,
+  KnowledgeBase,
+  RuleDefinition,
+  RulePremise,
+  RuleType,
+  ScreeningResult,
+  SymptomInfo,
+  TriageCode,
+  TriageInfo,
+} from '../../shared/types';
+import { generateShareToken, hashPassword, writeAuditLog } from '../lib/auth';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+export const SEED_KB_PATH = path.resolve(__dirname, '../../kb/knowledge_base.json');
+export const SHARED_KB_DIR = path.resolve(__dirname, '../../kb');
+
+export function loadSeedKnowledgeBase(): KnowledgeBase {
+  return JSON.parse(fs.readFileSync(SEED_KB_PATH, 'utf8')) as KnowledgeBase;
+}
+
+export async function saveScreeningSessionToPg(
+  db: PgDatabase,
+  engine: ForwardChainingEngine,
+  payload: {
+    userId: number;
+    chiefComplaint: string;
+    durationDays: number;
+    isVulnerable: boolean;
+    hasAlarmSigns: boolean;
+    durationSeconds?: number;
+    answers: Record<string, boolean>;
+  }
+): Promise<number> {
+  return (await saveScreeningSessionWithResult(db, engine, payload)).sessionId;
+}
+
+export async function saveScreeningSessionWithResult(
+  db: PgDatabase,
+  engine: ForwardChainingEngine,
+  payload: {
+    userId: number;
+    chiefComplaint: string;
+    durationDays: number;
+    isVulnerable: boolean;
+    hasAlarmSigns: boolean;
+    durationSeconds?: number;
+    answers: Record<string, boolean>;
+  }
+): Promise<{ sessionId: number; result: ScreeningResult }> {
+  const result = engine.infer({
+    answers: payload.answers,
+    durationDays: payload.durationDays,
+    isVulnerable: payload.isVulnerable,
+    hasAlarmSigns: payload.hasAlarmSigns,
+  });
+
+  const redFlagText = result.hasRedFlag
+    ? result.triggeredRedFlagSymptoms.map((s) => s.label).join('; ') ||
+      result.redFlagReasons.map((r) => r.label).join('; ')
+    : null;
+
+  const sessionIns = await db.query<{ id: number }>(
+    `INSERT INTO sesi_skrining (
+      user_id, keluhan_utama, durasi_hari, kelompok_rentan, tanda_waspada,
+      is_red_flag, alasan_red_flag, dugaan_utama, daftar_dugaan,
+      kode_triase, versi_kb, durasi_detik, persetujuan_data
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12, TRUE)
+    RETURNING id`,
+    [
+      payload.userId,
+      payload.chiefComplaint || (result.hasRedFlag ? 'Tanda Bahaya Darurat' : 'Keluhan Pencernaan'),
+      result.contextSummary.durationDays,
+      result.contextSummary.isVulnerable,
+      result.contextSummary.hasAlarmSigns,
+      result.hasRedFlag,
+      redFlagText,
+      result.primarySuspected?.code ?? null,
+      JSON.stringify(result.suspectedDiseases),
+      result.triageCode,
+      result.kbVersion,
+      Number(payload.durationSeconds) || 60,
+    ]
+  );
+
+  const sessionId = sessionIns.rows[0].id;
+
+  let order = 0;
+  for (const [symCode, val] of Object.entries(payload.answers)) {
+    if (typeof val === 'boolean') {
+      order += 1;
+      await db.query(
+        `INSERT INTO jawaban_skrining (sesi_id, kode_gejala, jawaban, urutan)
+         VALUES ($1, $2, $3, $4)`,
+        [sessionId, symCode, val, order]
+      );
+    }
+  }
+
+  for (const fr of result.firedRules) {
+    await db.query(
+      `INSERT INTO jejak_inferensi (
+        sesi_id, urutan, kode_aturan, jenis, prioritas, ekspresi, konklusi, label_konklusi, penjelasan, fakta_cocok
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb)`,
+      [
+        sessionId,
+        fr.step,
+        fr.code,
+        fr.type,
+        fr.priority,
+        fr.expression,
+        fr.conclusion,
+        fr.conclusionLabel,
+        fr.explanation,
+        JSON.stringify(fr.matchedFacts ?? []),
+      ]
+    );
+  }
+
+  return { sessionId, result };
+}
+
+export async function seedDatabaseIfEmpty(db: PgDatabase): Promise<void> {
+  const existing = await db.query<{ cnt: string | number }>(
+    'SELECT COUNT(*) AS cnt FROM versi_kb'
+  );
+  if (Number(existing.rows[0]?.cnt ?? 0) > 0) {
+    return;
+  }
+
+  const kb = loadSeedKnowledgeBase();
+  const pwHash = hashPassword('Healio123!');
+
+  await db.transaction(async (tx) => {
+    const insertUser = async (
+      nama: string,
+      email: string,
+      noHp: string,
+      peran: string,
+      tahunLahir: number,
+      rentan: boolean
+    ): Promise<number> => {
+      const r = await tx.query<{ id: number }>(
+        `INSERT INTO users (nama, email, no_hp, password_hash, peran, tahun_lahir, kelompok_rentan_manual, pengingat_aktif, disclaimer_disetujui)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, TRUE, TRUE)
+         RETURNING id`,
+        [nama, email, noHp, pwHash, peran, tahunLahir, rentan]
+      );
+      return r.rows[0].id;
+    };
+
+    const adminId = await insertUser('Admin Sistem Healio', 'admin@healio.id', '0811000001', 'admin', 1995, false);
+    const drSariId = await insertUser('dr. Sari Rahmawati', 'sari@healio.id', '0812000002', 'dokter', 1989, false);
+    const drHendraId = await insertUser('dr. Hendra Pratama, Sp.PD', 'hendra@healio.id', '0812000003', 'dokter', 1984, false);
+    const dinaId = await insertUser('Dina Maharani', 'dina@healio.id', '0813000004', 'pasien', 2006, false);
+    const budiId = await insertUser('Pak Budi Santoso', 'budi@healio.id', '0813000005', 'pasien', 1964, true);
+
+    await tx.query(
+      `INSERT INTO profil_dokter (user_id, nomor_str, spesialisasi, instansi, status_verifikasi, verified_by, verified_at)
+       VALUES ($1, '3121100224198765', 'Dokter Umum', 'Puskesmas Sukamaju', 'VERIFIED', $2, NOW())`,
+      [drSariId, adminId]
+    );
+    await tx.query(
+      `INSERT INTO profil_dokter (user_id, nomor_str, spesialisasi, instansi, status_verifikasi)
+       VALUES ($1, '3411401225110432', 'Spesialis Penyakit Dalam', 'RSUD Kota Harapan', 'PENDING')`,
+      [drHendraId]
+    );
+
+    for (const t of kb.triageLevels) {
+      await tx.query(
+        `INSERT INTO tingkat_triase (kode, nama, warna_hex, bg_hex, batas_waktu, rekomendasi, pengingat_jam, daftar_jangan)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)`,
+        [
+          t.code,
+          t.name,
+          t.colorHex,
+          t.bgHex,
+          t.timeframe,
+          t.recommendation,
+          t.reminderHours,
+          JSON.stringify(t.dontList ?? []),
+        ]
+      );
+    }
+
+    for (const d of kb.diseases) {
+      await tx.query(
+        `INSERT INTO penyakit (kode, nama, deskripsi_singkat, rentang_triase, gejala_terkait, edukasi_lakukan, edukasi_hindari, edukasi_ke_dokter)
+         VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7::jsonb, $8::jsonb)`,
+        [
+          d.code,
+          d.name,
+          d.shortDescription,
+          d.triageRange,
+          JSON.stringify(d.relatedSymptoms ?? []),
+          JSON.stringify(d.educationDo ?? []),
+          JSON.stringify(d.educationAvoid ?? []),
+          JSON.stringify(d.educationSeeDoctor ?? []),
+        ]
+      );
+    }
+
+    for (const s of kb.symptoms) {
+      await tx.query(
+        `INSERT INTO gejala (kode, pertanyaan, label, penjelasan, is_red_flag, lokasi_nyeri, kategori_keluhan)
+         VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)`,
+        [
+          s.code,
+          s.question,
+          s.label,
+          s.explanation,
+          Boolean(s.isRedFlag),
+          s.painRegion ?? null,
+          JSON.stringify(s.complaintCategories ?? []),
+        ]
+      );
+    }
+
+    await tx.query(
+      `INSERT INTO versi_kb (versi, status, catatan, dibuat_oleh, divalidasi_dokter_id, uji_regresi_lulus, sensitivitas_red_flag, akurasi_triase, published_by)
+       VALUES (1, 'PUBLISHED', 'Basis aturan awal R01-R20 sesuai PRD Healio', $1, $2, TRUE, 100.0, 100.0, $1)`,
+      [adminId, drSariId]
+    );
+
+    for (const r of kb.rules) {
+      const ruleRes = await tx.query<{ id: number }>(
+        `INSERT INTO aturan (versi_kb, kode, jenis, prioritas, ekspresi, konklusi, label_konklusi, penjelasan, status_validasi, diusulkan_oleh, divalidasi_oleh)
+         VALUES (1, $1, $2, $3, $4, $5, $6, $7, 'VALIDATED', $8, $8)
+         RETURNING id`,
+        [
+          r.code,
+          r.type,
+          r.priority,
+          r.expression,
+          r.conclusion,
+          r.conclusionLabel,
+          r.explanation,
+          drSariId,
+        ]
+      );
+      const ruleId = ruleRes.rows[0].id;
+      for (const p of r.premises) {
+        await tx.query(
+          `INSERT INTO detail_aturan (aturan_id, clause_group, kode_fakta, operator, nilai)
+           VALUES ($1, $2, $3, $4, $5)`,
+          [ruleId, p.clauseGroup || 1, p.factCode, p.operator || 'EQ', String(p.value)]
+        );
+      }
+    }
+
+    const engine = new ForwardChainingEngine(kb);
+
+    await saveScreeningSessionToPg(tx, engine, {
+      userId: dinaId,
+      chiefComplaint: 'Dada / Ulu Hati',
+      durationDays: 2,
+      isVulnerable: false,
+      hasAlarmSigns: false,
+      durationSeconds: 74,
+      answers: {
+        G17: false, G18: false, G19: false, G20: false,
+        G05: true, G06: true, G07: true, G08: false, G01: false, G02: false,
+      },
+    });
+
+    const budiSessionId = await saveScreeningSessionToPg(tx, engine, {
+      userId: budiId,
+      chiefComplaint: 'BAB Cair / Diare',
+      durationDays: 1,
+      isVulnerable: true,
+      hasAlarmSigns: false,
+      durationSeconds: 82,
+      answers: {
+        G17: false, G18: false, G19: false, G20: false,
+        G09: true, G10: true, G06: true, G11: false,
+      },
+    });
+
+    const expiresAt = new Date(Date.now() + 3 * 86400 * 1000).toISOString();
+    await tx.query(
+      `INSERT INTO berbagi_hasil (sesi_id, pasien_id, dokter_id, token_akses, opsi_data, durasi_hari, kedaluwarsa)
+       VALUES ($1, $2, $3, $4, $5::jsonb, 3, $6)`,
+      [
+        budiSessionId,
+        budiId,
+        drSariId,
+        generateShareToken(),
+        JSON.stringify({ jawaban: true, jejakAturan: true, konteks: true }),
+        expiresAt,
+      ]
+    );
+
+    await writeAuditLog(tx, {
+      userId: adminId,
+      peran: 'admin',
+      aksi: 'SEED_POSTGRES_SYSTEM',
+      entitas: 'versi_kb',
+      entitasId: 1,
+      detail: 'Inisialisasi basis pengetahuan v1 dan akun persona PRD di PostgreSQL',
+    });
+  });
+}
+
+export async function buildKnowledgeBaseFromPg(
+  db: PgDatabase,
+  targetVersion?: number
+): Promise<KnowledgeBase> {
+  const versionRes = targetVersion
+    ? await db.query<{ versi: number; status: KbStatus; updated_at: Date | string }>(
+        'SELECT versi, status, updated_at FROM versi_kb WHERE versi = $1',
+        [targetVersion]
+      )
+    : await db.query<{ versi: number; status: KbStatus; updated_at: Date | string }>(
+        "SELECT versi, status, updated_at FROM versi_kb WHERE status = 'PUBLISHED' ORDER BY versi DESC LIMIT 1"
+      );
+
+  const vRow = versionRes.rows[0];
+  if (!vRow) return loadSeedKnowledgeBase();
+
+  const triageRes = await db.query<{
+    kode: TriageCode;
+    nama: string;
+    warna_hex: string;
+    bg_hex: string;
+    batas_waktu: string;
+    rekomendasi: string;
+    pengingat_jam: number | null;
+    daftar_jangan: string[];
+  }>('SELECT * FROM tingkat_triase ORDER BY kode ASC');
+
+  const triageLevels: TriageInfo[] = triageRes.rows.map((t) => ({
+    code: t.kode,
+    name: t.nama,
+    colorHex: t.warna_hex,
+    bgHex: t.bg_hex,
+    timeframe: t.batas_waktu,
+    recommendation: t.rekomendasi,
+    reminderHours: t.pengingat_jam,
+    dontList: Array.isArray(t.daftar_jangan) ? t.daftar_jangan : [],
+  }));
+
+  const diseaseRes = await db.query<{
+    kode: string;
+    nama: string;
+    deskripsi_singkat: string;
+    rentang_triase: string;
+    gejala_terkait: string[];
+    edukasi_lakukan: string[];
+    edukasi_hindari: string[];
+    edukasi_ke_dokter: string[];
+  }>('SELECT * FROM penyakit ORDER BY kode ASC');
+
+  const diseases: DiseaseInfo[] = diseaseRes.rows.map((d) => ({
+    code: d.kode,
+    name: d.nama,
+    shortDescription: d.deskripsi_singkat,
+    triageRange: d.rentang_triase,
+    relatedSymptoms: Array.isArray(d.gejala_terkait) ? d.gejala_terkait : [],
+    educationDo: Array.isArray(d.edukasi_lakukan) ? d.edukasi_lakukan : [],
+    educationAvoid: Array.isArray(d.edukasi_hindari) ? d.edukasi_hindari : [],
+    educationSeeDoctor: Array.isArray(d.edukasi_ke_dokter) ? d.edukasi_ke_dokter : [],
+  }));
+
+  const symRes = await db.query<{
+    kode: string;
+    pertanyaan: string;
+    label: string;
+    penjelasan: string;
+    is_red_flag: boolean;
+    lokasi_nyeri: string | null;
+    kategori_keluhan: string[];
+  }>('SELECT * FROM gejala ORDER BY kode ASC');
+
+  const symptoms: SymptomInfo[] = symRes.rows.map((s) => ({
+    code: s.kode,
+    question: s.pertanyaan,
+    label: s.label,
+    explanation: s.penjelasan,
+    isRedFlag: Boolean(s.is_red_flag),
+    painRegion: s.lokasi_nyeri,
+    relatedDiseases: diseases
+      .filter((d) => d.relatedSymptoms.includes(s.kode))
+      .map((d) => d.code),
+    complaintCategories: Array.isArray(s.kategori_keluhan) ? s.kategori_keluhan : [],
+  }));
+
+  const rulesRes = await db.query<{
+    id: number;
+    kode: string;
+    jenis: RuleType;
+    prioritas: number;
+    ekspresi: string;
+    konklusi: string;
+    label_konklusi: string;
+    penjelasan: string;
+    status_validasi: string;
+  }>('SELECT * FROM aturan WHERE versi_kb = $1 ORDER BY prioritas ASC, kode ASC', [vRow.versi]);
+
+  const premisesRes = await db.query<{
+    aturan_id: number;
+    clause_group: number;
+    kode_fakta: string;
+    operator: string;
+    nilai: string;
+  }>(
+    `SELECT da.* FROM detail_aturan da
+     JOIN aturan a ON a.id = da.aturan_id
+     WHERE a.versi_kb = $1
+     ORDER BY da.clause_group ASC, da.id ASC`,
+    [vRow.versi]
+  );
+
+  const premisesByRule = new Map<number, RulePremise[]>();
+  for (const p of premisesRes.rows) {
+    const arr = premisesByRule.get(p.aturan_id) ?? [];
+    arr.push({
+      clauseGroup: p.clause_group,
+      factCode: p.kode_fakta,
+      operator: p.operator,
+      value: p.nilai,
+    });
+    premisesByRule.set(p.aturan_id, arr);
+  }
+
+  const rules: RuleDefinition[] = rulesRes.rows.map((r) => ({
+    id: r.id,
+    code: r.kode,
+    type: r.jenis,
+    priority: r.prioritas,
+    expression: r.ekspresi,
+    conclusion: r.konklusi,
+    conclusionLabel: r.label_konklusi,
+    explanation: r.penjelasan,
+    validationStatus: r.status_validasi,
+    premises: premisesByRule.get(r.id) ?? [],
+  }));
+
+  const updatedIso =
+    vRow.updated_at instanceof Date ? vRow.updated_at.toISOString() : String(vRow.updated_at);
+
+  const seedKb = loadSeedKnowledgeBase();
+
+  return {
+    version: vRow.versi,
+    status: vRow.status,
+    updatedAt: updatedIso,
+    disclaimer: seedKb.disclaimer,
+    contextFacts: seedKb.contextFacts ?? [],
+    triageLevels,
+    diseases,
+    symptoms,
+    rules,
+  };
+}

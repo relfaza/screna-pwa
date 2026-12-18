@@ -1,0 +1,134 @@
+import { Elysia, t } from 'elysia';
+import type { AppContext } from '../context';
+import type { DoctorListItem, SessionSummary } from '../../shared/api';
+import { COMPLAINT_CATEGORIES, complaintLabel } from '../../shared/complaints';
+import type { KnowledgeBase, ScreeningResult } from '../../shared/types';
+import { saveScreeningSessionWithResult } from '../db/seed';
+import { writeAuditLog } from '../lib/auth';
+import { badRequest, clientIp, HttpError, parseIntParam, requireUser } from '../lib/http';
+import { getSessionRow, loadSessionDetail, SESSION_SELECT, type SessionRow, toSummary } from '../services/sessionService';
+
+const inferBody = {
+  answers: t.Record(t.String(), t.Boolean()),
+  durationDays: t.Number(),
+  isVulnerable: t.Boolean(),
+  hasAlarmSigns: t.Boolean(),
+};
+
+/** Hanya kode gejala yang dikenal basis pengetahuan yang diteruskan ke mesin inferensi. */
+function sanitizeAnswers(kb: KnowledgeBase, answers: Record<string, boolean>): Record<string, boolean> {
+  const known = new Set(kb.symptoms.map((s) => s.code));
+  const out: Record<string, boolean> = {};
+  for (const [k, v] of Object.entries(answers)) {
+    const code = k.trim().toUpperCase();
+    if (known.has(code) && typeof v === 'boolean') out[code] = v;
+  }
+  return out;
+}
+
+function sanitizeDuration(d: number): number {
+  if (!Number.isFinite(d) || d < 0 || d > 365) throw badRequest('Durasi gejala harus 0–365 hari.');
+  return Math.round(d);
+}
+
+export const screeningRoutes = ({ db, kb }: AppContext) =>
+  new Elysia({ prefix: '/api' })
+    // Inferensi tanpa menyimpan (tamu / tanpa persetujuan penyimpanan data).
+    .post(
+      '/screening/infer',
+      ({ body }): ScreeningResult =>
+        kb.engine.infer({
+          answers: sanitizeAnswers(kb.kb, body.answers),
+          durationDays: sanitizeDuration(body.durationDays),
+          isVulnerable: body.isVulnerable,
+          hasAlarmSigns: body.hasAlarmSigns,
+        }),
+      { body: t.Object(inferBody) }
+    )
+    .post(
+      '/screenings',
+      async ({ body, headers }) => {
+        const user = await requireUser(db, headers, { roles: ['pasien'] });
+        if (!body.consent) {
+          throw badRequest('Persetujuan penyimpanan data diperlukan untuk menyimpan hasil ke riwayat.');
+        }
+        if (!COMPLAINT_CATEGORIES.some((c) => c.code === body.complaintCategory)) {
+          throw badRequest('Kategori keluhan utama tidak dikenal.');
+        }
+        const answers = sanitizeAnswers(kb.kb, body.answers);
+        if (Object.keys(answers).length === 0) throw badRequest('Jawaban skrining kosong.');
+        const { sessionId, result } = await db.transaction(async (tx) => {
+          const saved = await saveScreeningSessionWithResult(tx, kb.engine, {
+            userId: user.id,
+            chiefComplaint: complaintLabel(body.complaintCategory),
+            durationDays: sanitizeDuration(body.durationDays),
+            isVulnerable: body.isVulnerable,
+            hasAlarmSigns: body.hasAlarmSigns,
+            durationSeconds: Math.max(1, Math.min(3600, Math.round(body.durationSeconds ?? 60))),
+            answers,
+          });
+          await writeAuditLog(tx, {
+            userId: user.id,
+            peran: user.peran,
+            aksi: 'SKRINING_SIMPAN',
+            entitas: 'sesi_skrining',
+            entitasId: saved.sessionId,
+            detail: `Triase ${saved.result.triageCode}${saved.result.hasRedFlag ? ' (RED FLAG)' : ''}, KB v${saved.result.kbVersion}`,
+            ip: clientIp(headers),
+          });
+          return saved;
+        });
+        return { id: sessionId, result };
+      },
+      {
+        body: t.Object({
+          ...inferBody,
+          complaintCategory: t.String(),
+          durationSeconds: t.Optional(t.Number()),
+          consent: t.Boolean(),
+        }),
+      }
+    )
+    .get('/screenings', async ({ headers }): Promise<SessionSummary[]> => {
+      const user = await requireUser(db, headers, { roles: ['pasien'] });
+      const { rows } = await db.query<SessionRow>(
+        `${SESSION_SELECT} WHERE s.user_id = $1 ORDER BY s.created_at DESC, s.id DESC`,
+        [user.id]
+      );
+      return rows.map((r) => toSummary(r, user.pengingatAktif));
+    })
+    .get('/screenings/:id', async ({ headers, params }) => {
+      const user = await requireUser(db, headers, { roles: ['pasien'] });
+      const id = parseIntParam(params.id);
+      const row = await getSessionRow(db, id);
+      if (row.user_id !== user.id) throw new HttpError(404, 'Sesi skrining tidak ditemukan.');
+      return loadSessionDetail(db, kb.kb, id, user.pengingatAktif);
+    })
+    .delete('/screenings/:id', async ({ headers, params }) => {
+      const user = await requireUser(db, headers, { roles: ['pasien'] });
+      const id = parseIntParam(params.id);
+      const row = await getSessionRow(db, id);
+      if (row.user_id !== user.id) throw new HttpError(404, 'Sesi skrining tidak ditemukan.');
+      await db.transaction(async (tx) => {
+        await tx.query('DELETE FROM sesi_skrining WHERE id = $1', [id]);
+        await writeAuditLog(tx, {
+          userId: user.id,
+          peran: user.peran,
+          aksi: 'SKRINING_HAPUS',
+          entitas: 'sesi_skrining',
+          entitasId: id,
+          detail: 'Pasien menghapus data skrining beserta jawaban, jejak inferensi, dan tautan berbagi',
+          ip: clientIp(headers),
+        });
+      });
+      return { ok: true };
+    })
+    .get('/doctors', async ({ headers }): Promise<DoctorListItem[]> => {
+      await requireUser(db, headers);
+      const { rows } = await db.query<{ id: number; nama: string; spesialisasi: string; instansi: string }>(
+        `SELECT u.id, u.nama, pd.spesialisasi, pd.instansi
+         FROM users u JOIN profil_dokter pd ON pd.user_id = u.id
+         WHERE pd.status_verifikasi = 'VERIFIED' ORDER BY u.nama`
+      );
+      return rows;
+    });

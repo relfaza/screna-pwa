@@ -1,0 +1,59 @@
+import { Elysia } from 'elysia';
+import { cors } from '@elysiajs/cors';
+import type { AppContext } from './context';
+import { HttpError } from './lib/http';
+import { serveStatic } from './lib/static';
+import { authRoutes } from './routes/auth';
+import { screeningRoutes } from './routes/screening';
+import { sharingRoutes } from './routes/sharing';
+import { adminRoutes } from './routes/admin';
+import { kbRoutes } from './routes/kb';
+
+const isBun = typeof (globalThis as { Bun?: unknown }).Bun !== 'undefined';
+
+/** Membangun aplikasi Elysia tanpa listen — dipakai server (Bun/Node) maupun pengujian (app.handle). */
+export function createApp(ctx: AppContext) {
+  return new Elysia()
+    .use(cors())
+    .onError({ as: 'global' }, ({ code, error, set }) => {
+      if (error instanceof HttpError) {
+        set.status = error.status;
+        return error.detail === undefined ? { error: error.message } : { error: error.message, detail: error.detail };
+      }
+      if (code === 'VALIDATION') {
+        set.status = 422;
+        return { error: 'Data yang dikirim tidak lengkap atau formatnya tidak sesuai.' };
+      }
+      if (code === 'PARSE') {
+        set.status = 400;
+        return { error: 'Format permintaan tidak dapat dibaca (JSON tidak valid).' };
+      }
+      if (code === 'NOT_FOUND') {
+        set.status = 404;
+        return { error: 'Endpoint tidak ditemukan.' };
+      }
+      console.error('[Healio API] Galat tak terduga:', error);
+      set.status = 500;
+      return { error: 'Terjadi kesalahan pada server. Silakan coba lagi.' };
+    })
+    .get('/api/health', () => ({
+      status: 'ok',
+      service: 'healio-api',
+      runtime: isBun ? 'bun' : 'node',
+      db: ctx.db.mode,
+      kbVersion: ctx.kb.kb.version,
+      time: new Date().toISOString(),
+    }))
+    .use(kbRoutes(ctx))
+    .use(authRoutes(ctx))
+    .use(screeningRoutes(ctx))
+    .use(sharingRoutes(ctx))
+    .use(adminRoutes(ctx))
+    .get('/api/*', ({ set }) => {
+      set.status = 404;
+      return { error: 'Endpoint tidak ditemukan.' };
+    })
+    .get('/*', ({ request }) => serveStatic(ctx.distDir, new URL(request.url).pathname));
+}
+
+export type HealioApp = ReturnType<typeof createApp>;

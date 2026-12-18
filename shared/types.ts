@@ -1,0 +1,200 @@
+export type TriageCode = 'T1' | 'T2' | 'T3';
+export type DiseaseCode = 'P01' | 'P02' | 'P03' | 'P04' | 'P05';
+export type RuleType = 'RED_FLAG' | 'DIAGNOSIS' | 'TRIAGE' | 'DEFAULT';
+export type PremiseOperator = 'EQ' | 'NEQ' | 'GTE' | 'GT' | 'LTE' | 'LT';
+export type UserRole = 'pasien' | 'dokter' | 'admin';
+export type DoctorVerificationStatus = 'PENDING' | 'VERIFIED' | 'REJECTED';
+export type KbStatus = 'DRAFT' | 'VALIDATED' | 'PUBLISHED' | 'ARCHIVED';
+
+export interface TriageInfo {
+  code: TriageCode;
+  name: string;
+  colorHex: string;
+  bgHex: string;
+  timeframe: string;
+  recommendation: string;
+  reminderHours: number | null;
+  dontList: string[];
+}
+
+export interface DiseaseInfo {
+  code: DiseaseCode | string;
+  name: string;
+  shortDescription: string;
+  triageRange: string;
+  relatedSymptoms: string[];
+  educationDo: string[];
+  educationAvoid: string[];
+  educationSeeDoctor: string[];
+}
+
+export interface SymptomInfo {
+  code: string;
+  question: string;
+  label: string;
+  explanation: string;
+  isRedFlag: boolean;
+  painRegion: string | null;
+  relatedDiseases?: string[];
+  complaintCategories: string[];
+}
+
+export interface RulePremise {
+  clauseGroup: number;
+  factCode: string;
+  operator: PremiseOperator | string;
+  value: string;
+}
+
+export interface RuleDefinition {
+  id?: number;
+  code: string;
+  type: RuleType;
+  priority: number;
+  expression: string;
+  conclusion: string;
+  conclusionLabel: string;
+  explanation: string;
+  validationStatus?: string;
+  premises: RulePremise[];
+}
+
+export interface ContextFactChip {
+  label: string;
+  value: number;
+}
+
+export interface ContextFact {
+  code: 'F01' | 'F02' | 'F03' | string;
+  label: string;
+  type: 'INTEGER' | 'BOOLEAN' | string;
+  min?: number;
+  max?: number;
+  description?: string;
+  quickChips?: ContextFactChip[];
+}
+
+export interface KnowledgeBase {
+  version: number;
+  status?: KbStatus;
+  updatedAt: string;
+  disclaimer: string;
+  contextFacts?: ContextFact[];
+  triageLevels: TriageInfo[];
+  diseases: DiseaseInfo[];
+  symptoms: SymptomInfo[];
+  rules: RuleDefinition[];
+}
+
+export interface ScreeningInput {
+  answers: Record<string, boolean>;
+  durationDays: number;
+  isVulnerable: boolean;
+  hasAlarmSigns: boolean;
+}
+
+export interface FiredRuleTrace {
+  step: number;
+  code: string;
+  type: RuleType;
+  priority: number;
+  expression: string;
+  conclusion: string;
+  conclusionLabel: string;
+  explanation: string;
+  matchedFacts: string[];
+}
+
+export interface SuspectedDiseaseMatch {
+  code: string;
+  name: string;
+  shortDescription: string;
+  matchedCount: number;
+  totalSymptoms: number;
+  matchPercentage: number;
+  matchedSymptoms: Array<{ code: string; label: string }>;
+  education: {
+    doList: string[];
+    avoidList: string[];
+    seeDoctorList: string[];
+  } | null;
+}
+
+export interface RedFlagReason {
+  ruleCode: string;
+  label: string;
+  explanation: string;
+  triggeredSymptoms: string[];
+}
+
+export interface ScreeningResult {
+  kbVersion: number;
+  triageCode: TriageCode;
+  triage: TriageInfo;
+  allTriageFacts: TriageCode[];
+  hasRedFlag: boolean;
+  redFlagReasons: RedFlagReason[];
+  triggeredRedFlagSymptoms: Array<{ code: string; label: string }>;
+  unidentified: boolean;
+  primarySuspected: SuspectedDiseaseMatch | null;
+  suspectedDiseases: SuspectedDiseaseMatch[];
+  firedRules: FiredRuleTrace[];
+  contextSummary: {
+    durationDays: number;
+    isVulnerable: boolean;
+    hasAlarmSigns: boolean;
+  };
+  notADiagnosisLabel: string;
+}
+
+export interface UserProfile {
+  id: number;
+  nama: string;
+  email: string;
+  noHp: string | null;
+  peran: UserRole;
+  tahunLahir: number | null;
+  kelompokRentanManual: boolean;
+  pengingatAktif: boolean;
+  disclaimerDisetujui: boolean;
+  nomorStr?: string | null;
+  spesialisasi?: string | null;
+  instansi?: string | null;
+  statusVerifikasi?: DoctorVerificationStatus | null;
+}
+
+export interface RegressionReport {
+  passed: boolean;
+  allTcPassed: boolean;
+  redFlagSensitivity: number;
+  triageAccuracy: number;
+  totalVignettes: number;
+  conditionAccuracy: Record<
+    string,
+    {
+      total: number;
+      correctDisease: number;
+      correctTriage: number;
+      diseaseAccuracy: number;
+      triageAccuracy: number;
+    }
+  >;
+  tcDetails: Array<{
+    id: string;
+    title: string;
+    passed: boolean;
+    expectedTriage: TriageCode;
+    actualTriage: TriageCode;
+    firedRules: string[];
+  }>;
+  vignetteDetails: Array<{
+    id: string;
+    category: string;
+    desc: string;
+    expectedTriage: TriageCode;
+    actualTriage: TriageCode;
+    expectedDisease: string | null;
+    actualDisease: string | null;
+    passed: boolean;
+  }>;
+}

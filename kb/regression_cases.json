@@ -1,0 +1,1990 @@
+{
+  "kbVersion": 1,
+  "generatedBy": "healio-web/scripts/export-regression-cases.ts",
+  "cases": [
+    {
+      "id": "TC01",
+      "desc": "Red flag perdarahan saluran cerna (BAB hitam / melena -> R01 -> T1)",
+      "input": {
+        "answers": {
+          "G18": true,
+          "G05": true
+        },
+        "durationDays": 2,
+        "isVulnerable": false,
+        "hasAlarmSigns": false
+      },
+      "clinicalExpectedTriage": "T1",
+      "engineOutput": {
+        "triageCode": "T1",
+        "hasRedFlag": true,
+        "unidentified": true,
+        "firedRules": [
+          "R01"
+        ],
+        "matchedFacts": [
+          [
+            "G18"
+          ]
+        ],
+        "suspectedDiseases": []
+      }
+    },
+    {
+      "id": "TC02",
+      "desc": "Red flag dehidrasi berat / abdomen akut (G19 -> R02 -> T1)",
+      "input": {
+        "answers": {
+          "G19": true,
+          "G09": true
+        },
+        "durationDays": 1,
+        "isVulnerable": false,
+        "hasAlarmSigns": false
+      },
+      "clinicalExpectedTriage": "T1",
+      "engineOutput": {
+        "triageCode": "T1",
+        "hasRedFlag": true,
+        "unidentified": true,
+        "firedRules": [
+          "R02"
+        ],
+        "matchedFacts": [
+          [
+            "G19"
+          ]
+        ],
+        "suspectedDiseases": []
+      }
+    },
+    {
+      "id": "TC03",
+      "desc": "GERD ringan (< 14 hari, non-rentan, tanpa tanda waspada -> P01, T3)",
+      "input": {
+        "answers": {
+          "G01": true,
+          "G02": true
+        },
+        "durationDays": 5,
+        "isVulnerable": false,
+        "hasAlarmSigns": false
+      },
+      "clinicalExpectedTriage": "T3",
+      "engineOutput": {
+        "triageCode": "T3",
+        "hasRedFlag": false,
+        "unidentified": false,
+        "firedRules": [
+          "R03",
+          "R15"
+        ],
+        "matchedFacts": [
+          [
+            "G01",
+            "G02"
+          ],
+          [
+            "P01",
+            "F01",
+            "¬F02",
+            "¬F03"
+          ]
+        ],
+        "suspectedDiseases": [
+          {
+            "code": "P01",
+            "matchPercentage": 50
+          }
+        ]
+      }
+    },
+    {
+      "id": "TC04",
+      "desc": "GERD berkepanjangan (>= 14 hari) & tanda waspada (-> P01, T2)",
+      "input": {
+        "answers": {
+          "G01": true,
+          "G03": true,
+          "G04": true
+        },
+        "durationDays": 14,
+        "isVulnerable": false,
+        "hasAlarmSigns": true
+      },
+      "clinicalExpectedTriage": "T2",
+      "engineOutput": {
+        "triageCode": "T2",
+        "hasRedFlag": false,
+        "unidentified": false,
+        "firedRules": [
+          "R04",
+          "R14"
+        ],
+        "matchedFacts": [
+          [
+            "G01",
+            "G03",
+            "G04"
+          ],
+          [
+            "P01",
+            "F01",
+            "F03"
+          ]
+        ],
+        "suspectedDiseases": [
+          {
+            "code": "P01",
+            "matchPercentage": 75
+          }
+        ]
+      }
+    },
+    {
+      "id": "TC05",
+      "desc": "Gastritis ringan (Persona Dina: ulu hati perih, mual, begah < 14 hari -> P02, T3)",
+      "input": {
+        "answers": {
+          "G05": true,
+          "G06": true,
+          "G07": true
+        },
+        "durationDays": 3,
+        "isVulnerable": false,
+        "hasAlarmSigns": false
+      },
+      "clinicalExpectedTriage": "T3",
+      "engineOutput": {
+        "triageCode": "T3",
+        "hasRedFlag": false,
+        "unidentified": false,
+        "firedRules": [
+          "R05",
+          "R15"
+        ],
+        "matchedFacts": [
+          [
+            "G05",
+            "G06",
+            "G07"
+          ],
+          [
+            "P02",
+            "F01",
+            "¬F02",
+            "¬F03"
+          ]
+        ],
+        "suspectedDiseases": [
+          {
+            "code": "P02",
+            "matchPercentage": 75
+          }
+        ]
+      }
+    },
+    {
+      "id": "TC06",
+      "desc": "Gastritis pada kelompok rentan (R06 + R14 -> P02, T2)",
+      "input": {
+        "answers": {
+          "G05": true,
+          "G07": true,
+          "G08": true
+        },
+        "durationDays": 4,
+        "isVulnerable": true,
+        "hasAlarmSigns": false
+      },
+      "clinicalExpectedTriage": "T2",
+      "engineOutput": {
+        "triageCode": "T2",
+        "hasRedFlag": false,
+        "unidentified": false,
+        "firedRules": [
+          "R06",
+          "R14"
+        ],
+        "matchedFacts": [
+          [
+            "G05",
+            "G07",
+            "G08"
+          ],
+          [
+            "P02",
+            "F02"
+          ]
+        ],
+        "suspectedDiseases": [
+          {
+            "code": "P02",
+            "matchPercentage": 75
+          }
+        ]
+      }
+    },
+    {
+      "id": "TC07",
+      "desc": "Diare akut ringan (Contoh PRD: 30 thn, BAB cair, mulas, mual, 2 hari, tanpa demam -> 75% P03, T3)",
+      "input": {
+        "answers": {
+          "G09": true,
+          "G10": true,
+          "G06": true,
+          "G11": false
+        },
+        "durationDays": 2,
+        "isVulnerable": false,
+        "hasAlarmSigns": false
+      },
+      "clinicalExpectedTriage": "T3",
+      "engineOutput": {
+        "triageCode": "T3",
+        "hasRedFlag": false,
+        "unidentified": false,
+        "firedRules": [
+          "R07",
+          "R08",
+          "R17"
+        ],
+        "matchedFacts": [
+          [
+            "G09",
+            "G10"
+          ],
+          [
+            "G09",
+            "G06"
+          ],
+          [
+            "P03",
+            "F01",
+            "¬G11",
+            "¬F02",
+            "¬F03"
+          ]
+        ],
+        "suspectedDiseases": [
+          {
+            "code": "P03",
+            "matchPercentage": 75
+          }
+        ]
+      }
+    },
+    {
+      "id": "TC08",
+      "desc": "Diare akut pada kelompok rentan (Persona Pak Budi 62 thn diabetes -> P03, T2)",
+      "input": {
+        "answers": {
+          "G09": true,
+          "G10": true
+        },
+        "durationDays": 1,
+        "isVulnerable": true,
+        "hasAlarmSigns": false
+      },
+      "clinicalExpectedTriage": "T2",
+      "engineOutput": {
+        "triageCode": "T2",
+        "hasRedFlag": false,
+        "unidentified": false,
+        "firedRules": [
+          "R07",
+          "R16"
+        ],
+        "matchedFacts": [
+          [
+            "G09",
+            "G10"
+          ],
+          [
+            "P03",
+            "F02"
+          ]
+        ],
+        "suspectedDiseases": [
+          {
+            "code": "P03",
+            "matchPercentage": 50
+          }
+        ]
+      }
+    },
+    {
+      "id": "TC09",
+      "desc": "Konstipasi ringan (< 21 hari, R09 + R19 -> P04, T3)",
+      "input": {
+        "answers": {
+          "G12": true,
+          "G13": true
+        },
+        "durationDays": 7,
+        "isVulnerable": false,
+        "hasAlarmSigns": false
+      },
+      "clinicalExpectedTriage": "T3",
+      "engineOutput": {
+        "triageCode": "T3",
+        "hasRedFlag": false,
+        "unidentified": false,
+        "firedRules": [
+          "R09",
+          "R19"
+        ],
+        "matchedFacts": [
+          [
+            "G12",
+            "G13"
+          ],
+          [
+            "P04",
+            "F01",
+            "¬F02",
+            "¬F03"
+          ]
+        ],
+        "suspectedDiseases": [
+          {
+            "code": "P04",
+            "matchPercentage": 50
+          }
+        ]
+      }
+    },
+    {
+      "id": "TC10",
+      "desc": "Konstipasi kronis (>= 21 hari, R10 + R18 -> P04, T2)",
+      "input": {
+        "answers": {
+          "G13": true,
+          "G14": true,
+          "G07": true
+        },
+        "durationDays": 21,
+        "isVulnerable": false,
+        "hasAlarmSigns": false
+      },
+      "clinicalExpectedTriage": "T2",
+      "engineOutput": {
+        "triageCode": "T2",
+        "hasRedFlag": false,
+        "unidentified": false,
+        "firedRules": [
+          "R10",
+          "R18"
+        ],
+        "matchedFacts": [
+          [
+            "G13",
+            "G14",
+            "G07"
+          ],
+          [
+            "P04",
+            "F01"
+          ]
+        ],
+        "suspectedDiseases": [
+          {
+            "code": "P04",
+            "matchPercentage": 75
+          }
+        ]
+      }
+    },
+    {
+      "id": "TC11",
+      "desc": "Apendisitis akut klasik (Nyeri pindah ke kanan bawah + nyeri gerak/tekan -> P05, T1)",
+      "input": {
+        "answers": {
+          "G15": true,
+          "G16": true,
+          "G06": true
+        },
+        "durationDays": 1,
+        "isVulnerable": false,
+        "hasAlarmSigns": false
+      },
+      "clinicalExpectedTriage": "T1",
+      "engineOutput": {
+        "triageCode": "T1",
+        "hasRedFlag": false,
+        "unidentified": false,
+        "firedRules": [
+          "R11",
+          "R13"
+        ],
+        "matchedFacts": [
+          [
+            "G15",
+            "G16"
+          ],
+          [
+            "P05"
+          ]
+        ],
+        "suspectedDiseases": [
+          {
+            "code": "P05",
+            "matchPercentage": 60
+          }
+        ]
+      }
+    },
+    {
+      "id": "TC12",
+      "desc": "Gejala tidak spesifik tanpa dugaan dan tanpa red flag (Default R20 -> T3)",
+      "input": {
+        "answers": {
+          "G06": true
+        },
+        "durationDays": 1,
+        "isVulnerable": false,
+        "hasAlarmSigns": false
+      },
+      "clinicalExpectedTriage": "T3",
+      "engineOutput": {
+        "triageCode": "T3",
+        "hasRedFlag": false,
+        "unidentified": true,
+        "firedRules": [
+          "R20"
+        ],
+        "matchedFacts": [
+          [
+            "NO_DIAGNOSIS",
+            "NO_RED_FLAG"
+          ]
+        ],
+        "suspectedDiseases": []
+      }
+    },
+    {
+      "id": "TC13",
+      "desc": "Konflik urgensi multi-kondisi (GERD ringan T3 + Diare demam T2 -> pilih T2)",
+      "input": {
+        "answers": {
+          "G01": true,
+          "G02": true,
+          "G09": true,
+          "G11": true
+        },
+        "durationDays": 2,
+        "isVulnerable": false,
+        "hasAlarmSigns": false
+      },
+      "clinicalExpectedTriage": "T2",
+      "engineOutput": {
+        "triageCode": "T2",
+        "hasRedFlag": false,
+        "unidentified": false,
+        "firedRules": [
+          "R03",
+          "R08",
+          "R16",
+          "R15"
+        ],
+        "matchedFacts": [
+          [
+            "G01",
+            "G02"
+          ],
+          [
+            "G09",
+            "G11"
+          ],
+          [
+            "P03",
+            "G11"
+          ],
+          [
+            "P01",
+            "F01",
+            "¬F02",
+            "¬F03"
+          ]
+        ],
+        "suspectedDiseases": [
+          {
+            "code": "P01",
+            "matchPercentage": 50
+          },
+          {
+            "code": "P03",
+            "matchPercentage": 50
+          }
+        ]
+      }
+    },
+    {
+      "id": "V01",
+      "desc": "Mahasiswa 21 thn heartburn & regurgitasi asam 4 hari",
+      "input": {
+        "answers": {
+          "G01": true,
+          "G02": true,
+          "G04": true
+        },
+        "durationDays": 4,
+        "isVulnerable": false,
+        "hasAlarmSigns": false
+      },
+      "clinicalExpectedTriage": "T3",
+      "engineOutput": {
+        "triageCode": "T3",
+        "hasRedFlag": false,
+        "unidentified": false,
+        "firedRules": [
+          "R03",
+          "R04",
+          "R15"
+        ],
+        "matchedFacts": [
+          [
+            "G01",
+            "G02"
+          ],
+          [
+            "G01",
+            "G04"
+          ],
+          [
+            "P01",
+            "F01",
+            "¬F02",
+            "¬F03"
+          ]
+        ],
+        "suspectedDiseases": [
+          {
+            "code": "P01",
+            "matchPercentage": 75
+          }
+        ]
+      }
+    },
+    {
+      "id": "V02",
+      "desc": "Karyawan 29 thn dada panas & mulut asam pagi hari 6 hari",
+      "input": {
+        "answers": {
+          "G01": true,
+          "G03": true
+        },
+        "durationDays": 6,
+        "isVulnerable": false,
+        "hasAlarmSigns": false
+      },
+      "clinicalExpectedTriage": "T3",
+      "engineOutput": {
+        "triageCode": "T3",
+        "hasRedFlag": false,
+        "unidentified": false,
+        "firedRules": [
+          "R04",
+          "R15"
+        ],
+        "matchedFacts": [
+          [
+            "G01",
+            "G03"
+          ],
+          [
+            "P01",
+            "F01",
+            "¬F02",
+            "¬F03"
+          ]
+        ],
+        "suspectedDiseases": [
+          {
+            "code": "P01",
+            "matchPercentage": 50
+          }
+        ]
+      }
+    },
+    {
+      "id": "V03",
+      "desc": "Wanita 34 thn dada terbakar memburuk saat berbaring 3 hari",
+      "input": {
+        "answers": {
+          "G01": true,
+          "G04": true
+        },
+        "durationDays": 3,
+        "isVulnerable": false,
+        "hasAlarmSigns": false
+      },
+      "clinicalExpectedTriage": "T3",
+      "engineOutput": {
+        "triageCode": "T3",
+        "hasRedFlag": false,
+        "unidentified": false,
+        "firedRules": [
+          "R04",
+          "R15"
+        ],
+        "matchedFacts": [
+          [
+            "G01",
+            "G04"
+          ],
+          [
+            "P01",
+            "F01",
+            "¬F02",
+            "¬F03"
+          ]
+        ],
+        "suspectedDiseases": [
+          {
+            "code": "P01",
+            "matchPercentage": 50
+          }
+        ]
+      }
+    },
+    {
+      "id": "V04",
+      "desc": "Pria 45 thn heartburn & regurgitasi menetap 18 hari",
+      "input": {
+        "answers": {
+          "G01": true,
+          "G02": true,
+          "G03": true
+        },
+        "durationDays": 18,
+        "isVulnerable": false,
+        "hasAlarmSigns": false
+      },
+      "clinicalExpectedTriage": "T2",
+      "engineOutput": {
+        "triageCode": "T2",
+        "hasRedFlag": false,
+        "unidentified": false,
+        "firedRules": [
+          "R03",
+          "R04",
+          "R14"
+        ],
+        "matchedFacts": [
+          [
+            "G01",
+            "G02"
+          ],
+          [
+            "G01",
+            "G03"
+          ],
+          [
+            "P01",
+            "F01"
+          ]
+        ],
+        "suspectedDiseases": [
+          {
+            "code": "P01",
+            "matchPercentage": 75
+          }
+        ]
+      }
+    },
+    {
+      "id": "V05",
+      "desc": "Pria 52 thn GERD 7 hari disertai sulit menelan (F03)",
+      "input": {
+        "answers": {
+          "G01": true,
+          "G02": true
+        },
+        "durationDays": 7,
+        "isVulnerable": false,
+        "hasAlarmSigns": true
+      },
+      "clinicalExpectedTriage": "T2",
+      "engineOutput": {
+        "triageCode": "T2",
+        "hasRedFlag": false,
+        "unidentified": false,
+        "firedRules": [
+          "R03",
+          "R14"
+        ],
+        "matchedFacts": [
+          [
+            "G01",
+            "G02"
+          ],
+          [
+            "P01",
+            "F03"
+          ]
+        ],
+        "suspectedDiseases": [
+          {
+            "code": "P01",
+            "matchPercentage": 50
+          }
+        ]
+      }
+    },
+    {
+      "id": "V06",
+      "desc": "Ibu hamil 27 thn (F02) heartburn & mulut pahit 5 hari",
+      "input": {
+        "answers": {
+          "G01": true,
+          "G03": true,
+          "G04": true
+        },
+        "durationDays": 5,
+        "isVulnerable": true,
+        "hasAlarmSigns": false
+      },
+      "clinicalExpectedTriage": "T2",
+      "engineOutput": {
+        "triageCode": "T2",
+        "hasRedFlag": false,
+        "unidentified": false,
+        "firedRules": [
+          "R04",
+          "R14"
+        ],
+        "matchedFacts": [
+          [
+            "G01",
+            "G03",
+            "G04"
+          ],
+          [
+            "P01",
+            "F02"
+          ]
+        ],
+        "suspectedDiseases": [
+          {
+            "code": "P01",
+            "matchPercentage": 75
+          }
+        ]
+      }
+    },
+    {
+      "id": "V07",
+      "desc": "Dina 20 thn ulu hati perih, mual, begah 2 hari karena telat makan",
+      "input": {
+        "answers": {
+          "G05": true,
+          "G06": true,
+          "G07": true
+        },
+        "durationDays": 2,
+        "isVulnerable": false,
+        "hasAlarmSigns": false
+      },
+      "clinicalExpectedTriage": "T3",
+      "engineOutput": {
+        "triageCode": "T3",
+        "hasRedFlag": false,
+        "unidentified": false,
+        "firedRules": [
+          "R05",
+          "R15"
+        ],
+        "matchedFacts": [
+          [
+            "G05",
+            "G06",
+            "G07"
+          ],
+          [
+            "P02",
+            "F01",
+            "¬F02",
+            "¬F03"
+          ]
+        ],
+        "suspectedDiseases": [
+          {
+            "code": "P02",
+            "matchPercentage": 75
+          }
+        ]
+      }
+    },
+    {
+      "id": "V08",
+      "desc": "Pria 25 thn nyeri ulu hati, mual, nafsu makan turun 4 hari",
+      "input": {
+        "answers": {
+          "G05": true,
+          "G06": true,
+          "G08": true
+        },
+        "durationDays": 4,
+        "isVulnerable": false,
+        "hasAlarmSigns": false
+      },
+      "clinicalExpectedTriage": "T3",
+      "engineOutput": {
+        "triageCode": "T3",
+        "hasRedFlag": false,
+        "unidentified": false,
+        "firedRules": [
+          "R05",
+          "R15"
+        ],
+        "matchedFacts": [
+          [
+            "G05",
+            "G06",
+            "G08"
+          ],
+          [
+            "P02",
+            "F01",
+            "¬F02",
+            "¬F03"
+          ]
+        ],
+        "suspectedDiseases": [
+          {
+            "code": "P02",
+            "matchPercentage": 75
+          }
+        ]
+      }
+    },
+    {
+      "id": "V09",
+      "desc": "Wanita 31 thn nyeri ulu hati, cepat kenyang, nafsu makan turun 5 hari",
+      "input": {
+        "answers": {
+          "G05": true,
+          "G07": true,
+          "G08": true
+        },
+        "durationDays": 5,
+        "isVulnerable": false,
+        "hasAlarmSigns": false
+      },
+      "clinicalExpectedTriage": "T3",
+      "engineOutput": {
+        "triageCode": "T3",
+        "hasRedFlag": false,
+        "unidentified": false,
+        "firedRules": [
+          "R06",
+          "R15"
+        ],
+        "matchedFacts": [
+          [
+            "G05",
+            "G07",
+            "G08"
+          ],
+          [
+            "P02",
+            "F01",
+            "¬F02",
+            "¬F03"
+          ]
+        ],
+        "suspectedDiseases": [
+          {
+            "code": "P02",
+            "matchPercentage": 75
+          }
+        ]
+      }
+    },
+    {
+      "id": "V10",
+      "desc": "Wanita 40 thn perih ulu hati, mual, kembung 16 hari",
+      "input": {
+        "answers": {
+          "G05": true,
+          "G06": true,
+          "G07": true,
+          "G08": true
+        },
+        "durationDays": 16,
+        "isVulnerable": false,
+        "hasAlarmSigns": false
+      },
+      "clinicalExpectedTriage": "T2",
+      "engineOutput": {
+        "triageCode": "T2",
+        "hasRedFlag": false,
+        "unidentified": false,
+        "firedRules": [
+          "R05",
+          "R06",
+          "R14"
+        ],
+        "matchedFacts": [
+          [
+            "G05",
+            "G06",
+            "G07",
+            "G08"
+          ],
+          [
+            "G05",
+            "G07",
+            "G08"
+          ],
+          [
+            "P02",
+            "F01"
+          ]
+        ],
+        "suspectedDiseases": [
+          {
+            "code": "P02",
+            "matchPercentage": 100
+          }
+        ]
+      }
+    },
+    {
+      "id": "V11",
+      "desc": "Lansia 65 thn (F02) nyeri ulu hati, begah, anoreksia 3 hari",
+      "input": {
+        "answers": {
+          "G05": true,
+          "G07": true,
+          "G08": true
+        },
+        "durationDays": 3,
+        "isVulnerable": true,
+        "hasAlarmSigns": false
+      },
+      "clinicalExpectedTriage": "T2",
+      "engineOutput": {
+        "triageCode": "T2",
+        "hasRedFlag": false,
+        "unidentified": false,
+        "firedRules": [
+          "R06",
+          "R14"
+        ],
+        "matchedFacts": [
+          [
+            "G05",
+            "G07",
+            "G08"
+          ],
+          [
+            "P02",
+            "F02"
+          ]
+        ],
+        "suspectedDiseases": [
+          {
+            "code": "P02",
+            "matchPercentage": 75
+          }
+        ]
+      }
+    },
+    {
+      "id": "V12",
+      "desc": "Pria 38 thn gastritis 6 hari disertai muntah berulang/BB turun (F03)",
+      "input": {
+        "answers": {
+          "G05": true,
+          "G06": true,
+          "G08": true
+        },
+        "durationDays": 6,
+        "isVulnerable": false,
+        "hasAlarmSigns": true
+      },
+      "clinicalExpectedTriage": "T2",
+      "engineOutput": {
+        "triageCode": "T2",
+        "hasRedFlag": false,
+        "unidentified": false,
+        "firedRules": [
+          "R05",
+          "R14"
+        ],
+        "matchedFacts": [
+          [
+            "G05",
+            "G06",
+            "G08"
+          ],
+          [
+            "P02",
+            "F03"
+          ]
+        ],
+        "suspectedDiseases": [
+          {
+            "code": "P02",
+            "matchPercentage": 75
+          }
+        ]
+      }
+    },
+    {
+      "id": "V13",
+      "desc": "Dewasa 30 thn BAB cair 5x/hari sejak 2 hari, mulas, mual, tanpa demam",
+      "input": {
+        "answers": {
+          "G09": true,
+          "G10": true,
+          "G06": true
+        },
+        "durationDays": 2,
+        "isVulnerable": false,
+        "hasAlarmSigns": false
+      },
+      "clinicalExpectedTriage": "T3",
+      "engineOutput": {
+        "triageCode": "T3",
+        "hasRedFlag": false,
+        "unidentified": false,
+        "firedRules": [
+          "R07",
+          "R08",
+          "R17"
+        ],
+        "matchedFacts": [
+          [
+            "G09",
+            "G10"
+          ],
+          [
+            "G09",
+            "G06"
+          ],
+          [
+            "P03",
+            "F01",
+            "¬G11",
+            "¬F02",
+            "¬F03"
+          ]
+        ],
+        "suspectedDiseases": [
+          {
+            "code": "P03",
+            "matchPercentage": 75
+          }
+        ]
+      }
+    },
+    {
+      "id": "V14",
+      "desc": "Mahasiswa 19 thn BAB cair 4x sejak kemarin disertai kram perut",
+      "input": {
+        "answers": {
+          "G09": true,
+          "G10": true
+        },
+        "durationDays": 1,
+        "isVulnerable": false,
+        "hasAlarmSigns": false
+      },
+      "clinicalExpectedTriage": "T3",
+      "engineOutput": {
+        "triageCode": "T3",
+        "hasRedFlag": false,
+        "unidentified": false,
+        "firedRules": [
+          "R07",
+          "R17"
+        ],
+        "matchedFacts": [
+          [
+            "G09",
+            "G10"
+          ],
+          [
+            "P03",
+            "F01",
+            "¬G11",
+            "¬F02",
+            "¬F03"
+          ]
+        ],
+        "suspectedDiseases": [
+          {
+            "code": "P03",
+            "matchPercentage": 50
+          }
+        ]
+      }
+    },
+    {
+      "id": "V15",
+      "desc": "Wanita 26 thn BAB cair 3x hari ini disertai mual",
+      "input": {
+        "answers": {
+          "G09": true,
+          "G06": true
+        },
+        "durationDays": 1,
+        "isVulnerable": false,
+        "hasAlarmSigns": false
+      },
+      "clinicalExpectedTriage": "T3",
+      "engineOutput": {
+        "triageCode": "T3",
+        "hasRedFlag": false,
+        "unidentified": false,
+        "firedRules": [
+          "R08",
+          "R17"
+        ],
+        "matchedFacts": [
+          [
+            "G09",
+            "G06"
+          ],
+          [
+            "P03",
+            "F01",
+            "¬G11",
+            "¬F02",
+            "¬F03"
+          ]
+        ],
+        "suspectedDiseases": [
+          {
+            "code": "P03",
+            "matchPercentage": 50
+          }
+        ]
+      }
+    },
+    {
+      "id": "V16",
+      "desc": "Pak Budi 62 thn diabetes (F02) diare cair & mulas sejak kemarin",
+      "input": {
+        "answers": {
+          "G09": true,
+          "G10": true
+        },
+        "durationDays": 1,
+        "isVulnerable": true,
+        "hasAlarmSigns": false
+      },
+      "clinicalExpectedTriage": "T2",
+      "engineOutput": {
+        "triageCode": "T2",
+        "hasRedFlag": false,
+        "unidentified": false,
+        "firedRules": [
+          "R07",
+          "R16"
+        ],
+        "matchedFacts": [
+          [
+            "G09",
+            "G10"
+          ],
+          [
+            "P03",
+            "F02"
+          ]
+        ],
+        "suspectedDiseases": [
+          {
+            "code": "P03",
+            "matchPercentage": 50
+          }
+        ]
+      }
+    },
+    {
+      "id": "V17",
+      "desc": "Pria 28 thn BAB cair disertai demam 38.2 C sejak 1 hari",
+      "input": {
+        "answers": {
+          "G09": true,
+          "G10": true,
+          "G11": true
+        },
+        "durationDays": 1,
+        "isVulnerable": false,
+        "hasAlarmSigns": false
+      },
+      "clinicalExpectedTriage": "T2",
+      "engineOutput": {
+        "triageCode": "T2",
+        "hasRedFlag": false,
+        "unidentified": false,
+        "firedRules": [
+          "R07",
+          "R08",
+          "R16"
+        ],
+        "matchedFacts": [
+          [
+            "G09",
+            "G10"
+          ],
+          [
+            "G09",
+            "G11"
+          ],
+          [
+            "P03",
+            "G11"
+          ]
+        ],
+        "suspectedDiseases": [
+          {
+            "code": "P03",
+            "matchPercentage": 75
+          }
+        ]
+      }
+    },
+    {
+      "id": "V18",
+      "desc": "Wanita 35 thn BAB cair & mulas berlangsung 4 hari",
+      "input": {
+        "answers": {
+          "G09": true,
+          "G10": true,
+          "G06": true
+        },
+        "durationDays": 4,
+        "isVulnerable": false,
+        "hasAlarmSigns": false
+      },
+      "clinicalExpectedTriage": "T2",
+      "engineOutput": {
+        "triageCode": "T2",
+        "hasRedFlag": false,
+        "unidentified": false,
+        "firedRules": [
+          "R07",
+          "R08",
+          "R16"
+        ],
+        "matchedFacts": [
+          [
+            "G09",
+            "G10"
+          ],
+          [
+            "G09",
+            "G06"
+          ],
+          [
+            "P03",
+            "F01"
+          ]
+        ],
+        "suspectedDiseases": [
+          {
+            "code": "P03",
+            "matchPercentage": 75
+          }
+        ]
+      }
+    },
+    {
+      "id": "V19",
+      "desc": "Pria 27 thn BAB <3x/minggu dengan feses keras 7 hari",
+      "input": {
+        "answers": {
+          "G12": true,
+          "G13": true
+        },
+        "durationDays": 7,
+        "isVulnerable": false,
+        "hasAlarmSigns": false
+      },
+      "clinicalExpectedTriage": "T3",
+      "engineOutput": {
+        "triageCode": "T3",
+        "hasRedFlag": false,
+        "unidentified": false,
+        "firedRules": [
+          "R09",
+          "R19"
+        ],
+        "matchedFacts": [
+          [
+            "G12",
+            "G13"
+          ],
+          [
+            "P04",
+            "F01",
+            "¬F02",
+            "¬F03"
+          ]
+        ],
+        "suspectedDiseases": [
+          {
+            "code": "P04",
+            "matchPercentage": 50
+          }
+        ]
+      }
+    },
+    {
+      "id": "V20",
+      "desc": "Wanita 23 thn feses keras, tidak tuntas, begah 10 hari",
+      "input": {
+        "answers": {
+          "G13": true,
+          "G14": true,
+          "G07": true
+        },
+        "durationDays": 10,
+        "isVulnerable": false,
+        "hasAlarmSigns": false
+      },
+      "clinicalExpectedTriage": "T3",
+      "engineOutput": {
+        "triageCode": "T3",
+        "hasRedFlag": false,
+        "unidentified": false,
+        "firedRules": [
+          "R10",
+          "R19"
+        ],
+        "matchedFacts": [
+          [
+            "G13",
+            "G14",
+            "G07"
+          ],
+          [
+            "P04",
+            "F01",
+            "¬F02",
+            "¬F03"
+          ]
+        ],
+        "suspectedDiseases": [
+          {
+            "code": "P04",
+            "matchPercentage": 75
+          }
+        ]
+      }
+    },
+    {
+      "id": "V21",
+      "desc": "Mahasiswa 20 thn kurang serat, BAB jarang & keras 5 hari",
+      "input": {
+        "answers": {
+          "G12": true,
+          "G13": true,
+          "G14": true
+        },
+        "durationDays": 5,
+        "isVulnerable": false,
+        "hasAlarmSigns": false
+      },
+      "clinicalExpectedTriage": "T3",
+      "engineOutput": {
+        "triageCode": "T3",
+        "hasRedFlag": false,
+        "unidentified": false,
+        "firedRules": [
+          "R09",
+          "R19"
+        ],
+        "matchedFacts": [
+          [
+            "G12",
+            "G13"
+          ],
+          [
+            "P04",
+            "F01",
+            "¬F02",
+            "¬F03"
+          ]
+        ],
+        "suspectedDiseases": [
+          {
+            "code": "P04",
+            "matchPercentage": 75
+          }
+        ]
+      }
+    },
+    {
+      "id": "V22",
+      "desc": "Wanita 48 thn sulit BAB & feses keras 25 hari (>= 21 hari)",
+      "input": {
+        "answers": {
+          "G12": true,
+          "G13": true,
+          "G14": true,
+          "G07": true
+        },
+        "durationDays": 25,
+        "isVulnerable": false,
+        "hasAlarmSigns": false
+      },
+      "clinicalExpectedTriage": "T2",
+      "engineOutput": {
+        "triageCode": "T2",
+        "hasRedFlag": false,
+        "unidentified": false,
+        "firedRules": [
+          "R09",
+          "R10",
+          "R18"
+        ],
+        "matchedFacts": [
+          [
+            "G12",
+            "G13"
+          ],
+          [
+            "G13",
+            "G14",
+            "G07"
+          ],
+          [
+            "P04",
+            "F01"
+          ]
+        ],
+        "suspectedDiseases": [
+          {
+            "code": "P04",
+            "matchPercentage": 100
+          }
+        ]
+      }
+    },
+    {
+      "id": "V23",
+      "desc": "Lansia 68 thn (F02) sembelit & begah sejak 6 hari",
+      "input": {
+        "answers": {
+          "G12": true,
+          "G13": true,
+          "G07": true
+        },
+        "durationDays": 6,
+        "isVulnerable": true,
+        "hasAlarmSigns": false
+      },
+      "clinicalExpectedTriage": "T2",
+      "engineOutput": {
+        "triageCode": "T2",
+        "hasRedFlag": false,
+        "unidentified": false,
+        "firedRules": [
+          "R09",
+          "R18"
+        ],
+        "matchedFacts": [
+          [
+            "G12",
+            "G13"
+          ],
+          [
+            "P04",
+            "F02"
+          ]
+        ],
+        "suspectedDiseases": [
+          {
+            "code": "P04",
+            "matchPercentage": 75
+          }
+        ]
+      }
+    },
+    {
+      "id": "V24",
+      "desc": "Pria 55 thn konstipasi 14 hari disertai penurunan BB (F03)",
+      "input": {
+        "answers": {
+          "G13": true,
+          "G14": true,
+          "G07": true
+        },
+        "durationDays": 14,
+        "isVulnerable": false,
+        "hasAlarmSigns": true
+      },
+      "clinicalExpectedTriage": "T2",
+      "engineOutput": {
+        "triageCode": "T2",
+        "hasRedFlag": false,
+        "unidentified": false,
+        "firedRules": [
+          "R10",
+          "R18"
+        ],
+        "matchedFacts": [
+          [
+            "G13",
+            "G14",
+            "G07"
+          ],
+          [
+            "P04",
+            "F03"
+          ]
+        ],
+        "suspectedDiseases": [
+          {
+            "code": "P04",
+            "matchPercentage": 75
+          }
+        ]
+      }
+    },
+    {
+      "id": "V25",
+      "desc": "Remaja 18 thn nyeri dari pusar pindah ke kanan bawah, tajam saat berjalan",
+      "input": {
+        "answers": {
+          "G15": true,
+          "G16": true
+        },
+        "durationDays": 1,
+        "isVulnerable": false,
+        "hasAlarmSigns": false
+      },
+      "clinicalExpectedTriage": "T1",
+      "engineOutput": {
+        "triageCode": "T1",
+        "hasRedFlag": false,
+        "unidentified": false,
+        "firedRules": [
+          "R11",
+          "R13"
+        ],
+        "matchedFacts": [
+          [
+            "G15",
+            "G16"
+          ],
+          [
+            "P05"
+          ]
+        ],
+        "suspectedDiseases": [
+          {
+            "code": "P05",
+            "matchPercentage": 40
+          }
+        ]
+      }
+    },
+    {
+      "id": "V26",
+      "desc": "Wanita 24 thn nyeri pindah ke kanan bawah, sakit saat batuk, mual, demam",
+      "input": {
+        "answers": {
+          "G15": true,
+          "G16": true,
+          "G06": true,
+          "G11": true,
+          "G08": true
+        },
+        "durationDays": 1,
+        "isVulnerable": false,
+        "hasAlarmSigns": false
+      },
+      "clinicalExpectedTriage": "T1",
+      "engineOutput": {
+        "triageCode": "T1",
+        "hasRedFlag": false,
+        "unidentified": false,
+        "firedRules": [
+          "R11",
+          "R12",
+          "R13"
+        ],
+        "matchedFacts": [
+          [
+            "G15",
+            "G16"
+          ],
+          [
+            "G16",
+            "G11",
+            "G06",
+            "G08"
+          ],
+          [
+            "P05"
+          ]
+        ],
+        "suspectedDiseases": [
+          {
+            "code": "P05",
+            "matchPercentage": 100
+          }
+        ]
+      }
+    },
+    {
+      "id": "V27",
+      "desc": "Pria 32 thn nyeri kanan bawah saat ditekan disertai demam & mual (R12)",
+      "input": {
+        "answers": {
+          "G16": true,
+          "G11": true,
+          "G06": true
+        },
+        "durationDays": 1,
+        "isVulnerable": false,
+        "hasAlarmSigns": false
+      },
+      "clinicalExpectedTriage": "T1",
+      "engineOutput": {
+        "triageCode": "T1",
+        "hasRedFlag": false,
+        "unidentified": false,
+        "firedRules": [
+          "R12",
+          "R13"
+        ],
+        "matchedFacts": [
+          [
+            "G16",
+            "G11",
+            "G06"
+          ],
+          [
+            "P05"
+          ]
+        ],
+        "suspectedDiseases": [
+          {
+            "code": "P05",
+            "matchPercentage": 60
+          }
+        ]
+      }
+    },
+    {
+      "id": "V28",
+      "desc": "Wanita 29 thn nyeri tekan kanan bawah, demam, anoreksia (R12)",
+      "input": {
+        "answers": {
+          "G16": true,
+          "G11": true,
+          "G08": true
+        },
+        "durationDays": 2,
+        "isVulnerable": false,
+        "hasAlarmSigns": false
+      },
+      "clinicalExpectedTriage": "T1",
+      "engineOutput": {
+        "triageCode": "T1",
+        "hasRedFlag": false,
+        "unidentified": false,
+        "firedRules": [
+          "R12",
+          "R13"
+        ],
+        "matchedFacts": [
+          [
+            "G16",
+            "G11",
+            "G08"
+          ],
+          [
+            "P05"
+          ]
+        ],
+        "suspectedDiseases": [
+          {
+            "code": "P05",
+            "matchPercentage": 60
+          }
+        ]
+      }
+    },
+    {
+      "id": "V29",
+      "desc": "Mahasiswa 21 thn awalnya dikira maag namun nyeri pindah ke kanan bawah",
+      "input": {
+        "answers": {
+          "G05": true,
+          "G06": true,
+          "G07": true,
+          "G15": true,
+          "G16": true
+        },
+        "durationDays": 1,
+        "isVulnerable": false,
+        "hasAlarmSigns": false
+      },
+      "clinicalExpectedTriage": "T1",
+      "engineOutput": {
+        "triageCode": "T1",
+        "hasRedFlag": false,
+        "unidentified": false,
+        "firedRules": [
+          "R11",
+          "R13",
+          "R05",
+          "R15"
+        ],
+        "matchedFacts": [
+          [
+            "G15",
+            "G16"
+          ],
+          [
+            "P05"
+          ],
+          [
+            "G05",
+            "G06",
+            "G07"
+          ],
+          [
+            "P02",
+            "F01",
+            "¬F02",
+            "¬F03"
+          ]
+        ],
+        "suspectedDiseases": [
+          {
+            "code": "P05",
+            "matchPercentage": 60
+          },
+          {
+            "code": "P02",
+            "matchPercentage": 75
+          }
+        ]
+      }
+    },
+    {
+      "id": "V30",
+      "desc": "Lansia 61 thn nyeri kanan bawah memberat saat berjalan, demam, mual",
+      "input": {
+        "answers": {
+          "G15": true,
+          "G16": true,
+          "G11": true,
+          "G06": true,
+          "G08": true
+        },
+        "durationDays": 1,
+        "isVulnerable": true,
+        "hasAlarmSigns": false
+      },
+      "clinicalExpectedTriage": "T1",
+      "engineOutput": {
+        "triageCode": "T1",
+        "hasRedFlag": false,
+        "unidentified": false,
+        "firedRules": [
+          "R11",
+          "R12",
+          "R13"
+        ],
+        "matchedFacts": [
+          [
+            "G15",
+            "G16"
+          ],
+          [
+            "G16",
+            "G11",
+            "G06",
+            "G08"
+          ],
+          [
+            "P05"
+          ]
+        ],
+        "suspectedDiseases": [
+          {
+            "code": "P05",
+            "matchPercentage": 100
+          }
+        ]
+      }
+    },
+    {
+      "id": "V31",
+      "desc": "Pria 50 thn muntah hitam seperti ampas kopi (G17)",
+      "input": {
+        "answers": {
+          "G17": true,
+          "G05": true
+        },
+        "durationDays": 1,
+        "isVulnerable": false,
+        "hasAlarmSigns": false
+      },
+      "clinicalExpectedTriage": "T1",
+      "engineOutput": {
+        "triageCode": "T1",
+        "hasRedFlag": true,
+        "unidentified": true,
+        "firedRules": [
+          "R01"
+        ],
+        "matchedFacts": [
+          [
+            "G17"
+          ]
+        ],
+        "suspectedDiseases": []
+      }
+    },
+    {
+      "id": "V32",
+      "desc": "Wanita 44 thn BAB hitam lengket seperti aspal (G18)",
+      "input": {
+        "answers": {
+          "G18": true
+        },
+        "durationDays": 2,
+        "isVulnerable": false,
+        "hasAlarmSigns": false
+      },
+      "clinicalExpectedTriage": "T1",
+      "engineOutput": {
+        "triageCode": "T1",
+        "hasRedFlag": true,
+        "unidentified": true,
+        "firedRules": [
+          "R01"
+        ],
+        "matchedFacts": [
+          [
+            "G18"
+          ]
+        ],
+        "suspectedDiseases": []
+      }
+    },
+    {
+      "id": "V33",
+      "desc": "Anak didampingi orang tua diare disertai lemas berat & tidak BAK > 10 jam (G19)",
+      "input": {
+        "answers": {
+          "G19": true,
+          "G09": true
+        },
+        "durationDays": 2,
+        "isVulnerable": true,
+        "hasAlarmSigns": false
+      },
+      "clinicalExpectedTriage": "T1",
+      "engineOutput": {
+        "triageCode": "T1",
+        "hasRedFlag": true,
+        "unidentified": true,
+        "firedRules": [
+          "R02"
+        ],
+        "matchedFacts": [
+          [
+            "G19"
+          ]
+        ],
+        "suspectedDiseases": []
+      }
+    },
+    {
+      "id": "V34",
+      "desc": "Pria 58 thn nyeri perut hebat mendadak, perut keras, tidak bisa kentut (G20)",
+      "input": {
+        "answers": {
+          "G20": true
+        },
+        "durationDays": 0,
+        "isVulnerable": false,
+        "hasAlarmSigns": false
+      },
+      "clinicalExpectedTriage": "T1",
+      "engineOutput": {
+        "triageCode": "T1",
+        "hasRedFlag": true,
+        "unidentified": true,
+        "firedRules": [
+          "R02"
+        ],
+        "matchedFacts": [
+          [
+            "G20"
+          ]
+        ],
+        "suspectedDiseases": []
+      }
+    },
+    {
+      "id": "V35",
+      "desc": "Dewasa sehat hanya sedikit begah sehari habis makan besar",
+      "input": {
+        "answers": {
+          "G07": true
+        },
+        "durationDays": 1,
+        "isVulnerable": false,
+        "hasAlarmSigns": false
+      },
+      "clinicalExpectedTriage": "T3",
+      "engineOutput": {
+        "triageCode": "T3",
+        "hasRedFlag": false,
+        "unidentified": true,
+        "firedRules": [
+          "R20"
+        ],
+        "matchedFacts": [
+          [
+            "NO_DIAGNOSIS",
+            "NO_RED_FLAG"
+          ]
+        ],
+        "suspectedDiseases": []
+      }
+    },
+    {
+      "id": "V36",
+      "desc": "Wanita 22 thn nafsu makan berkurang ringan 1 hari tanpa gejala lain",
+      "input": {
+        "answers": {
+          "G08": true
+        },
+        "durationDays": 1,
+        "isVulnerable": false,
+        "hasAlarmSigns": false
+      },
+      "clinicalExpectedTriage": "T3",
+      "engineOutput": {
+        "triageCode": "T3",
+        "hasRedFlag": false,
+        "unidentified": true,
+        "firedRules": [
+          "R20"
+        ],
+        "matchedFacts": [
+          [
+            "NO_DIAGNOSIS",
+            "NO_RED_FLAG"
+          ]
+        ],
+        "suspectedDiseases": []
+      }
+    }
+  ]
+}
