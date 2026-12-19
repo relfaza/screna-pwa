@@ -24,10 +24,17 @@ export function clearAuth(): void {
   session.user = null;
 }
 
+/** Web Healio khusus staf: admin dan pakar (dokter). Pasien memakai aplikasi Android. */
+export function isStaff(user: UserProfile | null): boolean {
+  return user?.peran === 'admin' || user?.peran === 'dokter';
+}
+
+export const PATIENT_ON_WEB_MESSAGE =
+  'Akun pasien dipakai di aplikasi Android Healio. Web ini khusus admin dan pakar (dokter).';
+
 /** Beranda sesuai peran setelah masuk. */
 export function homeFor(user: UserProfile | null): string {
-  if (!user) return '/';
-  if (user.peran === 'admin') return '/admin';
-  if (user.peran === 'dokter') return '/dokter';
-  return '/riwayat';
+  if (user?.peran === 'admin') return '/admin';
+  if (user?.peran === 'dokter') return '/kb';
+  return '/';
 }

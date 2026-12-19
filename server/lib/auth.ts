@@ -24,10 +24,17 @@ export function verifyPassword(plainPassword: string, storedHash: string): boole
 export interface TokenPayload {
   userId: number;
   peran: UserRole;
+  /** Versi token akun; token dengan versi lama ditolak setelah kata sandi diganti. */
+  tv?: number;
   exp?: number;
 }
 
-export function signAuthToken(payload: { userId: number; peran: UserRole }, expiresInHours = 24): string {
+/** HMAC untuk kode OTP & refresh token: yang tersimpan di database hanya hash-nya. */
+export function secretHash(value: string): string {
+  return crypto.createHmac('sha256', TOKEN_SECRET).update(value).digest('hex');
+}
+
+export function signAuthToken(payload: { userId: number; peran: UserRole; tv?: number }, expiresInHours = 24): string {
   const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
   const exp = Math.floor(Date.now() / 1000) + expiresInHours * 3600;
   const body = Buffer.from(JSON.stringify({ ...payload, exp })).toString('base64url');
@@ -78,10 +85,14 @@ interface UserRow {
   kelompok_rentan_manual: boolean;
   pengingat_aktif: boolean;
   disclaimer_disetujui: boolean;
+  disclaimer_waktu: Date | string | null;
+  tanggal_lahir: Date | string | null;
+  jenis_kelamin: string | null;
   nomor_str: string | null;
   spesialisasi: string | null;
   instansi: string | null;
   status_verifikasi: DoctorVerificationStatus | null;
+  aktif: boolean;
 }
 
 export async function extractUserFromHeader(
@@ -92,13 +103,18 @@ export async function extractUserFromHeader(
   const rawToken = authHeader.slice(7).trim();
   const payload = verifyAuthToken(rawToken);
   if (!payload?.userId) return null;
-  return loadUserProfile(db, payload.userId);
+  const versi = await db.query<{ token_versi: number }>('SELECT token_versi FROM users WHERE id = $1', [payload.userId]);
+  if (!versi.rows[0] || Number(versi.rows[0].token_versi ?? 0) !== Number(payload.tv ?? 0)) return null;
+  const user = await loadUserProfile(db, payload.userId);
+  // Akun yang dinonaktifkan admin langsung kehilangan akses, termasuk token yang masih berlaku.
+  return user && user.aktif !== false ? user : null;
 }
 
 export async function loadUserProfile(db: PgDatabase, userId: number): Promise<UserProfile | null> {
   const { rows } = await db.query<UserRow>(
     `SELECT u.id, u.nama, u.email, u.no_hp, u.peran, u.tahun_lahir,
-            u.kelompok_rentan_manual, u.pengingat_aktif, u.disclaimer_disetujui,
+            u.kelompok_rentan_manual, u.pengingat_aktif, u.disclaimer_disetujui, u.disclaimer_waktu, u.aktif,
+            to_char(u.tanggal_lahir, 'YYYY-MM-DD') AS tanggal_lahir, u.jenis_kelamin,
             pd.nomor_str, pd.spesialisasi, pd.instansi, pd.status_verifikasi
      FROM users u
      LEFT JOIN profil_dokter pd ON pd.user_id = u.id
@@ -118,10 +134,14 @@ export async function loadUserProfile(db: PgDatabase, userId: number): Promise<U
     kelompokRentanManual: Boolean(u.kelompok_rentan_manual),
     pengingatAktif: Boolean(u.pengingat_aktif),
     disclaimerDisetujui: Boolean(u.disclaimer_disetujui),
+    disclaimerWaktu: u.disclaimer_waktu ? new Date(u.disclaimer_waktu).toISOString() : null,
+    tanggalLahir: u.tanggal_lahir ? String(u.tanggal_lahir) : null,
+    jenisKelamin: u.jenis_kelamin === 'L' || u.jenis_kelamin === 'P' ? u.jenis_kelamin : null,
     nomorStr: u.nomor_str,
     spesialisasi: u.spesialisasi,
     instansi: u.instansi,
     statusVerifikasi: u.status_verifikasi,
+    aktif: u.aktif !== false,
   };
 }
 

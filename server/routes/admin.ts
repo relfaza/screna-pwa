@@ -1,7 +1,7 @@
 import { Elysia, t } from 'elysia';
 import type { AppContext } from '../context';
-import type { AdminDoctorItem, AdminStats, AuditEntry } from '../../shared/api';
-import type { DoctorVerificationStatus } from '../../shared/types';
+import type { AdminDoctorItem, AdminStats, AdminUserItem, AuditEntry } from '../../shared/api';
+import type { DoctorVerificationStatus, UserRole } from '../../shared/types';
 import { writeAuditLog } from '../lib/auth';
 import { badRequest, clientIp, notFound, parseIntParam, requireUser, toIso, toIsoOrNull } from '../lib/http';
 
@@ -114,6 +114,72 @@ export const adminRoutes = ({ db, kb }: AppContext) =>
           catatan: t.Optional(t.String()),
         }),
       }
+    )
+    // ---------- Kelola akun ----------
+    .get('/users', async ({ headers, query }): Promise<AdminUserItem[]> => {
+      await requireUser(db, headers, { roles: ['admin'] });
+      const peran = ['pasien', 'dokter', 'admin'].includes(String(query.peran)) ? String(query.peran) : null;
+      const q = typeof query.q === 'string' && query.q.trim() ? `%${query.q.trim().toLowerCase()}%` : null;
+      const { rows } = await db.query<{
+        id: number;
+        nama: string;
+        email: string;
+        peran: UserRole;
+        aktif: boolean;
+        alasan_nonaktif: string | null;
+        status_verifikasi: DoctorVerificationStatus | null;
+        created_at: Date | string;
+        jumlah_skrining: number;
+      }>(
+        `SELECT u.id, u.nama, u.email, u.peran, u.aktif, u.alasan_nonaktif, pd.status_verifikasi, u.created_at,
+                (SELECT COUNT(*)::int FROM sesi_skrining s WHERE s.user_id = u.id) AS jumlah_skrining
+         FROM users u LEFT JOIN profil_dokter pd ON pd.user_id = u.id
+         WHERE ($1::text IS NULL OR u.peran = $1)
+           AND ($2::text IS NULL OR LOWER(u.nama) LIKE $2 OR LOWER(u.email) LIKE $2)
+         ORDER BY u.created_at DESC, u.id DESC
+         LIMIT 500`,
+        [peran, q]
+      );
+      return rows.map((r) => ({
+        id: r.id,
+        nama: r.nama,
+        email: r.email,
+        peran: r.peran,
+        aktif: r.aktif !== false,
+        alasanNonaktif: r.alasan_nonaktif,
+        statusVerifikasi: r.status_verifikasi,
+        createdAt: toIso(r.created_at),
+        jumlahSkrining: Number(r.jumlah_skrining),
+      }));
+    })
+    .post(
+      '/users/:userId/status',
+      async ({ headers, params, body }) => {
+        const admin = await requireUser(db, headers, { roles: ['admin'] });
+        const userId = parseIntParam(params.userId, 'ID akun');
+        if (userId === admin.id) throw badRequest('Anda tidak dapat menonaktifkan akun Anda sendiri.');
+        const target = await db.query<{ peran: UserRole; nama: string }>('SELECT peran, nama FROM users WHERE id = $1', [userId]);
+        if (!target.rows[0]) throw notFound('Akun tidak ditemukan.');
+        if (target.rows[0].peran === 'admin') throw badRequest('Akun admin lain tidak dapat diubah dari dasbor.');
+        const alasan = body.alasan?.trim() || null;
+        if (!body.aktif && !alasan) throw badRequest('Alasan penonaktifan wajib diisi.');
+        await db.query('UPDATE users SET aktif = $2, alasan_nonaktif = $3 WHERE id = $1', [
+          userId,
+          body.aktif,
+          body.aktif ? null : alasan,
+        ]);
+        await writeAuditLog(db, {
+          userId: admin.id,
+          peran: admin.peran,
+          aksi: body.aktif ? 'AKUN_AKTIFKAN' : 'AKUN_NONAKTIFKAN',
+          entitas: 'users',
+          entitasId: userId,
+          detail: `${target.rows[0].nama} (${target.rows[0].peran})${alasan && !body.aktif ? `: ${alasan}` : ''}`,
+          ip: clientIp(headers),
+        });
+        return { ok: true, aktif: body.aktif };
+      },
+      { body: t.Object({ aktif: t.Boolean(), alasan: t.Optional(t.String({ maxLength: 300 })) }) }
     )
     .get('/audit', async ({ headers, query }): Promise<AuditEntry[]> => {
       await requireUser(db, headers, { roles: ['admin'] });

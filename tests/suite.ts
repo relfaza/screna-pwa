@@ -12,12 +12,14 @@ import { ForwardChainingEngine, WorkingMemory, createRuleInstance } from '../sha
 import { CLINICAL_VIGNETTES, ENGINE_TEST_CASES, runRegressionSuite } from '../shared/clinicalVignettes';
 import { formatExpression } from '../shared/expression';
 import { symptomQuestionsFor, isVulnerableByAge } from '../shared/complaints';
-import type { KnowledgeBase, RuleDefinition, ScreeningResult } from '../shared/types';
+import type { KnowledgeBase, RuleDefinition, ScreeningResult, UserProfile } from '../shared/types';
 import type {
+  AdminUserItem,
   AuthResponse,
   DoctorInboxItem,
   DoctorShareView,
   KbVersionDetail,
+  OtpChallenge,
   SessionDetail,
   SessionSummary,
   ShareInfo,
@@ -26,6 +28,9 @@ import { initPostgresDatabase, type PgDatabase } from '../server/db/client';
 import { buildKnowledgeBaseFromPg, seedDatabaseIfEmpty } from '../server/db/seed';
 import { KbService } from '../server/services/kbService';
 import { createApp, type HealioApp } from '../server/app';
+
+// Kode OTP uji tidak perlu dicetak ke konsol saat pengujian.
+process.env.HEALIO_OTP_LOG ??= '0';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const KB_JSON: KnowledgeBase = JSON.parse(
@@ -103,6 +108,33 @@ async function login(email: string, password = 'Healio123!'): Promise<string> {
   const r = await api<AuthResponse>('POST', '/api/auth/login', { body: { email, password } });
   assert.equal(r.status, 200, `login ${email} gagal: ${JSON.stringify(r.body)}`);
   return r.body.token;
+}
+
+/** Formulir pendaftaran pasien Android yang valid; kolom bisa ditimpa. */
+function patientForm(over: Record<string, unknown> = {}) {
+  return {
+    nama: 'Pasien Uji',
+    email: 'pasien.uji@contoh.id',
+    tanggalLahir: '1998-07-21',
+    jenisKelamin: 'P',
+    password: 'rahasia123',
+    konfirmasiPassword: (over.password as string | undefined) ?? 'rahasia123',
+    setujuKebijakanPrivasi: true,
+    disclaimerDisetujui: true,
+    ...over,
+  };
+}
+
+/** Pendaftaran pasien lengkap: kirim formulir → verifikasi OTP (kode uji dari mode pengembangan). */
+async function registerPatient(over: Record<string, unknown> = {}): Promise<AuthResponse> {
+  const start = await api<OtpChallenge>('POST', '/api/auth/register/start', { body: patientForm(over) });
+  assert.equal(start.status, 200, JSON.stringify(start.body));
+  assert.ok(start.body.kodeUji, 'mode pengembangan menyertakan kode uji');
+  const verify = await api<AuthResponse>('POST', '/api/auth/register/verify', {
+    body: { ref: start.body.ref, kode: start.body.kodeUji },
+  });
+  assert.equal(verify.status, 200, JSON.stringify(verify.body));
+  return verify.body;
 }
 
 const engine = new ForwardChainingEngine(KB_JSON);
@@ -263,6 +295,33 @@ const dbSuite: Suite = {
         }
       },
     },
+    {
+      name: 'Isi klinis berversi v1 (gejala, penyakit, triase, fakta konteks, disclaimer) sama dengan JSON',
+      fn: async () => {
+        const { db } = await fixture();
+        const pgKb = await buildKnowledgeBaseFromPg(db, 1);
+        const byCode = <T extends { code: string }>(xs: T[]) => [...xs].sort((a, b) => a.code.localeCompare(b.code));
+        assert.deepEqual(byCode(pgKb.symptoms), byCode(KB_JSON.symptoms));
+        assert.deepEqual(byCode(pgKb.diseases), byCode(KB_JSON.diseases));
+        assert.deepEqual(byCode(pgKb.triageLevels), byCode(KB_JSON.triageLevels));
+        assert.deepEqual(pgKb.contextFacts, KB_JSON.contextFacts);
+        assert.equal(pgKb.disclaimer, KB_JSON.disclaimer);
+      },
+    },
+    {
+      name: 'Migrasi database lama: versi tanpa isi berversi diisi ulang dari registri saat skema dijalankan',
+      fn: async () => {
+        const { db } = await fixture();
+        await db.query('DELETE FROM gejala_versi WHERE versi_kb = 1');
+        await db.query('DELETE FROM penyakit_versi WHERE versi_kb = 1');
+        await db.query('DELETE FROM triase_versi WHERE versi_kb = 1');
+        await db.exec(fs.readFileSync(path.resolve(__dirname, '../server/db/schema.pg.sql'), 'utf8'));
+        const kb = await buildKnowledgeBaseFromPg(db, 1);
+        assert.equal(kb.symptoms.length, 20);
+        assert.equal(kb.diseases.length, 5);
+        assert.equal(kb.triageLevels.length, 3);
+      },
+    },
   ],
 };
 
@@ -311,42 +370,235 @@ const apiSuite: Suite = {
       },
     },
     {
-      name: 'Registrasi pasien, login, dan /auth/me',
+      name: 'Registrasi pasien (Android) dengan OTP, login, dan /auth/me',
       fn: async () => {
-        const reg = await api<AuthResponse>('POST', '/api/auth/register', {
-          body: {
-            nama: 'Rani Uji',
-            email: 'Rani.Uji@Contoh.id',
-            password: 'rahasia123',
-            peran: 'pasien',
-            tahunLahir: 1999,
-            disclaimerDisetujui: true,
-          },
-        });
-        assert.equal(reg.status, 200, JSON.stringify(reg.body));
-        assert.equal(reg.body.user.email, 'rani.uji@contoh.id');
-        const dup = await api('POST', '/api/auth/register', {
+        // Jalur lama tanpa OTP tidak lagi menerima pasien.
+        const old = await api('POST', '/api/auth/register', {
           body: { nama: 'Rani', email: 'rani.uji@contoh.id', password: 'rahasia123', peran: 'pasien', disclaimerDisetujui: true },
         });
-        assert.equal(dup.status, 409);
+        assert.equal(old.status, 400);
+
+        const reg = await registerPatient({ nama: 'Rani Uji', email: 'Rani.Uji@Contoh.id', password: 'rahasia123', tanggalLahir: '1999-04-12' });
+        assert.equal(reg.user.email, 'rani.uji@contoh.id');
+        assert.equal(reg.user.tanggalLahir, '1999-04-12');
+        assert.equal(reg.user.tahunLahir, 1999);
+        assert.ok(reg.refreshToken?.startsWith('hrt_'), 'pendaftaran Android menerbitkan refresh token');
+        const dup = await api<{ detail: { fields: Record<string, string> } }>('POST', '/api/auth/register/start', {
+          body: patientForm({ email: 'rani.uji@contoh.id' }),
+        });
+        assert.equal(dup.status, 400);
+        assert.match(dup.body.detail.fields.email, /sudah digunakan/);
         pasienToken = await login('rani.uji@contoh.id', 'rahasia123');
         const me = await api('GET', '/api/auth/me', { token: pasienToken });
         assert.equal(me.body.nama, 'Rani Uji');
+        assert.ok(me.body.disclaimerWaktu, 'waktu persetujuan saat registrasi harus tercatat');
       },
     },
     {
-      name: 'Aturan registrasi: kata sandi lemah, tanpa persetujuan disclaimer, dokter tanpa STR ditolak',
+      name: 'Persetujuan disclaimer dari aplikasi dicatat di server (waktu + log audit)',
       fn: async () => {
-        const base = { nama: 'X Uji', email: 'x@contoh.id', peran: 'pasien', disclaimerDisetujui: true };
-        assert.equal((await api('POST', '/api/auth/register', { body: { ...base, password: 'pendek' } })).status, 400);
-        assert.equal(
-          (await api('POST', '/api/auth/register', { body: { ...base, password: 'rahasia123', disclaimerDisetujui: false } })).status,
-          400
+        const { db } = await fixture();
+        await db.query(`UPDATE users SET disclaimer_disetujui = FALSE, disclaimer_waktu = NULL WHERE email = 'rani.uji@contoh.id'`);
+        const before = await api<UserProfile>('GET', '/api/auth/me', { token: pasienToken });
+        assert.equal(before.body.disclaimerDisetujui, false);
+        assert.equal((await api('POST', '/api/users/me/consent', { token: pasienToken, body: { disclaimerDisetujui: false } })).status, 400);
+        assert.equal((await api('POST', '/api/users/me/consent', { body: { disclaimerDisetujui: true } })).status, 401);
+        const ok = await api<UserProfile>('POST', '/api/users/me/consent', {
+          token: pasienToken,
+          body: { disclaimerDisetujui: true, sumber: 'android' },
+        });
+        assert.equal(ok.status, 200, JSON.stringify(ok.body));
+        assert.equal(ok.body.disclaimerDisetujui, true);
+        assert.ok(ok.body.disclaimerWaktu);
+        // Mengirim ulang tidak menimpa waktu atau menulis log ganda.
+        await api('POST', '/api/users/me/consent', { token: pasienToken, body: { disclaimerDisetujui: true } });
+        const log = await db.query<{ n: number }>(
+          `SELECT COUNT(*)::int AS n FROM log_audit WHERE aksi = 'PERSETUJUAN_DISCLAIMER' AND user_id = $1`,
+          [ok.body.id]
         );
-        assert.equal(
-          (await api('POST', '/api/auth/register', { body: { ...base, password: 'rahasia123', peran: 'dokter' } })).status,
-          400
+        assert.equal(log.rows[0].n, 1);
+      },
+    },
+    {
+      name: 'Aturan registrasi: kesalahan per kolom (sandi, konfirmasi, tanggal lahir, persetujuan); dokter tanpa STR ditolak',
+      fn: async () => {
+        const bad = await api<{ error: string; detail: { fields: Record<string, string> } }>('POST', '/api/auth/register/start', {
+          body: patientForm({
+            nama: 'X',
+            email: 'bukan-email',
+            noHp: '0813000004',
+            tanggalLahir: '2001-02-30',
+            jenisKelamin: 'X',
+            password: 'pendek',
+            setujuKebijakanPrivasi: false,
+          }),
+        });
+        assert.equal(bad.status, 400);
+        assert.deepEqual(Object.keys(bad.body.detail.fields).sort(), [
+          'email',
+          'jenisKelamin',
+          'nama',
+          'noHp',
+          'password',
+          'persetujuan',
+          'tanggalLahir',
+        ]);
+        assert.match(bad.body.detail.fields.noHp, /sudah digunakan/, 'nomor HP Dina (format lokal) terdeteksi dipakai');
+        const mismatch = await api<{ detail: { fields: Record<string, string> } }>('POST', '/api/auth/register/start', {
+          body: patientForm({ email: 'y@contoh.id', konfirmasiPassword: 'rahasia124' }),
+        });
+        assert.deepEqual(Object.keys(mismatch.body.detail.fields), ['konfirmasiPassword']);
+        const base = { nama: 'X Uji', email: 'x@contoh.id', peran: 'dokter', disclaimerDisetujui: true };
+        assert.equal((await api('POST', '/api/auth/register', { body: { ...base, password: 'rahasia123' } })).status, 400);
+      },
+    },
+    {
+      name: 'OTP pendaftaran: kode salah dihitung, kirim ulang berjeda, kode lama tidak berlaku, sekali pakai',
+      fn: async () => {
+        const start = await api<OtpChallenge>('POST', '/api/auth/register/start', {
+          body: patientForm({ email: 'otp.uji@contoh.id', noHp: '+62 821-5550-0101' }),
+        });
+        assert.equal(start.status, 200, JSON.stringify(start.body));
+        assert.equal(start.body.dikirimKe, 'o******@contoh.id');
+        assert.match(start.body.kodeUji ?? '', /^\d{6}$/);
+        const wrongCode = start.body.kodeUji === '000000' ? '111111' : '000000';
+        const wrong = await api('POST', '/api/auth/register/verify', { body: { ref: start.body.ref, kode: wrongCode } });
+        assert.equal(wrong.status, 400);
+        assert.match(wrong.body.error, /Sisa 4 percobaan/);
+        // Kirim ulang sebelum jeda 60 detik ditolak.
+        const early = await api('POST', '/api/auth/otp/resend', { body: { ref: start.body.ref } });
+        assert.equal(early.status, 429);
+        const { db } = await fixture();
+        await db.query(`UPDATE kode_otp SET dikirim_pada = NOW() - INTERVAL '2 minutes' WHERE ref = $1`, [start.body.ref]);
+        const resent = await api<OtpChallenge>('POST', '/api/auth/otp/resend', { body: { ref: start.body.ref } });
+        assert.equal(resent.status, 200);
+        if (resent.body.kodeUji !== start.body.kodeUji) {
+          const stale = await api('POST', '/api/auth/register/verify', { body: { ref: start.body.ref, kode: start.body.kodeUji } });
+          assert.equal(stale.status, 400, 'kode sebelum kirim ulang tidak berlaku');
+        }
+        const ok = await api<AuthResponse>('POST', '/api/auth/register/verify', { body: { ref: start.body.ref, kode: resent.body.kodeUji } });
+        assert.equal(ok.status, 200, JSON.stringify(ok.body));
+        assert.equal(ok.body.user.noHp, '082155500101', 'nomor HP disimpan dalam format lokal');
+        const again = await api('POST', '/api/auth/register/verify', { body: { ref: start.body.ref, kode: resent.body.kodeUji } });
+        assert.equal(again.status, 410, 'OTP sekali pakai');
+        const row = await db.query<{ kebijakan_privasi_waktu: Date | null; jenis_kelamin: string }>(
+          'SELECT kebijakan_privasi_waktu, jenis_kelamin FROM users WHERE email = $1',
+          ['otp.uji@contoh.id']
         );
+        assert.ok(row.rows[0].kebijakan_privasi_waktu, 'waktu persetujuan kebijakan privasi dicatat (UU PDP)');
+        assert.equal(row.rows[0].jenis_kelamin, 'P');
+        // Kedaluwarsa: kode tidak bisa dipakai setelah 10 menit.
+        const late = await api<OtpChallenge>('POST', '/api/auth/register/start', { body: patientForm({ email: 'telat@contoh.id' }) });
+        await db.query(`UPDATE kode_otp SET kedaluwarsa = NOW() - INTERVAL '1 second' WHERE ref = $1`, [late.body.ref]);
+        const expired = await api('POST', '/api/auth/register/verify', { body: { ref: late.body.ref, kode: late.body.kodeUji } });
+        assert.equal(expired.status, 410);
+      },
+    },
+    {
+      name: 'Masuk Android: email atau nomor HP, token akses + refresh berotasi, akun staf 403, akun nonaktif pesan generik',
+      fn: async () => {
+        const byPhone = await api<AuthResponse>('POST', '/api/auth/login', {
+          body: { identitas: '+62 813-000-004', password: 'Healio123!', aplikasi: 'android' },
+        });
+        assert.equal(byPhone.status, 200, JSON.stringify(byPhone.body));
+        assert.equal(byPhone.body.user.email, 'dina@healio.id');
+        assert.equal(byPhone.body.accessExpiresIn, 1800);
+        const refresh1 = byPhone.body.refreshToken!;
+
+        const rotated = await api<AuthResponse>('POST', '/api/auth/refresh', { body: { refreshToken: refresh1 } });
+        assert.equal(rotated.status, 200);
+        assert.notEqual(rotated.body.refreshToken, refresh1, 'refresh token dirotasi');
+        assert.equal((await api('GET', '/api/screenings', { token: rotated.body.token })).status, 200);
+        // Token lama dipakai ulang → semua sesi dicabut, termasuk token baru.
+        assert.equal((await api('POST', '/api/auth/refresh', { body: { refreshToken: refresh1 } })).status, 401);
+        assert.equal((await api('POST', '/api/auth/refresh', { body: { refreshToken: rotated.body.refreshToken } })).status, 401);
+        assert.equal((await api('GET', '/api/screenings', { token: rotated.body.token })).status, 401, 'token akses ikut dicabut');
+
+        const staff = await api('POST', '/api/auth/login', {
+          body: { identitas: 'sari@healio.id', password: 'Healio123!', aplikasi: 'android' },
+        });
+        assert.equal(staff.status, 403);
+        assert.match(staff.body.error, /portal web/);
+        assert.equal(staff.body.token, undefined);
+
+        // Keluar mencabut refresh token.
+        const fresh = await api<AuthResponse>('POST', '/api/auth/login', {
+          body: { identitas: 'dina@healio.id', password: 'Healio123!', aplikasi: 'android' },
+        });
+        assert.equal((await api('POST', '/api/auth/logout', { body: { refreshToken: fresh.body.refreshToken } })).status, 200);
+        assert.equal((await api('POST', '/api/auth/refresh', { body: { refreshToken: fresh.body.refreshToken } })).status, 401);
+
+        const { db } = await fixture();
+        await db.query(`UPDATE users SET aktif = FALSE WHERE email = 'otp.uji@contoh.id'`);
+        const inactive = await api('POST', '/api/auth/login', {
+          body: { identitas: 'otp.uji@contoh.id', password: 'rahasia123', aplikasi: 'android' },
+        });
+        assert.equal(inactive.status, 401);
+        assert.equal(inactive.body.error, 'Email/nomor HP atau kata sandi salah.');
+        await db.query(`UPDATE users SET aktif = TRUE WHERE email = 'otp.uji@contoh.id'`);
+      },
+    },
+    {
+      name: 'Batas percobaan masuk: 5 kali gagal → terkunci 15 menit (sandi benar pun ditolak), tercatat di audit',
+      fn: async () => {
+        for (let i = 0; i < 4; i++) {
+          const r = await api('POST', '/api/auth/login', { body: { identitas: 'otp.uji@contoh.id', password: 'salah12345', aplikasi: 'android' } });
+          assert.equal(r.status, 401);
+        }
+        const fifth = await api('POST', '/api/auth/login', { body: { identitas: 'otp.uji@contoh.id', password: 'salah12345', aplikasi: 'android' } });
+        assert.equal(fifth.status, 429);
+        assert.equal(fifth.body.detail.retryAfterSeconds, 900);
+        const correct = await api('POST', '/api/auth/login', { body: { identitas: 'otp.uji@contoh.id', password: 'rahasia123', aplikasi: 'android' } });
+        assert.equal(correct.status, 429, 'selama terkunci, sandi benar pun ditolak');
+        // Identitas yang tidak terdaftar juga dibatasi (tidak membocorkan keberadaan akun).
+        for (let i = 0; i < 5; i++) {
+          await api('POST', '/api/auth/login', { body: { identitas: 'tidak.ada@contoh.id', password: 'salah12345' } });
+        }
+        assert.equal((await api('POST', '/api/auth/login', { body: { identitas: 'tidak.ada@contoh.id', password: 'x' } })).status, 429);
+        const { db } = await fixture();
+        const log = await db.query<{ n: number }>(`SELECT COUNT(*)::int AS n FROM log_audit WHERE aksi = 'LOGIN_TERKUNCI'`);
+        assert.ok(log.rows[0].n >= 2);
+        await db.query(`DELETE FROM percobaan_login WHERE kunci = 'email:otp.uji@contoh.id'`);
+      },
+    },
+    {
+      name: 'Lupa kata sandi: OTP, sandi baru, semua sesi lama dicabut; akun tak terdaftar mendapat respons serupa',
+      fn: async () => {
+        const session = await api<AuthResponse>('POST', '/api/auth/login', {
+          body: { identitas: 'otp.uji@contoh.id', password: 'rahasia123', aplikasi: 'android' },
+        });
+        assert.equal(session.status, 200, JSON.stringify(session.body));
+
+        const unknown = await api<OtpChallenge>('POST', '/api/auth/password/forgot', { body: { identitas: 'tidak.ada@contoh.id' } });
+        assert.equal(unknown.status, 200);
+        assert.ok(unknown.body.ref);
+        const unknownReset = await api('POST', '/api/auth/password/reset', {
+          body: { ref: unknown.body.ref, kode: unknown.body.kodeUji, passwordBaru: 'baru12345', konfirmasiPassword: 'baru12345' },
+        });
+        assert.equal(unknownReset.status, 400, 'kode untuk akun tak terdaftar tidak pernah berlaku');
+
+        const forgot = await api<OtpChallenge>('POST', '/api/auth/password/forgot', { body: { identitas: '082155500101' } });
+        assert.equal(forgot.status, 200);
+        assert.equal(forgot.body.dikirimKe, 'o******@contoh.id', 'dikirim ke email akun, walau diminta lewat nomor HP');
+        const weak = await api('POST', '/api/auth/password/reset', {
+          body: { ref: forgot.body.ref, kode: forgot.body.kodeUji, passwordBaru: 'pendek', konfirmasiPassword: 'pendek' },
+        });
+        assert.equal(weak.status, 400);
+        const reset = await api('POST', '/api/auth/password/reset', {
+          body: { ref: forgot.body.ref, kode: forgot.body.kodeUji, passwordBaru: 'baru12345', konfirmasiPassword: 'baru12345' },
+        });
+        assert.equal(reset.status, 200, JSON.stringify(reset.body));
+        assert.equal((await api('GET', '/api/auth/me', { token: session.body.token })).status, 401, 'token akses lama dicabut');
+        assert.equal((await api('POST', '/api/auth/refresh', { body: { refreshToken: session.body.refreshToken } })).status, 401);
+        assert.equal(
+          (await api('POST', '/api/auth/login', { body: { identitas: 'otp.uji@contoh.id', password: 'rahasia123', aplikasi: 'android' } })).status,
+          401
+        );
+        const relogin = await api<AuthResponse>('POST', '/api/auth/login', {
+          body: { identitas: 'otp.uji@contoh.id', password: 'baru12345', aplikasi: 'android' },
+        });
+        assert.equal(relogin.status, 200);
+        assert.equal((await api('GET', '/api/auth/me', { token: relogin.body.token })).status, 200);
       },
     },
     {
@@ -488,10 +740,39 @@ const apiSuite: Suite = {
         const stats = await api('GET', '/api/admin/stats', { token: admin });
         assert.equal(stats.status, 200);
         assert.equal(stats.body.totalScreenings, 3);
-        assert.equal(stats.body.users.pasien, 3);
+        assert.equal(stats.body.users.pasien, 4, 'Dina, Budi, Rani, dan pasien hasil uji OTP');
         const audit = await api<Array<{ aksi: string }>>('GET', '/api/admin/audit?aksi=BERBAGI', { token: admin });
         const actions = audit.body.map((a) => a.aksi);
         for (const a of ['BERBAGI_BUAT', 'BERBAGI_DIBUKA', 'BERBAGI_CATATAN', 'BERBAGI_CABUT']) assert.ok(actions.includes(a), a);
+      },
+    },
+    {
+      name: 'Admin mengelola akun: daftar, nonaktifkan (dengan alasan) memutus akses, aktifkan kembali',
+      fn: async () => {
+        const admin = await login('admin@healio.id');
+        const budiToken = await login('budi@healio.id');
+        assert.equal((await api('GET', '/api/admin/users', { token: budiToken })).status, 403);
+
+        const list = await api<AdminUserItem[]>('GET', '/api/admin/users?peran=pasien&q=budi', { token: admin });
+        assert.equal(list.status, 200);
+        const budi = list.body.find((u) => u.email === 'budi@healio.id')!;
+        assert.ok(budi && budi.aktif && budi.jumlahSkrining >= 1);
+
+        const me = await api<{ id: number }>('GET', '/api/auth/me', { token: admin });
+        assert.equal((await api('POST', `/api/admin/users/${me.body.id}/status`, { token: admin, body: { aktif: false, alasan: 'x' } })).status, 400);
+        assert.equal((await api('POST', `/api/admin/users/${budi.id}/status`, { token: admin, body: { aktif: false } })).status, 400, 'alasan wajib');
+        const off = await api('POST', `/api/admin/users/${budi.id}/status`, { token: admin, body: { aktif: false, alasan: 'Uji penonaktifan' } });
+        assert.equal(off.status, 200);
+        assert.equal((await api('GET', '/api/auth/me', { token: budiToken })).status, 401, 'token lama langsung tidak berlaku');
+        const denied = await api('POST', '/api/auth/login', { body: { email: 'budi@healio.id', password: 'Healio123!' } });
+        assert.equal(denied.status, 403);
+        assert.match(denied.body.error, /dinonaktifkan/);
+
+        const on = await api('POST', `/api/admin/users/${budi.id}/status`, { token: admin, body: { aktif: true } });
+        assert.equal(on.status, 200);
+        assert.equal((await api('POST', '/api/auth/login', { body: { email: 'budi@healio.id', password: 'Healio123!' } })).status, 200);
+        const audit = await api<Array<{ aksi: string }>>('GET', '/api/admin/audit?aksi=AKUN_', { token: admin });
+        assert.deepEqual(new Set(audit.body.map((x) => x.aksi)), new Set(['AKUN_NONAKTIFKAN', 'AKUN_AKTIFKAN']));
       },
     },
     {
@@ -500,14 +781,27 @@ const apiSuite: Suite = {
         const admin = await login('admin@healio.id');
         const sari = await login('sari@healio.id');
 
-        const draft = await api('POST', '/api/kb-admin/versions', { token: admin, body: { catatan: 'Uji perubahan R01' } });
+        const hendra = await login('hendra@healio.id'); // terverifikasi admin pada tes sebelumnya
+
+        assert.equal(
+          (await api('POST', '/api/kb-admin/versions', { token: admin, body: { catatan: 'x' } })).status,
+          403,
+          'admin tidak membuat draf isi klinis'
+        );
+        const draft = await api('POST', '/api/kb-admin/versions', { token: sari, body: { catatan: 'Uji perubahan R01' } });
         assert.equal(draft.status, 200, JSON.stringify(draft.body));
         assert.equal(draft.body.versi, 2);
         assert.equal(draft.body.jumlahAturan, 20);
-        assert.equal((await api('POST', '/api/kb-admin/versions', { token: admin })).status, 409, 'hanya satu draf aktif');
+        assert.equal((await api('POST', '/api/kb-admin/versions', { token: sari })).status, 409, 'hanya satu draf aktif');
+
+        const r01 = KB_JSON.rules.find((r) => r.code === 'R01')!;
+        assert.equal(
+          (await api('PUT', '/api/kb-admin/versions/2/rules/R01', { token: admin, body: r01 })).status,
+          403,
+          'admin tidak mengubah aturan klinis'
+        );
 
         // Perubahan berbahaya: R01 kehilangan premis G18 (BAB hitam).
-        const r01 = KB_JSON.rules.find((r) => r.code === 'R01')!;
         const broken = await api<KbVersionDetail>('PUT', '/api/kb-admin/versions/2/rules/R01', {
           token: sari,
           body: { ...r01, premises: [r01.premises[0]] },
@@ -550,8 +844,14 @@ const apiSuite: Suite = {
         assert.equal((await api('POST', '/api/kb-admin/versions/2/validate', { token: admin })).status, 403, 'admin bukan validator klinis');
         const passed = await api('POST', '/api/kb-admin/versions/2/regression', { token: admin });
         assert.equal(passed.body.passed, true, JSON.stringify(passed.body.tcDetails?.filter((t: any) => !t.passed)));
-        const validated = await api('POST', '/api/kb-admin/versions/2/validate', { token: sari });
-        assert.equal(validated.status, 200);
+        // Empat mata: dr. Sari mengubah draf, jadi validasi harus oleh pakar lain.
+        const self = await api('POST', '/api/kb-admin/versions/2/validate', { token: sari });
+        assert.equal(self.status, 409);
+        assert.match(self.body.error, /empat mata/);
+        const detail = await api<KbVersionDetail>('GET', '/api/kb-admin/versions/2', { token: hendra });
+        assert.deepEqual(detail.body.kontributor.map((k) => k.nama), ['dr. Sari Rahmawati']);
+        const validated = await api('POST', '/api/kb-admin/versions/2/validate', { token: hendra });
+        assert.equal(validated.status, 200, JSON.stringify(validated.body));
         assert.equal(validated.body.status, 'VALIDATED');
         const published = await api('POST', '/api/kb-admin/versions/2/publish', { token: admin });
         assert.equal(published.status, 200, JSON.stringify(published.body));
@@ -574,6 +874,157 @@ const apiSuite: Suite = {
           body: { answers: { G18: true }, durationDays: 1, isVulnerable: false, hasAlarmSigns: false },
         });
         assert.equal(rf.body.triageCode, 'T1');
+      },
+    },
+    {
+      name: 'Pakar mengubah gejala, edukasi, triase & ambang durasi; Android menerima versi baru setelah publikasi',
+      fn: async () => {
+        const admin = await login('admin@healio.id');
+        const sari = await login('sari@healio.id');
+        const hendra = await login('hendra@healio.id');
+        const draft = await api('POST', '/api/kb-admin/versions', { token: hendra, body: { catatan: 'Revisi edukasi' } });
+        assert.equal(draft.status, 200, JSON.stringify(draft.body));
+        const v = draft.body.versi as number;
+        const base = `/api/kb-admin/versions/${v}`;
+        const before = await api<KbVersionDetail>('GET', base, { token: hendra });
+        assert.equal(before.body.symptoms.length, 20);
+        assert.equal(before.body.kontributor.length, 0, 'membuat draf belum dihitung sebagai mengubah');
+
+        const g05 = before.body.symptoms.find((x) => x.code === 'G05')!;
+        const p01 = before.body.diseases.find((x) => x.code === 'P01')!;
+        const t2 = before.body.triageLevels.find((x) => x.code === 'T2')!;
+        const t1 = before.body.triageLevels.find((x) => x.code === 'T1')!;
+        const f01 = before.body.contextFacts.find((x) => x.code === 'F01')!;
+        const symptomBody = (x: typeof g05) => ({
+          question: x.question,
+          label: x.label,
+          explanation: x.explanation,
+          isRedFlag: x.isRedFlag,
+          painRegion: x.painRegion,
+          complaintCategories: x.complaintCategories,
+        });
+        const diseaseBody = (x: typeof p01) => ({
+          name: x.name,
+          shortDescription: x.shortDescription,
+          triageRange: x.triageRange,
+          relatedSymptoms: x.relatedSymptoms,
+          educationDo: x.educationDo,
+          educationAvoid: x.educationAvoid,
+          educationSeeDoctor: x.educationSeeDoctor,
+        });
+        const triageBody = (x: typeof t2) => ({
+          name: x.name,
+          timeframe: x.timeframe,
+          recommendation: x.recommendation,
+          reminderHours: x.reminderHours,
+          dontList: x.dontList ?? [],
+        });
+
+        // Admin tidak boleh mengubah isi klinis apa pun.
+        assert.equal((await api('PUT', `${base}/symptoms/G05`, { token: admin, body: symptomBody(g05) })).status, 403);
+        assert.equal((await api('PUT', `${base}/diseases/P01`, { token: admin, body: diseaseBody(p01) })).status, 403);
+
+        // Perubahan sah oleh dr. Sari.
+        const ok1 = await api<KbVersionDetail>('PUT', `${base}/symptoms/G05`, {
+          token: sari,
+          body: { ...symptomBody(g05), label: 'Nyeri atau perih di ulu hati' },
+        });
+        assert.equal(ok1.status, 200, JSON.stringify(ok1.body));
+        const ok2 = await api('PUT', `${base}/diseases/P01`, {
+          token: sari,
+          body: { ...diseaseBody(p01), educationDo: [...p01.educationDo, 'Tinggikan kepala tempat tidur 15–20 cm.'] },
+        });
+        assert.equal(ok2.status, 200, JSON.stringify(ok2.body));
+        const ok3 = await api('PUT', `${base}/triage/T2`, { token: sari, body: { ...triageBody(t2), reminderHours: 24 } });
+        assert.equal(ok3.status, 200, JSON.stringify(ok3.body));
+        const chips = [
+          { label: '< 3 hari', value: 1 },
+          { label: '3–13 hari', value: 7 },
+          { label: '14–20 hari', value: 15 },
+          { label: '≥ 21 hari', value: 21 },
+        ];
+        const ok4 = await api('PUT', `${base}/context-facts/F01`, { token: sari, body: { label: f01.label, quickChips: chips } });
+        assert.equal(ok4.status, 200, JSON.stringify(ok4.body));
+        const added = await api<KbVersionDetail>('PUT', `${base}/symptoms/G21`, {
+          token: sari,
+          body: {
+            question: 'Apakah perut Anda terasa kembung setelah minum susu?',
+            label: 'Kembung setelah minum susu',
+            explanation: 'Perut terasa penuh atau bergas dalam beberapa jam setelah minum susu atau makan produk susu.',
+            isRedFlag: false,
+            painRegion: null,
+            complaintCategories: ['DIARRHEA'],
+          },
+        });
+        assert.equal(added.status, 200, JSON.stringify(added.body));
+        assert.equal(added.body.symptoms.length, 21);
+
+        // Validasi isi: ditolak dengan pesan yang jelas.
+        const bad = async (path: string, body: unknown) => (await api('PUT', `${base}${path}`, { token: sari, body })).status;
+        assert.equal(await bad('/triage/T1', { ...triageBody(t1), reminderHours: 6 }), 400, 'T1 tanpa pengingat');
+        assert.equal(await bad('/diseases/P01', { ...diseaseBody(p01), educationSeeDoctor: [] }), 400, 'wajib ada kapan ke dokter');
+        assert.equal(await bad('/diseases/P01', { ...diseaseBody(p01), relatedSymptoms: ['G18'] }), 400, 'red flag bukan gejala penyakit');
+        assert.equal(await bad('/symptoms/G05', { ...symptomBody(g05), complaintCategories: ['LAINNYA'] }), 400);
+        assert.equal(await bad('/symptoms/X1', symptomBody(g05)), 400, 'format kode');
+        assert.equal(
+          await bad('/context-facts/F01', { label: f01.label, quickChips: [chips[1], chips[0]] }),
+          400,
+          'pilihan durasi harus urut naik'
+        );
+        assert.equal(await bad('/diseases/P09', diseaseBody(p01)), 404);
+
+        // Gejala red flag baru otomatis hanya berkategori RED_FLAG.
+        const rf = await api<KbVersionDetail>('PUT', `${base}/symptoms/G22`, {
+          token: sari,
+          body: {
+            question: 'Apakah Anda muntah berwarna hijau pekat terus-menerus?',
+            label: 'Muntah hijau terus-menerus',
+            explanation: 'Muntah cairan hijau berulang dapat menandakan sumbatan usus.',
+            isRedFlag: true,
+            painRegion: null,
+            complaintCategories: ['DIARRHEA'],
+          },
+        });
+        assert.deepEqual(rf.body.symptoms.find((x) => x.code === 'G22')?.complaintCategories, ['RED_FLAG']);
+
+        // Versi aktif belum berubah sebelum publikasi.
+        const live = await api<KnowledgeBase>('GET', '/api/kb');
+        assert.notEqual(live.body.version, v);
+        assert.equal(live.body.symptoms.find((x) => x.code === 'G05')?.label, g05.label);
+
+        // Uji regresi → validasi empat mata → publikasi.
+        const reg = await api('POST', `${base}/regression`, { token: hendra });
+        assert.equal(reg.body.passed, true, JSON.stringify(reg.body.tcDetails?.filter((t: any) => !t.passed)));
+        assert.equal((await api('POST', `${base}/validate`, { token: sari })).status, 409, 'pengubah tidak memvalidasi');
+        const val = await api('POST', `${base}/validate`, { token: hendra });
+        assert.equal(val.status, 200, JSON.stringify(val.body));
+        assert.equal((await api('POST', `${base}/publish`, { token: hendra })).status, 403, 'pakar tidak mempublikasikan');
+        const pub = await api('POST', `${base}/publish`, { token: admin });
+        assert.equal(pub.status, 200, JSON.stringify(pub.body));
+
+        // Endpoint yang dibaca Android menyajikan isi versi baru.
+        const ver = await api('GET', '/kb/version.json');
+        assert.equal(ver.body.version, v);
+        const kb = await api<KnowledgeBase>('GET', '/kb/knowledge_base.json');
+        assert.equal(kb.body.version, v);
+        assert.equal(kb.body.symptoms.find((x) => x.code === 'G05')?.label, 'Nyeri atau perih di ulu hati');
+        assert.ok(kb.body.symptoms.some((x) => x.code === 'G21'));
+        assert.ok(kb.body.diseases.find((x) => x.code === 'P01')?.educationDo.includes('Tinggikan kepala tempat tidur 15–20 cm.'));
+        assert.equal(kb.body.triageLevels.find((x) => x.code === 'T2')?.reminderHours, 24);
+        assert.deepEqual(kb.body.contextFacts?.find((x) => x.code === 'F01')?.quickChips, chips);
+
+        // Registri kode ikut diselaraskan (dipakai riwayat skrining).
+        const { db } = await fixture();
+        const g = await db.query<{ label: string }>("SELECT label FROM gejala WHERE kode = 'G05'");
+        assert.equal(g.rows[0].label, 'Nyeri atau perih di ulu hati');
+        assert.equal((await db.query("SELECT 1 FROM gejala WHERE kode = 'G21'")).rows.length, 1);
+
+        // Semua langkah tercatat di log audit.
+        const audit = await api<Array<{ aksi: string }>>('GET', '/api/admin/audit?aksi=KB_', { token: admin });
+        const actions = audit.body.map((a) => a.aksi);
+        for (const a of ['KB_BUAT_DRAF', 'KB_UBAH_GEJALA', 'KB_TAMBAH_GEJALA', 'KB_UBAH_PENYAKIT', 'KB_UBAH_TRIASE', 'KB_UBAH_FAKTA_KONTEKS', 'KB_UJI_REGRESI', 'KB_VALIDASI_DOKTER', 'KB_PUBLIKASI']) {
+          assert.ok(actions.includes(a), a);
+        }
       },
     },
     {

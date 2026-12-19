@@ -166,6 +166,57 @@ CREATE TABLE IF NOT EXISTS log_audit (
 );
 
 -- Migrasi aditif (aman dijalankan berulang pada database lama)
+ALTER TABLE users ADD COLUMN IF NOT EXISTS aktif BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS alasan_nonaktif TEXT;
+-- Waktu pasien menyetujui pernyataan "bukan alat diagnosis" (dicatat di server, bukan hanya di perangkat).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS disclaimer_waktu TIMESTAMPTZ;
+UPDATE users SET disclaimer_waktu = created_at WHERE disclaimer_disetujui AND disclaimer_waktu IS NULL;
+
+-- Alur masuk/daftar pasien Android: data pendaftaran, persetujuan UU PDP, dan pencabutan sesi.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS tanggal_lahir DATE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS jenis_kelamin TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS kebijakan_privasi_waktu TIMESTAMPTZ;
+-- Dinaikkan saat kata sandi diganti: token akses lama langsung tidak berlaku.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS token_versi INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS sandi_diubah_pada TIMESTAMPTZ;
+
+-- Refresh token (hanya hash yang disimpan), dirotasi setiap dipakai.
+CREATE TABLE IF NOT EXISTS sesi_refresh (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token_hash TEXT NOT NULL UNIQUE,
+  aplikasi TEXT NOT NULL DEFAULT 'android',
+  dibuat_pada TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  kedaluwarsa TIMESTAMPTZ NOT NULL,
+  dicabut_pada TIMESTAMPTZ,
+  diganti_oleh INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_sesi_refresh_user ON sesi_refresh(user_id);
+
+-- Pembatasan percobaan masuk per identitas (email / nomor HP), termasuk identitas yang tidak terdaftar.
+CREATE TABLE IF NOT EXISTS percobaan_login (
+  kunci TEXT PRIMARY KEY,
+  gagal INTEGER NOT NULL DEFAULT 0,
+  jendela_mulai TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  terkunci_sampai TIMESTAMPTZ
+);
+
+-- Kode OTP pendaftaran & atur ulang kata sandi (hanya hash kode yang disimpan; sekali pakai).
+CREATE TABLE IF NOT EXISTS kode_otp (
+  id SERIAL PRIMARY KEY,
+  ref TEXT NOT NULL UNIQUE,
+  tujuan TEXT NOT NULL CHECK (tujuan IN ('DAFTAR', 'RESET_SANDI')),
+  identitas TEXT NOT NULL,
+  user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  data JSONB,
+  kode_hash TEXT NOT NULL,
+  kedaluwarsa TIMESTAMPTZ NOT NULL,
+  percobaan INTEGER NOT NULL DEFAULT 0,
+  dikirim_pada TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  dipakai_pada TIMESTAMPTZ,
+  dibuat_pada TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_kode_otp_identitas ON kode_otp(tujuan, identitas);
 ALTER TABLE versi_kb ADD COLUMN IF NOT EXISTS laporan_regresi JSONB;
 ALTER TABLE versi_kb ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
 ALTER TABLE jejak_inferensi ADD COLUMN IF NOT EXISTS fakta_cocok JSONB NOT NULL DEFAULT '[]'::jsonb;
@@ -174,3 +225,80 @@ CREATE INDEX IF NOT EXISTS idx_sesi_user ON sesi_skrining(user_id, created_at DE
 CREATE INDEX IF NOT EXISTS idx_berbagi_token ON berbagi_hasil(token_akses);
 CREATE INDEX IF NOT EXISTS idx_berbagi_dokter ON berbagi_hasil(dokter_id);
 CREATE INDEX IF NOT EXISTS idx_audit_waktu ON log_audit(waktu DESC);
+
+-- ---------------------------------------------------------------------------
+-- Isi klinis berversi (Fase 1 tata kelola pakar → admin → Android)
+-- Tabel gejala/penyakit/tingkat_triase di atas tetap menjadi registri kode
+-- (dipakai foreign key riwayat skrining) dan diselaraskan dengan versi yang
+-- dipublikasikan. Isi yang dipakai mesin inferensi dibaca per versi dari tabel
+-- *_versi di bawah ini.
+-- ---------------------------------------------------------------------------
+ALTER TABLE versi_kb ADD COLUMN IF NOT EXISTS fakta_konteks JSONB;
+ALTER TABLE versi_kb ADD COLUMN IF NOT EXISTS disclaimer TEXT;
+
+CREATE TABLE IF NOT EXISTS triase_versi (
+  versi_kb INTEGER NOT NULL REFERENCES versi_kb(versi) ON DELETE CASCADE,
+  kode TEXT NOT NULL,
+  nama TEXT NOT NULL,
+  warna_hex TEXT NOT NULL,
+  bg_hex TEXT NOT NULL,
+  batas_waktu TEXT NOT NULL,
+  rekomendasi TEXT NOT NULL,
+  pengingat_jam INTEGER,
+  daftar_jangan JSONB NOT NULL DEFAULT '[]'::jsonb,
+  PRIMARY KEY (versi_kb, kode)
+);
+
+CREATE TABLE IF NOT EXISTS penyakit_versi (
+  versi_kb INTEGER NOT NULL REFERENCES versi_kb(versi) ON DELETE CASCADE,
+  kode TEXT NOT NULL,
+  nama TEXT NOT NULL,
+  deskripsi_singkat TEXT NOT NULL,
+  rentang_triase TEXT NOT NULL,
+  gejala_terkait JSONB NOT NULL DEFAULT '[]'::jsonb,
+  edukasi_lakukan JSONB NOT NULL DEFAULT '[]'::jsonb,
+  edukasi_hindari JSONB NOT NULL DEFAULT '[]'::jsonb,
+  edukasi_ke_dokter JSONB NOT NULL DEFAULT '[]'::jsonb,
+  PRIMARY KEY (versi_kb, kode)
+);
+
+CREATE TABLE IF NOT EXISTS gejala_versi (
+  versi_kb INTEGER NOT NULL REFERENCES versi_kb(versi) ON DELETE CASCADE,
+  kode TEXT NOT NULL,
+  pertanyaan TEXT NOT NULL,
+  label TEXT NOT NULL,
+  penjelasan TEXT NOT NULL,
+  is_red_flag BOOLEAN NOT NULL DEFAULT FALSE,
+  lokasi_nyeri TEXT,
+  kategori_keluhan JSONB NOT NULL DEFAULT '[]'::jsonb,
+  PRIMARY KEY (versi_kb, kode)
+);
+
+-- Pakar yang mengubah isi suatu draf; validator wajib orang lain (prinsip empat mata).
+CREATE TABLE IF NOT EXISTS kontributor_versi (
+  versi_kb INTEGER NOT NULL REFERENCES versi_kb(versi) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  terakhir_ubah TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (versi_kb, user_id)
+);
+
+-- Migrasi database lama: versi yang belum punya isi berversi disalin dari registri global.
+INSERT INTO triase_versi (versi_kb, kode, nama, warna_hex, bg_hex, batas_waktu, rekomendasi, pengingat_jam, daftar_jangan)
+SELECT v.versi, t.kode, t.nama, t.warna_hex, t.bg_hex, t.batas_waktu, t.rekomendasi, t.pengingat_jam, t.daftar_jangan
+FROM versi_kb v CROSS JOIN tingkat_triase t
+WHERE NOT EXISTS (SELECT 1 FROM triase_versi x WHERE x.versi_kb = v.versi);
+
+INSERT INTO penyakit_versi (versi_kb, kode, nama, deskripsi_singkat, rentang_triase, gejala_terkait,
+                            edukasi_lakukan, edukasi_hindari, edukasi_ke_dokter)
+SELECT v.versi, p.kode, p.nama, p.deskripsi_singkat, p.rentang_triase, p.gejala_terkait,
+       p.edukasi_lakukan, p.edukasi_hindari, p.edukasi_ke_dokter
+FROM versi_kb v CROSS JOIN penyakit p
+WHERE NOT EXISTS (SELECT 1 FROM penyakit_versi x WHERE x.versi_kb = v.versi);
+
+INSERT INTO gejala_versi (versi_kb, kode, pertanyaan, label, penjelasan, is_red_flag, lokasi_nyeri, kategori_keluhan)
+SELECT v.versi, g.kode, g.pertanyaan, g.label, g.penjelasan, g.is_red_flag, g.lokasi_nyeri, g.kategori_keluhan
+FROM versi_kb v CROSS JOIN gejala g
+WHERE NOT EXISTS (SELECT 1 FROM gejala_versi x WHERE x.versi_kb = v.versi);
+
+CREATE INDEX IF NOT EXISTS idx_aturan_versi ON aturan(versi_kb);
+CREATE INDEX IF NOT EXISTS idx_detail_aturan ON detail_aturan(aturan_id);

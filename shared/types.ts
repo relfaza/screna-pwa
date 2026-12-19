@@ -157,10 +157,17 @@ export interface UserProfile {
   kelompokRentanManual: boolean;
   pengingatAktif: boolean;
   disclaimerDisetujui: boolean;
+  /** Waktu persetujuan pernyataan "bukan alat diagnosis" tercatat di server. */
+  disclaimerWaktu?: string | null;
+  /** YYYY-MM-DD (akun pasien yang mendaftar lewat Android). */
+  tanggalLahir?: string | null;
+  jenisKelamin?: 'L' | 'P' | null;
   nomorStr?: string | null;
   spesialisasi?: string | null;
   instansi?: string | null;
   statusVerifikasi?: DoctorVerificationStatus | null;
+  /** false bila akun dinonaktifkan admin. */
+  aktif?: boolean;
 }
 
 export interface RegressionReport {

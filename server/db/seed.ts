@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import type { PgDatabase } from './client';
 import { ForwardChainingEngine } from '../../shared/forwardChainingEngine';
 import type {
+  ContextFact,
   DiseaseInfo,
   KbStatus,
   KnowledgeBase,
@@ -147,8 +148,8 @@ export async function seedDatabaseIfEmpty(db: PgDatabase): Promise<void> {
       rentan: boolean
     ): Promise<number> => {
       const r = await tx.query<{ id: number }>(
-        `INSERT INTO users (nama, email, no_hp, password_hash, peran, tahun_lahir, kelompok_rentan_manual, pengingat_aktif, disclaimer_disetujui)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, TRUE, TRUE)
+        `INSERT INTO users (nama, email, no_hp, password_hash, peran, tahun_lahir, kelompok_rentan_manual, pengingat_aktif, disclaimer_disetujui, disclaimer_waktu)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, TRUE, TRUE, NOW())
          RETURNING id`,
         [nama, email, noHp, pwHash, peran, tahunLahir, rentan]
       );
@@ -227,6 +228,13 @@ export async function seedDatabaseIfEmpty(db: PgDatabase): Promise<void> {
        VALUES (1, 'PUBLISHED', 'Basis aturan awal R01-R20 sesuai PRD Healio', $1, $2, TRUE, 100.0, 100.0, $1)`,
       [adminId, drSariId]
     );
+
+    await tx.query('UPDATE versi_kb SET fakta_konteks = $2::jsonb, disclaimer = $3 WHERE versi = $1', [
+      1,
+      JSON.stringify(kb.contextFacts ?? []),
+      kb.disclaimer,
+    ]);
+    await copyRegistryToVersion(tx, 1);
 
     for (const r of kb.rules) {
       const ruleRes = await tx.query<{ id: number }>(
@@ -307,17 +315,46 @@ export async function seedDatabaseIfEmpty(db: PgDatabase): Promise<void> {
   });
 }
 
+interface VersionHead {
+  versi: number;
+  status: KbStatus;
+  updated_at: Date | string;
+  fakta_konteks: ContextFact[] | null;
+  disclaimer: string | null;
+}
+
+/** Salin isi registri global (gejala, penyakit, triase) menjadi isi berversi untuk satu versi. */
+export async function copyRegistryToVersion(db: PgDatabase, versi: number): Promise<void> {
+  await db.query(
+    `INSERT INTO triase_versi (versi_kb, kode, nama, warna_hex, bg_hex, batas_waktu, rekomendasi, pengingat_jam, daftar_jangan)
+     SELECT $1, kode, nama, warna_hex, bg_hex, batas_waktu, rekomendasi, pengingat_jam, daftar_jangan FROM tingkat_triase`,
+    [versi]
+  );
+  await db.query(
+    `INSERT INTO penyakit_versi (versi_kb, kode, nama, deskripsi_singkat, rentang_triase, gejala_terkait,
+                                 edukasi_lakukan, edukasi_hindari, edukasi_ke_dokter)
+     SELECT $1, kode, nama, deskripsi_singkat, rentang_triase, gejala_terkait,
+            edukasi_lakukan, edukasi_hindari, edukasi_ke_dokter FROM penyakit`,
+    [versi]
+  );
+  await db.query(
+    `INSERT INTO gejala_versi (versi_kb, kode, pertanyaan, label, penjelasan, is_red_flag, lokasi_nyeri, kategori_keluhan)
+     SELECT $1, kode, pertanyaan, label, penjelasan, is_red_flag, lokasi_nyeri, kategori_keluhan FROM gejala`,
+    [versi]
+  );
+}
+
 export async function buildKnowledgeBaseFromPg(
   db: PgDatabase,
   targetVersion?: number
 ): Promise<KnowledgeBase> {
   const versionRes = targetVersion
-    ? await db.query<{ versi: number; status: KbStatus; updated_at: Date | string }>(
-        'SELECT versi, status, updated_at FROM versi_kb WHERE versi = $1',
+    ? await db.query<VersionHead>(
+        'SELECT versi, status, updated_at, fakta_konteks, disclaimer FROM versi_kb WHERE versi = $1',
         [targetVersion]
       )
-    : await db.query<{ versi: number; status: KbStatus; updated_at: Date | string }>(
-        "SELECT versi, status, updated_at FROM versi_kb WHERE status = 'PUBLISHED' ORDER BY versi DESC LIMIT 1"
+    : await db.query<VersionHead>(
+        "SELECT versi, status, updated_at, fakta_konteks, disclaimer FROM versi_kb WHERE status = 'PUBLISHED' ORDER BY versi DESC LIMIT 1"
       );
 
   const vRow = versionRes.rows[0];
@@ -332,7 +369,7 @@ export async function buildKnowledgeBaseFromPg(
     rekomendasi: string;
     pengingat_jam: number | null;
     daftar_jangan: string[];
-  }>('SELECT * FROM tingkat_triase ORDER BY kode ASC');
+  }>('SELECT * FROM triase_versi WHERE versi_kb = $1 ORDER BY kode ASC', [vRow.versi]);
 
   const triageLevels: TriageInfo[] = triageRes.rows.map((t) => ({
     code: t.kode,
@@ -354,7 +391,7 @@ export async function buildKnowledgeBaseFromPg(
     edukasi_lakukan: string[];
     edukasi_hindari: string[];
     edukasi_ke_dokter: string[];
-  }>('SELECT * FROM penyakit ORDER BY kode ASC');
+  }>('SELECT * FROM penyakit_versi WHERE versi_kb = $1 ORDER BY kode ASC', [vRow.versi]);
 
   const diseases: DiseaseInfo[] = diseaseRes.rows.map((d) => ({
     code: d.kode,
@@ -375,7 +412,7 @@ export async function buildKnowledgeBaseFromPg(
     is_red_flag: boolean;
     lokasi_nyeri: string | null;
     kategori_keluhan: string[];
-  }>('SELECT * FROM gejala ORDER BY kode ASC');
+  }>('SELECT * FROM gejala_versi WHERE versi_kb = $1 ORDER BY kode ASC', [vRow.versi]);
 
   const symptoms: SymptomInfo[] = symRes.rows.map((s) => ({
     code: s.kode,
@@ -450,8 +487,8 @@ export async function buildKnowledgeBaseFromPg(
     version: vRow.versi,
     status: vRow.status,
     updatedAt: updatedIso,
-    disclaimer: seedKb.disclaimer,
-    contextFacts: seedKb.contextFacts ?? [],
+    disclaimer: vRow.disclaimer ?? seedKb.disclaimer,
+    contextFacts: Array.isArray(vRow.fakta_konteks) ? vRow.fakta_konteks : seedKb.contextFacts ?? [],
     triageLevels,
     diseases,
     symptoms,

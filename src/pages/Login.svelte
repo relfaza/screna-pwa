@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { AuthResponse } from '../../shared/api';
   import { api, errorMessage } from '../lib/api';
-  import { homeFor, setAuth } from '../lib/session.svelte';
+  import { PATIENT_ON_WEB_MESSAGE, homeFor, isStaff, setAuth } from '../lib/session.svelte';
   import { go } from '../lib/router.svelte';
 
   let email = $state('');
@@ -10,10 +10,8 @@
   let busy = $state(false);
 
   const demo = [
-    { label: 'Pasien — Dina (20 thn)', email: 'dina@healio.id' },
-    { label: 'Pasien — Pak Budi (62 thn, rentan)', email: 'budi@healio.id' },
-    { label: 'Dokter terverifikasi — dr. Sari', email: 'sari@healio.id' },
-    { label: 'Dokter menunggu verifikasi — dr. Hendra', email: 'hendra@healio.id' },
+    { label: 'Pakar terverifikasi — dr. Sari', email: 'sari@healio.id' },
+    { label: 'Pakar menunggu verifikasi — dr. Hendra', email: 'hendra@healio.id' },
     { label: 'Admin sistem', email: 'admin@healio.id' },
   ];
 
@@ -23,6 +21,10 @@
     error = null;
     try {
       const res = await api.post<AuthResponse>('/api/auth/login', { email, password });
+      if (!isStaff(res.user)) {
+        error = PATIENT_ON_WEB_MESSAGE;
+        return;
+      }
       setAuth(res.token, res.user);
       go(homeFor(res.user));
     } catch (err) {
@@ -35,7 +37,10 @@
 
 <div class="container narrow stack">
   <form class="card stack" onsubmit={submit}>
-    <h1>Masuk</h1>
+    <div class="stack tight">
+      <h1 style="margin:0">Masuk staf</h1>
+      <p class="muted" style="margin:0">Untuk admin dan pakar (dokter) yang mengelola basis pengetahuan Healio.</p>
+    </div>
     <label class="field">
       Email
       <input type="email" autocomplete="email" required bind:value={email} />
@@ -44,10 +49,14 @@
       Kata sandi
       <input type="password" autocomplete="current-password" required bind:value={password} />
     </label>
-    {#if error}<div class="alert danger">{error}</div>{/if}
+    {#if error}<div class="alert danger" role="alert">{error}</div>{/if}
     <button class="btn big block" disabled={busy}>{busy ? 'Memproses…' : 'Masuk'}</button>
-    <p class="small muted center" style="margin:0">Belum punya akun? <a href="#/daftar">Daftar</a></p>
+    <p class="small muted center" style="margin:0">
+      Dokter dan belum punya akun? <a href="#/daftar">Daftar sebagai pakar</a>
+    </p>
   </form>
+
+  <p class="small muted center" style="margin:0">Pasien? Skrining dilakukan di <a href="#/">aplikasi Android Healio</a>.</p>
 
   <details class="acc">
     <summary>Akun demo (prototipe)</summary>

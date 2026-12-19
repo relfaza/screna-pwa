@@ -1,6 +1,12 @@
 import { Elysia, t } from 'elysia';
 import type { AppContext } from '../context';
-import type { RuleUpsertRequest } from '../../shared/api';
+import type {
+  ContextFactUpdateRequest,
+  DiseaseUpdateRequest,
+  RuleUpsertRequest,
+  SymptomUpsertRequest,
+  TriageUpdateRequest,
+} from '../../shared/api';
 import { parseIntParam, requireUser } from '../lib/http';
 
 const premiseSchema = t.Object({
@@ -20,6 +26,47 @@ const ruleSchema = t.Object({
   premises: t.Array(premiseSchema),
 });
 
+const textList = t.Array(t.String({ maxLength: 400 }), { maxItems: 15 });
+
+const symptomSchema = t.Object({
+  question: t.String({ maxLength: 300 }),
+  label: t.String({ maxLength: 120 }),
+  explanation: t.String({ maxLength: 1000 }),
+  isRedFlag: t.Boolean(),
+  painRegion: t.Union([t.String(), t.Null()]),
+  complaintCategories: t.Array(t.String(), { maxItems: 4 }),
+});
+
+const diseaseSchema = t.Object({
+  name: t.String({ maxLength: 120 }),
+  shortDescription: t.String({ maxLength: 600 }),
+  triageRange: t.String({ maxLength: 60 }),
+  relatedSymptoms: t.Array(t.String(), { maxItems: 40 }),
+  educationDo: textList,
+  educationAvoid: textList,
+  educationSeeDoctor: textList,
+});
+
+const triageSchema = t.Object({
+  name: t.String({ maxLength: 80 }),
+  timeframe: t.String({ maxLength: 120 }),
+  recommendation: t.String({ maxLength: 600 }),
+  reminderHours: t.Union([t.Integer(), t.Null()]),
+  dontList: textList,
+});
+
+const contextFactSchema = t.Object({
+  label: t.String({ maxLength: 120 }),
+  description: t.Optional(t.String({ maxLength: 600 })),
+  quickChips: t.Optional(
+    t.Array(t.Object({ label: t.String({ maxLength: 40 }), value: t.Integer() }), { maxItems: 6 })
+  ),
+});
+
+/** Pakar = dokter dengan STR terverifikasi. Hanya pakar yang menyusun & mengubah isi klinis. */
+const PAKAR = { roles: ['dokter' as const], verifiedDoctor: true };
+const PAKAR_ATAU_ADMIN = { roles: ['admin' as const, 'dokter' as const], verifiedDoctor: true };
+
 export const kbRoutes = ({ db, kb }: AppContext) =>
   new Elysia()
     // ---------- Publik: basis pengetahuan aktif (dipakai web & sinkronisasi offline Android) ----------
@@ -32,29 +79,31 @@ export const kbRoutes = ({ db, kb }: AppContext) =>
       rulesCount: kb.kb.rules.length,
     }))
 
-    // ---------- Tata kelola versi (admin & dokter terverifikasi) ----------
+    // ---------- Tata kelola versi ----------
+    // Pakar: buat & ubah draf, uji regresi, validasi draf yang tidak ia ubah (empat mata).
+    // Admin: lihat, uji regresi, dan publikasikan versi VALIDATED. Admin tidak mengubah isi klinis.
     .group('/api/kb-admin', (app) =>
       app
         .get('/versions', async ({ headers }) => {
-          await requireUser(db, headers, { roles: ['admin', 'dokter'], verifiedDoctor: true });
+          await requireUser(db, headers, PAKAR_ATAU_ADMIN);
           return kb.listVersions();
         })
         .post(
           '/versions',
           async ({ headers, body }) => {
-            const admin = await requireUser(db, headers, { roles: ['admin'] });
-            return kb.createDraft(admin, body?.catatan);
+            const pakar = await requireUser(db, headers, PAKAR);
+            return kb.createDraft(pakar, body?.catatan);
           },
           { body: t.Optional(t.Object({ catatan: t.Optional(t.String()) })) }
         )
         .get('/versions/:v', async ({ headers, params }) => {
-          await requireUser(db, headers, { roles: ['admin', 'dokter'], verifiedDoctor: true });
+          await requireUser(db, headers, PAKAR_ATAU_ADMIN);
           return kb.getVersion(parseIntParam(params.v, 'Versi'));
         })
         .post(
           '/versions/:v/rules',
           async ({ headers, params, body }) => {
-            const actor = await requireUser(db, headers, { roles: ['admin', 'dokter'], verifiedDoctor: true });
+            const actor = await requireUser(db, headers, PAKAR);
             return kb.upsertRule(parseIntParam(params.v, 'Versi'), actor, body as RuleUpsertRequest);
           },
           { body: ruleSchema }
@@ -62,7 +111,7 @@ export const kbRoutes = ({ db, kb }: AppContext) =>
         .put(
           '/versions/:v/rules/:code',
           async ({ headers, params, body }) => {
-            const actor = await requireUser(db, headers, { roles: ['admin', 'dokter'], verifiedDoctor: true });
+            const actor = await requireUser(db, headers, PAKAR);
             return kb.upsertRule(
               parseIntParam(params.v, 'Versi'),
               actor,
@@ -73,15 +122,52 @@ export const kbRoutes = ({ db, kb }: AppContext) =>
           { body: ruleSchema }
         )
         .delete('/versions/:v/rules/:code', async ({ headers, params }) => {
-          const actor = await requireUser(db, headers, { roles: ['admin', 'dokter'], verifiedDoctor: true });
+          const actor = await requireUser(db, headers, PAKAR);
           return kb.deleteRule(parseIntParam(params.v, 'Versi'), actor, params.code.toUpperCase());
         })
+        .put(
+          '/versions/:v/symptoms/:code',
+          async ({ headers, params, body }) => {
+            const actor = await requireUser(db, headers, PAKAR);
+            return kb.upsertSymptom(parseIntParam(params.v, 'Versi'), actor, params.code, body as SymptomUpsertRequest);
+          },
+          { body: symptomSchema }
+        )
+        .put(
+          '/versions/:v/diseases/:code',
+          async ({ headers, params, body }) => {
+            const actor = await requireUser(db, headers, PAKAR);
+            return kb.updateDisease(parseIntParam(params.v, 'Versi'), actor, params.code, body as DiseaseUpdateRequest);
+          },
+          { body: diseaseSchema }
+        )
+        .put(
+          '/versions/:v/triage/:code',
+          async ({ headers, params, body }) => {
+            const actor = await requireUser(db, headers, PAKAR);
+            return kb.updateTriage(parseIntParam(params.v, 'Versi'), actor, params.code, body as TriageUpdateRequest);
+          },
+          { body: triageSchema }
+        )
+        .put(
+          '/versions/:v/context-facts/:code',
+          async ({ headers, params, body }) => {
+            const actor = await requireUser(db, headers, PAKAR);
+            return kb.updateContextFact(
+              parseIntParam(params.v, 'Versi'),
+              actor,
+              params.code,
+              body as ContextFactUpdateRequest
+            );
+          },
+          { body: contextFactSchema }
+        )
         .post('/versions/:v/regression', async ({ headers, params }) => {
-          const actor = await requireUser(db, headers, { roles: ['admin', 'dokter'], verifiedDoctor: true });
+          const actor = await requireUser(db, headers, PAKAR_ATAU_ADMIN);
           return kb.runRegression(parseIntParam(params.v, 'Versi'), actor);
         })
         .post('/versions/:v/validate', async ({ headers, params }) => {
-          const doctor = await requireUser(db, headers, { roles: ['dokter'], verifiedDoctor: true });
+          const doctor = await requireUser(db, headers, PAKAR);
           return kb.validate(parseIntParam(params.v, 'Versi'), doctor);
         })
         .post('/versions/:v/publish', async ({ headers, params }) => {

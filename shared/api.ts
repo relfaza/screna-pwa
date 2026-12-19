@@ -1,10 +1,16 @@
 import type {
+  UserRole,
+  ContextFact,
+  ContextFactChip,
+  DiseaseInfo,
   DoctorVerificationStatus,
   KbStatus,
   RegressionReport,
   RuleDefinition,
   ScreeningResult,
+  SymptomInfo,
   TriageCode,
+  TriageInfo,
   UserProfile,
 } from './types';
 
@@ -13,6 +19,20 @@ import type {
 export interface AuthResponse {
   token: string;
   user: UserProfile;
+  /** Hanya untuk aplikasi Android: refresh token (30 hari, dirotasi) dan masa berlaku token akses. */
+  refreshToken?: string;
+  accessExpiresIn?: number;
+}
+
+/** Respons langkah kirim OTP (pendaftaran / atur ulang kata sandi). */
+export interface OtpChallenge {
+  ref: string;
+  /** Tujuan pengiriman yang disamarkan, mis. d***@healio.id. */
+  dikirimKe: string;
+  kedaluwarsa: string;
+  kirimUlangDetik: number;
+  /** Hanya pada mode pengembangan (belum ada layanan email/SMS). */
+  kodeUji?: string;
 }
 
 export interface RegisterRequest {
@@ -161,10 +181,60 @@ export interface KbVersionMeta {
   updatedAt: string;
 }
 
+export interface KbContributor {
+  userId: number;
+  nama: string;
+  terakhirUbah: string;
+}
+
 export interface KbVersionDetail {
   meta: KbVersionMeta;
   rules: RuleDefinition[];
+  symptoms: SymptomInfo[];
+  diseases: DiseaseInfo[];
+  triageLevels: TriageInfo[];
+  contextFacts: ContextFact[];
+  disclaimer: string;
+  /** Pakar yang mengubah draf ini; mereka tidak boleh menjadi validatornya (prinsip empat mata). */
+  kontributor: KbContributor[];
   lastRegression: RegressionReport | null;
+}
+
+/** Tambah/ubah gejala pada draf. Gejala red flag wajib berkategori RED_FLAG saja. */
+export interface SymptomUpsertRequest {
+  question: string;
+  label: string;
+  explanation: string;
+  isRedFlag: boolean;
+  painRegion: string | null;
+  complaintCategories: string[];
+}
+
+/** Ubah deskripsi & edukasi penyakit pada draf (kode penyakit tetap). */
+export interface DiseaseUpdateRequest {
+  name: string;
+  shortDescription: string;
+  triageRange: string;
+  relatedSymptoms: string[];
+  educationDo: string[];
+  educationAvoid: string[];
+  educationSeeDoctor: string[];
+}
+
+/** Ubah teks & pengingat tingkat triase pada draf (kode & warna tetap). */
+export interface TriageUpdateRequest {
+  name: string;
+  timeframe: string;
+  recommendation: string;
+  reminderHours: number | null;
+  dontList: string[];
+}
+
+/** Ubah fakta konteks (mis. pilihan cepat ambang durasi F01) pada draf. */
+export interface ContextFactUpdateRequest {
+  label: string;
+  description?: string;
+  quickChips?: ContextFactChip[];
 }
 
 export interface RuleUpsertRequest {
@@ -190,6 +260,18 @@ export interface AdminDoctorItem {
   catatan: string | null;
   registeredAt: string;
   verifiedAt: string | null;
+}
+
+export interface AdminUserItem {
+  id: number;
+  nama: string;
+  email: string;
+  peran: UserRole;
+  aktif: boolean;
+  alasanNonaktif: string | null;
+  statusVerifikasi: DoctorVerificationStatus | null;
+  createdAt: string;
+  jumlahSkrining: number;
 }
 
 export interface AdminStats {

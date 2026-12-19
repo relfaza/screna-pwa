@@ -3,13 +3,42 @@ import { buildKnowledgeBaseFromPg } from '../db/seed';
 import { ForwardChainingEngine } from '../../shared/forwardChainingEngine';
 import { runRegressionSuite } from '../../shared/clinicalVignettes';
 import { formatExpression, KNOWN_OPERATORS } from '../../shared/expression';
-import type { KbVersionDetail, KbVersionMeta, RuleUpsertRequest } from '../../shared/api';
+import type {
+  ContextFactUpdateRequest,
+  DiseaseUpdateRequest,
+  KbContributor,
+  KbVersionDetail,
+  KbVersionMeta,
+  RuleUpsertRequest,
+  SymptomUpsertRequest,
+  TriageUpdateRequest,
+} from '../../shared/api';
 import type { KbStatus, KnowledgeBase, RegressionReport, RulePremise, UserProfile } from '../../shared/types';
 import { writeAuditLog } from '../lib/auth';
 import { badRequest, conflict, HttpError, notFound, toIso } from '../lib/http';
 
 const RULE_TYPES = ['RED_FLAG', 'DIAGNOSIS', 'TRIAGE', 'DEFAULT'] as const;
 const EDITABLE: KbStatus[] = ['DRAFT', 'VALIDATED'];
+const COMPLAINT_CATEGORIES = ['CHEST_EPIGASTRIC', 'DIARRHEA', 'CONSTIPATION', 'ABDOMINAL_PAIN'] as const;
+const PAIN_REGIONS = ['chest', 'epigastric', 'general_abdomen', 'lower_abdomen', 'umbilical_to_rlq', 'rlq'] as const;
+
+/** Teks wajib: dipangkas, tidak kosong, dan dibatasi panjangnya. */
+function text(value: unknown, field: string, max: number): string {
+  const v = typeof value === 'string' ? value.trim() : '';
+  if (!v) throw badRequest(`${field} wajib diisi.`);
+  if (v.length > max) throw badRequest(`${field} maksimal ${max} karakter.`);
+  return v;
+}
+
+/** Daftar butir edukasi: tiap butir teks bersih, tanpa duplikat. */
+function textList(value: unknown, field: string, { min = 0, max = 15, maxLen = 400 } = {}): string[] {
+  if (!Array.isArray(value)) throw badRequest(`${field} harus berupa daftar.`);
+  const items = value.map((v, i) => text(v, `${field} butir #${i + 1}`, maxLen));
+  if (items.length < min) throw badRequest(`${field} minimal ${min} butir.`);
+  if (items.length > max) throw badRequest(`${field} maksimal ${max} butir.`);
+  if (new Set(items).size !== items.length) throw badRequest(`${field} berisi butir ganda.`);
+  return items;
+}
 
 interface VersionRow {
   versi: number;
@@ -56,7 +85,8 @@ function toMeta(r: VersionRow): KbVersionMeta {
 
 /**
  * Mengelola basis pengetahuan: cache mesin inferensi untuk versi PUBLISHED,
- * serta tata kelola versi (DRAFT → uji regresi → validasi dokter → PUBLISHED → ARCHIVED).
+ * serta tata kelola versi: pakar membuat & mengubah draf → uji regresi → validasi pakar lain
+ * (empat mata) → admin mempublikasikan → versi lama diarsipkan.
  */
 export class KbService {
   private current!: KnowledgeBase;
@@ -91,7 +121,35 @@ export class KbService {
   async getVersion(versi: number): Promise<KbVersionDetail> {
     const row = await this.getVersionRow(versi);
     const kb = await buildKnowledgeBaseFromPg(this.db, versi);
-    return { meta: toMeta(row), rules: kb.rules, lastRegression: row.laporan_regresi ?? null };
+    return {
+      meta: toMeta(row),
+      rules: kb.rules,
+      symptoms: kb.symptoms,
+      diseases: kb.diseases,
+      triageLevels: kb.triageLevels,
+      contextFacts: kb.contextFacts ?? [],
+      disclaimer: kb.disclaimer,
+      kontributor: await this.contributors(versi),
+      lastRegression: row.laporan_regresi ?? null,
+    };
+  }
+
+  private async contributors(versi: number): Promise<KbContributor[]> {
+    const { rows } = await this.db.query<{ user_id: number; nama: string; terakhir_ubah: Date | string }>(
+      `SELECT k.user_id, u.nama, k.terakhir_ubah FROM kontributor_versi k
+       JOIN users u ON u.id = k.user_id WHERE k.versi_kb = $1 ORDER BY k.terakhir_ubah`,
+      [versi]
+    );
+    return rows.map((r) => ({ userId: r.user_id, nama: r.nama, terakhirUbah: toIso(r.terakhir_ubah) }));
+  }
+
+  /** Catat pakar sebagai pengubah draf (dipakai aturan empat mata saat validasi). */
+  private async markContributor(tx: PgDatabase, versi: number, actor: UserProfile): Promise<void> {
+    await tx.query(
+      `INSERT INTO kontributor_versi (versi_kb, user_id) VALUES ($1, $2)
+       ON CONFLICT (versi_kb, user_id) DO UPDATE SET terakhir_ubah = NOW()`,
+      [versi, actor.id]
+    );
   }
 
   async createDraft(actor: UserProfile, catatan?: string): Promise<KbVersionMeta> {
@@ -111,6 +169,31 @@ export class KbService {
         `INSERT INTO versi_kb (versi, status, catatan, dibuat_oleh, uji_regresi_lulus)
          VALUES ($1, 'DRAFT', $2, $3, FALSE)`,
         [versi, catatan?.trim() || `Draf turunan dari v${base}`, actor.id]
+      );
+      await tx.query(
+        `UPDATE versi_kb SET (fakta_konteks, disclaimer) = (SELECT fakta_konteks, disclaimer FROM versi_kb WHERE versi = $2)
+         WHERE versi = $1`,
+        [versi, base]
+      );
+      await tx.query(
+        `INSERT INTO triase_versi (versi_kb, kode, nama, warna_hex, bg_hex, batas_waktu, rekomendasi, pengingat_jam, daftar_jangan)
+         SELECT $1, kode, nama, warna_hex, bg_hex, batas_waktu, rekomendasi, pengingat_jam, daftar_jangan
+         FROM triase_versi WHERE versi_kb = $2`,
+        [versi, base]
+      );
+      await tx.query(
+        `INSERT INTO penyakit_versi (versi_kb, kode, nama, deskripsi_singkat, rentang_triase, gejala_terkait,
+                                     edukasi_lakukan, edukasi_hindari, edukasi_ke_dokter)
+         SELECT $1, kode, nama, deskripsi_singkat, rentang_triase, gejala_terkait,
+                edukasi_lakukan, edukasi_hindari, edukasi_ke_dokter
+         FROM penyakit_versi WHERE versi_kb = $2`,
+        [versi, base]
+      );
+      await tx.query(
+        `INSERT INTO gejala_versi (versi_kb, kode, pertanyaan, label, penjelasan, is_red_flag, lokasi_nyeri, kategori_keluhan)
+         SELECT $1, kode, pertanyaan, label, penjelasan, is_red_flag, lokasi_nyeri, kategori_keluhan
+         FROM gejala_versi WHERE versi_kb = $2`,
+        [versi, base]
       );
       const rules = await tx.query<{ id: number }>('SELECT id FROM aturan WHERE versi_kb = $1 ORDER BY id', [base]);
       for (const r of rules.rows) {
@@ -151,13 +234,13 @@ export class KbService {
   }
 
   /** Validasi struktural aturan sebelum disimpan. */
-  private validateRule(input: RuleUpsertRequest): RulePremise[] {
+  private validateRule(input: RuleUpsertRequest, draft: KnowledgeBase): RulePremise[] {
     if (!RULE_TYPES.includes(input.type)) throw badRequest('Jenis aturan tidak dikenal.');
     if (!Number.isInteger(input.priority) || input.priority < 1 || input.priority > 9) {
       throw badRequest('Prioritas harus bilangan bulat 1–9 (angka kecil = dieksekusi lebih dulu).');
     }
-    const diseaseCodes = new Set(this.current.diseases.map((d) => d.code));
-    const symptomCodes = new Set(this.current.symptoms.map((s) => s.code));
+    const diseaseCodes = new Set(draft.diseases.map((d) => d.code));
+    const symptomCodes = new Set(draft.symptoms.map((s) => s.code));
     if (input.type === 'DIAGNOSIS') {
       if (!diseaseCodes.has(input.conclusion)) throw badRequest('Konklusi aturan diagnosis harus kode penyakit (P01–P05).');
     } else if (!['T1', 'T2', 'T3'].includes(input.conclusion)) {
@@ -218,7 +301,7 @@ export class KbService {
     existingCode?: string
   ): Promise<KbVersionDetail> {
     await this.assertEditable(versi);
-    const premises = this.validateRule(input);
+    const premises = this.validateRule(input, await buildKnowledgeBaseFromPg(this.db, versi));
     const generated = formatExpression(premises);
     let expression = generated;
 
@@ -274,6 +357,7 @@ export class KbService {
         );
       }
       await this.resetAfterEdit(tx, versi);
+      await this.markContributor(tx, versi, actor);
       await writeAuditLog(tx, {
         userId: actor.id,
         peran: actor.peran,
@@ -292,6 +376,7 @@ export class KbService {
       const del = await tx.query('DELETE FROM aturan WHERE versi_kb = $1 AND kode = $2', [versi, code]);
       if (!del.rowCount) throw notFound(`Aturan ${code} tidak ada di v${versi}.`);
       await this.resetAfterEdit(tx, versi);
+      await this.markContributor(tx, versi, actor);
       await writeAuditLog(tx, {
         userId: actor.id,
         peran: actor.peran,
@@ -333,6 +418,12 @@ export class KbService {
     if (!row.uji_regresi_lulus) {
       throw conflict('Uji regresi belum dijalankan atau belum lulus. Validasi klinis ditolak demi keselamatan pasien.');
     }
+    const editors = await this.contributors(versi);
+    if (editors.some((c) => c.userId === doctor.id)) {
+      throw conflict(
+        'Anda ikut mengubah draf ini, jadi tidak dapat memvalidasinya sendiri. Minta pakar lain yang tidak mengubah draf untuk memvalidasi (prinsip empat mata).'
+      );
+    }
     await this.db.transaction(async (tx) => {
       await tx.query(
         `UPDATE versi_kb SET status = 'VALIDATED', divalidasi_dokter_id = $2, updated_at = NOW() WHERE versi = $1`,
@@ -352,6 +443,241 @@ export class KbService {
       });
     });
     return toMeta(await this.getVersionRow(versi));
+  }
+
+  // ---------------------------------------------------------------- isi klinis berversi
+
+  /** Jalankan perubahan isi draf: cek status, reset validasi, catat pengubah & audit dalam satu transaksi. */
+  private async editContent(
+    versi: number,
+    actor: UserProfile,
+    audit: { aksi: string; entitas: string; kode: string; detail: string },
+    apply: (tx: PgDatabase) => Promise<void>
+  ): Promise<KbVersionDetail> {
+    await this.assertEditable(versi);
+    await this.db.transaction(async (tx) => {
+      await apply(tx);
+      await this.resetAfterEdit(tx, versi);
+      await this.markContributor(tx, versi, actor);
+      await writeAuditLog(tx, {
+        userId: actor.id,
+        peran: actor.peran,
+        aksi: audit.aksi,
+        entitas: audit.entitas,
+        entitasId: `v${versi}/${audit.kode}`,
+        detail: audit.detail,
+      });
+    });
+    return this.getVersion(versi);
+  }
+
+  /** Tambah gejala baru (kode Gxx) atau ubah gejala yang ada pada draf. */
+  async upsertSymptom(versi: number, actor: UserProfile, rawCode: string, input: SymptomUpsertRequest): Promise<KbVersionDetail> {
+    const code = rawCode.trim().toUpperCase();
+    if (!/^G\d{2,3}$/.test(code)) throw badRequest('Kode gejala harus berformat G diikuti 2–3 angka (mis. G21).');
+    const question = text(input.question, 'Pertanyaan', 300);
+    const label = text(input.label, 'Label', 120);
+    const explanation = text(input.explanation, 'Penjelasan', 1000);
+    const isRedFlag = input.isRedFlag === true;
+    const painRegion = input.painRegion ?? null;
+    if (painRegion !== null && !(PAIN_REGIONS as readonly string[]).includes(painRegion)) {
+      throw badRequest('Lokasi nyeri tidak dikenal.');
+    }
+    let categories: string[];
+    if (isRedFlag) {
+      categories = ['RED_FLAG'];
+    } else {
+      categories = [...new Set((input.complaintCategories ?? []).map((c) => String(c).toUpperCase()))];
+      if (categories.length === 0) throw badRequest('Pilih minimal satu kategori keluhan untuk gejala ini.');
+      const unknown = categories.find((c) => !(COMPLAINT_CATEGORIES as readonly string[]).includes(c));
+      if (unknown) throw badRequest(`Kategori keluhan "${unknown}" tidak dikenal.`);
+    }
+    const existing = await this.db.query('SELECT 1 FROM gejala_versi WHERE versi_kb = $1 AND kode = $2', [versi, code]);
+    const isNew = !existing.rows[0];
+    return this.editContent(
+      versi,
+      actor,
+      {
+        aksi: isNew ? 'KB_TAMBAH_GEJALA' : 'KB_UBAH_GEJALA',
+        entitas: 'gejala',
+        kode: code,
+        detail: `${code} ${label}${isRedFlag ? ' (red flag)' : ''}`,
+      },
+      async (tx) => {
+        await tx.query(
+          `INSERT INTO gejala_versi (versi_kb, kode, pertanyaan, label, penjelasan, is_red_flag, lokasi_nyeri, kategori_keluhan)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
+           ON CONFLICT (versi_kb, kode) DO UPDATE SET pertanyaan = EXCLUDED.pertanyaan, label = EXCLUDED.label,
+             penjelasan = EXCLUDED.penjelasan, is_red_flag = EXCLUDED.is_red_flag,
+             lokasi_nyeri = EXCLUDED.lokasi_nyeri, kategori_keluhan = EXCLUDED.kategori_keluhan`,
+          [versi, code, question, label, explanation, isRedFlag, painRegion, JSON.stringify(categories)]
+        );
+      }
+    );
+  }
+
+  /** Ubah deskripsi, gejala terkait, dan edukasi penyakit pada draf. */
+  async updateDisease(versi: number, actor: UserProfile, rawCode: string, input: DiseaseUpdateRequest): Promise<KbVersionDetail> {
+    const code = rawCode.trim().toUpperCase();
+    const draft = await buildKnowledgeBaseFromPg(this.db, versi);
+    if (!draft.diseases.some((d) => d.code === code)) throw notFound(`Penyakit ${code} tidak ada di v${versi}.`);
+    const symptomCodes = new Set(draft.symptoms.filter((s) => !s.isRedFlag).map((s) => s.code));
+    const related = [...new Set((input.relatedSymptoms ?? []).map((c) => String(c).trim().toUpperCase()))];
+    const badSymptom = related.find((c) => !symptomCodes.has(c));
+    if (badSymptom) throw badRequest(`Gejala terkait "${badSymptom}" tidak dikenal atau merupakan red flag.`);
+    if (related.length === 0) throw badRequest('Penyakit harus memiliki minimal satu gejala terkait.');
+    const name = text(input.name, 'Nama penyakit', 120);
+    const shortDescription = text(input.shortDescription, 'Deskripsi singkat', 600);
+    const triageRange = text(input.triageRange, 'Rentang triase', 60);
+    const educationDo = textList(input.educationDo, 'Yang dapat dilakukan', { min: 1 });
+    const educationAvoid = textList(input.educationAvoid, 'Yang perlu dihindari');
+    const educationSeeDoctor = textList(input.educationSeeDoctor, 'Segera ke dokter bila', { min: 1 });
+    return this.editContent(
+      versi,
+      actor,
+      { aksi: 'KB_UBAH_PENYAKIT', entitas: 'penyakit', kode: code, detail: `${code} ${name}: deskripsi/edukasi diperbarui` },
+      async (tx) => {
+        await tx.query(
+          `UPDATE penyakit_versi SET nama = $3, deskripsi_singkat = $4, rentang_triase = $5, gejala_terkait = $6::jsonb,
+                  edukasi_lakukan = $7::jsonb, edukasi_hindari = $8::jsonb, edukasi_ke_dokter = $9::jsonb
+           WHERE versi_kb = $1 AND kode = $2`,
+          [
+            versi,
+            code,
+            name,
+            shortDescription,
+            triageRange,
+            JSON.stringify(related),
+            JSON.stringify(educationDo),
+            JSON.stringify(educationAvoid),
+            JSON.stringify(educationSeeDoctor),
+          ]
+        );
+      }
+    );
+  }
+
+  /** Ubah teks rekomendasi, batas waktu, larangan, dan jam pengingat tingkat triase. Kode & warna tetap. */
+  async updateTriage(versi: number, actor: UserProfile, rawCode: string, input: TriageUpdateRequest): Promise<KbVersionDetail> {
+    const code = rawCode.trim().toUpperCase();
+    if (!['T1', 'T2', 'T3'].includes(code)) throw notFound(`Tingkat triase ${code} tidak dikenal.`);
+    const name = text(input.name, 'Nama tingkat triase', 80);
+    const timeframe = text(input.timeframe, 'Batas waktu', 120);
+    const recommendation = text(input.recommendation, 'Rekomendasi', 600);
+    const dontList = textList(input.dontList, 'Daftar larangan', { min: code === 'T1' ? 1 : 0 });
+    const reminder = input.reminderHours ?? null;
+    if (code === 'T1' && reminder !== null) {
+      throw badRequest('T1 (gawat darurat) tidak boleh memakai pengingat: pasien harus segera ke IGD.');
+    }
+    if (reminder !== null && (!Number.isInteger(reminder) || reminder < 1 || reminder > 168)) {
+      throw badRequest('Jam pengingat harus bilangan bulat 1–168 atau kosong.');
+    }
+    return this.editContent(
+      versi,
+      actor,
+      { aksi: 'KB_UBAH_TRIASE', entitas: 'tingkat_triase', kode: code, detail: `${code} ${name}: ${timeframe}` },
+      async (tx) => {
+        const upd = await tx.query(
+          `UPDATE triase_versi SET nama = $3, batas_waktu = $4, rekomendasi = $5, pengingat_jam = $6, daftar_jangan = $7::jsonb
+           WHERE versi_kb = $1 AND kode = $2`,
+          [versi, code, name, timeframe, recommendation, reminder, JSON.stringify(dontList)]
+        );
+        if (!upd.rowCount) throw notFound(`Tingkat triase ${code} tidak ada di v${versi}.`);
+      }
+    );
+  }
+
+  /**
+   * Ubah fakta konteks. Untuk F01 (durasi) pakar mengatur pilihan cepat ambang durasi;
+   * ambang yang dipakai inferensi tetap berada di premis aturan F01.
+   */
+  async updateContextFact(
+    versi: number,
+    actor: UserProfile,
+    rawCode: string,
+    input: ContextFactUpdateRequest
+  ): Promise<KbVersionDetail> {
+    const code = rawCode.trim().toUpperCase();
+    const draft = await buildKnowledgeBaseFromPg(this.db, versi);
+    const facts = (draft.contextFacts ?? []).map((f) => ({ ...f }));
+    const fact = facts.find((f) => f.code === code);
+    if (!fact) throw notFound(`Fakta konteks ${code} tidak ada di v${versi}.`);
+    fact.label = text(input.label, 'Label', 120);
+    if (input.description !== undefined) {
+      const d = typeof input.description === 'string' ? input.description.trim() : '';
+      if (d.length > 600) throw badRequest('Deskripsi maksimal 600 karakter.');
+      if (d) fact.description = d;
+      else delete fact.description;
+    }
+    if (input.quickChips !== undefined) {
+      if (fact.type !== 'INTEGER') throw badRequest(`Fakta ${code} bukan angka sehingga tidak memakai pilihan cepat.`);
+      const chips = input.quickChips;
+      if (!Array.isArray(chips) || chips.length < 2 || chips.length > 6) {
+        throw badRequest('Pilihan cepat durasi harus 2–6 pilihan.');
+      }
+      const min = fact.min ?? 0;
+      const max = fact.max ?? 365;
+      fact.quickChips = chips.map((c, i) => {
+        const value = Number(c?.value);
+        if (!Number.isInteger(value) || value < min || value > max) {
+          throw badRequest(`Pilihan #${i + 1}: nilai harus bilangan bulat ${min}–${max}.`);
+        }
+        return { label: text(c?.label, `Pilihan #${i + 1}: label`, 40), value };
+      });
+      for (let i = 1; i < fact.quickChips.length; i++) {
+        if (fact.quickChips[i].value <= fact.quickChips[i - 1].value) {
+          throw badRequest('Nilai pilihan cepat harus urut naik tanpa nilai yang sama.');
+        }
+      }
+    }
+    const chipsText = fact.quickChips?.map((c) => `${c.label}=${c.value}`).join(', ');
+    return this.editContent(
+      versi,
+      actor,
+      {
+        aksi: 'KB_UBAH_FAKTA_KONTEKS',
+        entitas: 'fakta_konteks',
+        kode: code,
+        detail: `${code} ${fact.label}${chipsText ? ` [${chipsText}]` : ''}`,
+      },
+      async (tx) => {
+        await tx.query('UPDATE versi_kb SET fakta_konteks = $2::jsonb WHERE versi = $1', [versi, JSON.stringify(facts)]);
+      }
+    );
+  }
+
+  /** Selaraskan registri kode global dengan versi yang dipublikasikan (dipakai FK & tampilan riwayat). */
+  private async syncRegistry(tx: PgDatabase, versi: number): Promise<void> {
+    await tx.query(
+      `INSERT INTO tingkat_triase (kode, nama, warna_hex, bg_hex, batas_waktu, rekomendasi, pengingat_jam, daftar_jangan)
+       SELECT kode, nama, warna_hex, bg_hex, batas_waktu, rekomendasi, pengingat_jam, daftar_jangan
+       FROM triase_versi WHERE versi_kb = $1
+       ON CONFLICT (kode) DO UPDATE SET nama = EXCLUDED.nama, warna_hex = EXCLUDED.warna_hex, bg_hex = EXCLUDED.bg_hex,
+         batas_waktu = EXCLUDED.batas_waktu, rekomendasi = EXCLUDED.rekomendasi,
+         pengingat_jam = EXCLUDED.pengingat_jam, daftar_jangan = EXCLUDED.daftar_jangan`,
+      [versi]
+    );
+    await tx.query(
+      `INSERT INTO penyakit (kode, nama, deskripsi_singkat, rentang_triase, gejala_terkait,
+                             edukasi_lakukan, edukasi_hindari, edukasi_ke_dokter)
+       SELECT kode, nama, deskripsi_singkat, rentang_triase, gejala_terkait,
+              edukasi_lakukan, edukasi_hindari, edukasi_ke_dokter
+       FROM penyakit_versi WHERE versi_kb = $1
+       ON CONFLICT (kode) DO UPDATE SET nama = EXCLUDED.nama, deskripsi_singkat = EXCLUDED.deskripsi_singkat,
+         rentang_triase = EXCLUDED.rentang_triase, gejala_terkait = EXCLUDED.gejala_terkait,
+         edukasi_lakukan = EXCLUDED.edukasi_lakukan, edukasi_hindari = EXCLUDED.edukasi_hindari,
+         edukasi_ke_dokter = EXCLUDED.edukasi_ke_dokter`,
+      [versi]
+    );
+    await tx.query(
+      `INSERT INTO gejala (kode, pertanyaan, label, penjelasan, is_red_flag, lokasi_nyeri, kategori_keluhan)
+       SELECT kode, pertanyaan, label, penjelasan, is_red_flag, lokasi_nyeri, kategori_keluhan
+       FROM gejala_versi WHERE versi_kb = $1
+       ON CONFLICT (kode) DO UPDATE SET pertanyaan = EXCLUDED.pertanyaan, label = EXCLUDED.label,
+         penjelasan = EXCLUDED.penjelasan, is_red_flag = EXCLUDED.is_red_flag,
+         lokasi_nyeri = EXCLUDED.lokasi_nyeri, kategori_keluhan = EXCLUDED.kategori_keluhan`,
+      [versi]
+    );
   }
 
   async publish(versi: number, admin: UserProfile): Promise<KbVersionMeta> {
@@ -374,6 +700,7 @@ export class KbService {
         `UPDATE versi_kb SET status = 'PUBLISHED', published_by = $2, updated_at = NOW() WHERE versi = $1`,
         [versi, admin.id]
       );
+      await this.syncRegistry(tx, versi);
       await writeAuditLog(tx, {
         userId: admin.id,
         peran: admin.peran,

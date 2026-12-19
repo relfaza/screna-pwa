@@ -1,5 +1,5 @@
 import type { UserProfile } from '../../shared/types';
-import { clearAuth, session, setUser } from './session.svelte';
+import { clearAuth, isStaff, session, setUser } from './session.svelte';
 
 export class ApiError extends Error {
   constructor(
@@ -45,7 +45,10 @@ export function errorMessage(err: unknown): string {
 export async function bootstrapSession(): Promise<void> {
   if (session.token) {
     try {
-      setUser(await api.get<UserProfile>('/api/auth/me'));
+      const me = await api.get<UserProfile>('/api/auth/me');
+      // Token pasien (mis. sisa sesi lama) tidak dipakai di web staf.
+      if (isStaff(me)) setUser(me);
+      else clearAuth();
     } catch {
       clearAuth();
     }
