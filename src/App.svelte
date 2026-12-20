@@ -13,6 +13,8 @@
   import KbVersions from './pages/KbVersions.svelte';
   import KbVersion from './pages/KbVersion.svelte';
   import Admin from './pages/Admin.svelte';
+  import AdminLogin from './pages/AdminLogin.svelte';
+  import AdminDashboardPlaceholder from './pages/AdminDashboardPlaceholder.svelte';
 
   interface RouteDef {
     pattern: string;
@@ -20,10 +22,13 @@
     /** undefined = publik; [] = cukup sudah masuk. */
     roles?: UserRole[];
     guestOnly?: boolean;
+    standalone?: boolean;
+    loginPath?: string;
   }
 
   const routes: RouteDef[] = [
-    { pattern: '/', component: Home },
+    { pattern: '/', component: AdminLogin, standalone: true },
+    { pattern: '/beranda', component: Home },
     { pattern: '/masuk', component: Login, guestOnly: true },
     { pattern: '/daftar', component: Register, guestOnly: true },
     { pattern: '/profil', component: Profile, roles: ['admin', 'dokter'] },
@@ -32,6 +37,8 @@
     { pattern: '/kb', component: KbVersions, roles: ['admin', 'dokter'] },
     { pattern: '/kb/:v', component: KbVersion, roles: ['admin', 'dokter'] },
     { pattern: '/admin', component: Admin, roles: ['admin'] },
+    { pattern: '/admin/login', component: AdminLogin, standalone: true },
+    { pattern: '/admin/dasbor', component: AdminDashboardPlaceholder, roles: ['admin'], standalone: true, loginPath: '/admin/login' },
   ];
 
   void bootstrapSession();
@@ -55,9 +62,11 @@
     return 'ok';
   });
 
+  const isStandalone = $derived(Boolean(current?.route.standalone));
+
   $effect(() => {
     if (!session.ready) return;
-    if (access === 'login') go('/masuk');
+    if (access === 'login') go(current?.route.loginPath ?? '/masuk');
     else if (access === 'redirect-home') go(homeFor(session.user));
   });
 
@@ -87,34 +96,36 @@
 </script>
 
 
-<a class="skip" href="#konten" onclick={(e) => { e.preventDefault(); document.getElementById('konten')?.focus(); }}>Lewati ke konten</a>
+{#if !isStandalone}
+  <a class="skip" href="#konten" onclick={(e) => { e.preventDefault(); document.getElementById('konten')?.focus(); }}>Lewati ke konten</a>
 
-<header class="topbar">
-  <div class="bar-inner">
-    <a href="#/" class="brand" aria-label="Healio, ke beranda">
-      <svg class="mark" viewBox="0 0 24 24" aria-hidden="true">
-        <rect x="3" y="4" width="18" height="4" rx="2" fill="var(--t1)" />
-        <rect x="3" y="10" width="13" height="4" rx="2" fill="var(--t2)" />
-        <rect x="3" y="16" width="8" height="4" rx="2" fill="var(--t3)" />
-      </svg>
-      Healio
-    </a>
-    <nav aria-label="Navigasi utama">
-      {#each nav as item (item.href)}
-        <a href="#{item.href}" class={{ active: isActive(item.href) }} aria-current={isActive(item.href) ? 'page' : undefined}
-          >{item.label}</a
-        >
-      {/each}
-      {#if session.user}
-        <span class="who" title={session.user.email}>
-          <span class="who-name">{session.user.nama}</span>
-          <span class="who-role">{session.user.peran === 'admin' ? 'Admin' : 'Pakar'}</span>
-        </span>
-        <button class="linkish" onclick={logout}>Keluar</button>
-      {/if}
-    </nav>
-  </div>
-</header>
+  <header class="topbar">
+    <div class="bar-inner">
+      <a href="#/" class="brand" aria-label="Healio, ke beranda">
+        <svg class="mark" viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="4" rx="2" fill="var(--t1)" />
+          <rect x="3" y="10" width="13" height="4" rx="2" fill="var(--t2)" />
+          <rect x="3" y="16" width="8" height="4" rx="2" fill="var(--t3)" />
+        </svg>
+        Healio
+      </a>
+      <nav aria-label="Navigasi utama">
+        {#each nav as item (item.href)}
+          <a href="#{item.href}" class={{ active: isActive(item.href) }} aria-current={isActive(item.href) ? 'page' : undefined}
+            >{item.label}</a
+          >
+        {/each}
+        {#if session.user}
+          <span class="who" title={session.user.email}>
+            <span class="who-name">{session.user.nama}</span>
+            <span class="who-role">{session.user.peran === 'admin' ? 'Admin' : 'Pakar'}</span>
+          </span>
+          <button class="linkish" onclick={logout}>Keluar</button>
+        {/if}
+      </nav>
+    </div>
+  </header>
+{/if}
 
 <main id="konten" tabindex="-1">
   {#if !session.ready && current?.route.roles !== undefined}
@@ -137,14 +148,16 @@
   {/if}
 </main>
 
-<footer class="footer">
-  <div class="foot-inner">
-    <p class="small">
-      Healio membantu skrining awal dan edukasi. Hasilnya bukan diagnosis dan tidak menggantikan pemeriksaan tenaga medis.
-    </p>
-    <a class="sos" href="tel:119">Darurat? Hubungi 119</a>
-  </div>
-</footer>
+{#if !isStandalone}
+  <footer class="footer">
+    <div class="foot-inner">
+      <p class="small">
+        Healio membantu skrining awal dan edukasi. Hasilnya bukan diagnosis dan tidak menggantikan pemeriksaan tenaga medis.
+      </p>
+      <a class="sos" href="tel:119">Darurat? Hubungi 119</a>
+    </div>
+  </footer>
+{/if}
 
 <style>
   .skip {

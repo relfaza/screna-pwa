@@ -1,0 +1,98 @@
+import type { AuthResponse } from '../../shared/api';
+import { ApiError, api } from './api';
+
+export interface AdminLoginAudit {
+  pelaku: string;
+  aksi: 'Login Admin' | 'Login Pakar';
+  entitas: 'Sistem';
+  waktu: string;
+}
+
+export interface AdminLoginResponse extends AuthResponse {
+  auditLog: AdminLoginAudit;
+}
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PHONE_RE = /^\+?\d{9,15}$/;
+const LAST_AUDIT_KEY = 'screna.admin.lastAudit';
+
+/** Validasi format input Email atau Nomor HP sebelum dikirim ke server. */
+export function validateAdminIdentity(raw: string): string | null {
+  const value = raw.trim();
+  if (!value) return 'Email atau nomor HP wajib diisi.';
+
+  if (/[A-Za-z@]/.test(value)) {
+    return EMAIL_RE.test(value) ? null : 'Format email tidak valid. Contoh: admin@healio.id';
+  }
+
+  const compact = value.replace(/[\s\-().]/g, '');
+  if (!PHONE_RE.test(compact)) {
+    return 'Format nomor HP tidak valid (9–15 digit angka, contoh: 0811000001).';
+  }
+  return null;
+}
+
+export async function loginAdmin(identitas: string, password: string): Promise<AdminLoginResponse> {
+  const trimmed = identitas.trim();
+  try {
+    return await api.post<AdminLoginResponse>('/api/admin/auth/login', {
+      identitas: trimmed,
+      password,
+    });
+  } catch (err) {
+    // Fallback ke endpoint auth bawaan (/api/auth/login) bila proses server API belum di-restart.
+    if (err instanceof ApiError && err.status === 404) {
+      try {
+        const res = await api.post<AuthResponse>('/api/auth/login', {
+          identitas: trimmed,
+          password,
+          aplikasi: 'web',
+        });
+        if (res.user.peran !== 'admin' && res.user.peran !== 'dokter') {
+          throw new ApiError(401, 'Email/No. HP atau kata sandi salah');
+        }
+        return {
+          ...res,
+          auditLog: {
+            pelaku: res.user.nama,
+            aksi: res.user.peran === 'admin' ? 'Login Admin' : 'Login Pakar',
+            entitas: 'Sistem',
+            waktu: new Date().toISOString(),
+          },
+        };
+      } catch (fallbackErr) {
+        if (fallbackErr instanceof ApiError && fallbackErr.status === 401) {
+          throw new ApiError(401, 'Email/No. HP atau kata sandi salah');
+        }
+        throw fallbackErr;
+      }
+    }
+    throw err;
+  }
+}
+
+export function saveLastAdminAudit(entry: AdminLoginAudit): void {
+  try {
+    sessionStorage.setItem(LAST_AUDIT_KEY, JSON.stringify(entry));
+  } catch {
+    // Abaikan bila storage tidak tersedia.
+  }
+}
+
+export function readLastAdminAudit(): AdminLoginAudit | null {
+  try {
+    const raw = sessionStorage.getItem(LAST_AUDIT_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as AdminLoginAudit;
+  } catch {
+    return null;
+  }
+}
+
+export function clearLastAdminAudit(): void {
+  try {
+    sessionStorage.removeItem(LAST_AUDIT_KEY);
+  } catch {
+    // Abaikan bila storage tidak tersedia.
+  }
+}

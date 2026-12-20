@@ -7,6 +7,8 @@ import { authRoutes } from './routes/auth';
 import { screeningRoutes } from './routes/screening';
 import { sharingRoutes } from './routes/sharing';
 import { adminRoutes } from './routes/admin';
+import { adminAuthRoutes } from './routes/adminAuth';
+import { adminOverviewRoutes } from './routes/adminOverview';
 import { kbRoutes } from './routes/kb';
 
 const isBun = typeof (globalThis as { Bun?: unknown }).Bun !== 'undefined';
@@ -49,6 +51,8 @@ export function createApp(ctx: AppContext) {
     .use(screeningRoutes(ctx))
     .use(sharingRoutes(ctx))
     .use(adminRoutes(ctx))
+    .use(adminAuthRoutes(ctx))
+    .use(adminOverviewRoutes(ctx))
     .get('/api/*', ({ set }) => {
       set.status = 404;
       return { error: 'Endpoint tidak ditemukan.' };

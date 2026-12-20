@@ -15,7 +15,7 @@ healio-web/
 ├─ server/            # API Elysia
 │  ├─ index.ts        # Entry: Bun (app.listen) atau Node (jembatan http)
 │  ├─ app.ts          # createApp() — dipakai server & tes (app.handle)
-│  ├─ routes/         # auth, screening, sharing, admin, kb
+│  ├─ routes/         # auth, adminAuth, screening, sharing, admin, kb
 │  ├─ services/       # kbService (tata kelola versi KB), sessionService
 │  └─ db/             # schema.pg.sql, client (pg | PGlite), seed
 ├─ src/               # Frontend Svelte 5 (router hash, tanpa dependensi tambahan)
@@ -97,7 +97,7 @@ pasien yang mencoba masuk di web diarahkan ke aplikasi. Atur tautan unduhan APK 
 |---|---|---|
 | GET | `/api/health`, `/api/kb`, `/kb/knowledge_base.json`, `/kb/version.json` | publik |
 | POST | `/api/screening/infer` | publik |
-| POST | `/api/auth/register`, `/api/auth/login` · GET `/api/auth/me` · PATCH `/api/users/me` | — |
+| POST | `/api/auth/register`, `/api/auth/login`, `/api/admin/auth/login` · GET `/api/auth/me` · PATCH `/api/users/me` | — |
 | GET/POST/DELETE | `/api/screenings[/:id]` | pasien |
 | GET | `/api/doctors` | masuk |
 | GET/POST | `/api/shares`, `/api/shares/:id/revoke` | pasien |
@@ -110,3 +110,13 @@ pasien yang mencoba masuk di web diarahkan ke aplikasi. Atur tautan unduhan APK 
 | POST | `/api/kb-admin/versions/:v/regression` | admin / pakar |
 | POST | `/api/kb-admin/versions/:v/validate` | pakar yang tidak mengubah draf |
 | POST | `/api/kb-admin/versions/:v/publish` | admin |
+
+## Portal Web Screna — Pengembangan Bertahap
+
+Pengembangan antarmuka web **Screna** dilakukan secara aditif tanpa mengubah halaman atau route bawaan yang sudah ada.
+
+### Tahap 1: Halaman Login Admin
+- **Route Login:** `/` (halaman utama saat membuka `http://localhost:3000` atau `http://localhost:5173`) dan `#/admin/login` (`src/pages/AdminLogin.svelte`) — tampilan minimalis dengan palet Screna Teal (`#0E7C7B`, `#E6F4F3`, `#F5F7FA`), input **Email atau Nomor HP** (dengan validasi format), input **Kata Sandi** (ikon tampil/sembunyi), tombol **Masuk** (state loading), dan panel lipat **Akun demo (prototipe)** untuk pengujian cepat (Admin & Pakar). Beranda lama tetap tersedia di `#/beranda`.
+- **Route Placeholder Dasbor Admin:** `#/admin/dasbor` (`src/pages/AdminDashboardPlaceholder.svelte`) — tujuan sementara setelah login Admin berhasil, menampilkan informasi sesi aktif, ringkasan pencatatan `log_audit`, dan tombol **Keluar**.
+- **Endpoint & Audit:** `POST /api/admin/auth/login` (`server/routes/adminAuth.ts`) memvalidasi email/nomor HP dan kata sandi (dengan fallback otomatis di klien `src/lib/adminAuth.ts` ke `POST /api/auth/login` bila server API belum di-*restart*), lalu mencatat aktivitas login ke tabel `log_audit` (`Pelaku`, `Aksi: "Login Admin"`, `Entitas: "Sistem"`, `Waktu`).
+- **Kredensial uji Admin (seed):** Email `admin@healio.id` atau Nomor HP `0811000001`, kata sandi `Healio123!`.
