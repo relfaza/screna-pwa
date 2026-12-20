@@ -415,7 +415,7 @@
                         Nonaktifkan akun
                       </button>
                     {/if}
-                  {:else if item.statusAkun === 'Nonaktif' && item.statusVerifikasi !== 'REJECTED'}
+                  {:else if item.peran === 'admin' && item.statusAkun === 'Nonaktif'}
                     <button
                       type="button"
                       class="btn-activate-outline"
@@ -424,8 +424,15 @@
                     >
                       Aktifkan kembali
                     </button>
-                  {:else}
+                  {:else if item.statusVerifikasi === 'REJECTED'}
                     <span class="inactive-note">STR ditolak</span>
+                  {:else}
+                    <span
+                      class="inactive-note"
+                      title="Akun Pakar yang dinonaktifkan tidak dapat diaktifkan kembali. Pakar harus membuat akun baru."
+                    >
+                      Dinonaktifkan permanen
+                    </span>
                   {/if}
                 </td>
               </tr>
@@ -517,7 +524,11 @@
           <strong>{confirmModal.user.nama}</strong>? Status verifikasi akan menjadi <strong>Ditolak</strong> dan akun tidak dapat digunakan.
         {:else if confirmModal.kind === 'deactivate'}
           Apakah Anda yakin menonaktifkan akun <strong>{confirmModal.user.nama}</strong> ({confirmModal.user.peran === 'dokter' ? 'Pakar' : 'Admin'})?
-          Sesi aktif akun ini akan segera dihentikan.
+          {#if confirmModal.user.peran === 'dokter'}
+            Sesi aktif akan segera dihentikan dan akun Pakar yang sudah dinonaktifkan <strong>tidak dapat diaktifkan kembali</strong> (Pakar harus membuat akun baru).
+          {:else}
+            Sesi aktif akun ini akan segera dihentikan.
+          {/if}
         {:else}
           Apakah Anda yakin mengaktifkan kembali akun <strong>{confirmModal.user.nama}</strong> ({confirmModal.user.peran === 'dokter' ? 'Pakar' : 'Admin'})?
           {#if confirmModal.user.peran === 'dokter'}

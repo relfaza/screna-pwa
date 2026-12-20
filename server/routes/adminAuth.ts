@@ -171,7 +171,12 @@ export const adminAuthRoutes = ({ db }: AppContext) =>
           detail: 'Login ditolak: akun dinonaktifkan',
           ip,
         });
-        throw new HttpError(403, 'Akun Anda sedang dinonaktifkan. Silakan hubungi Admin.');
+        throw new HttpError(
+          403,
+          user.peran === 'dokter'
+            ? 'Akun Pakar Anda telah dinonaktifkan secara permanen. Silakan buat akun baru untuk mendaftar kembali.'
+            : 'Akun Anda sedang dinonaktifkan. Silakan hubungi Admin.'
+        );
       }
 
       const waktu = new Date().toISOString();

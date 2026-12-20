@@ -281,14 +281,13 @@ export const adminUsersRoutes = ({ db }: AppContext) =>
       const target = await loadStaffItem(db, userId, admin.id);
       if (!target) throw notFound('Akun staf tidak ditemukan.');
 
-      if (target.peran === 'dokter' && target.statusVerifikasi === 'REJECTED') {
+      if (target.peran === 'dokter') {
         throw badRequest(
-          'Akun dengan status STR Ditolak tidak dapat diaktifkan langsung sebelum Pakar mengunggah ulang dan STR diverifikasi.'
+          'Akun Pakar yang sudah dinonaktifkan tidak dapat diaktifkan kembali. Pakar harus membuat akun baru.'
         );
       }
 
       await db.transaction(async (tx) => {
-        // Status verifikasi STR pada profil_dokter dipertahankan sebagaimana sebelumnya.
         await tx.query('UPDATE users SET aktif = TRUE, alasan_nonaktif = NULL WHERE id = $1', [userId]);
 
         await writeAuditLog(tx, {
@@ -297,7 +296,7 @@ export const adminUsersRoutes = ({ db }: AppContext) =>
           aksi: 'Mengaktifkan Kembali Akun',
           entitas: target.nama,
           entitasId: userId,
-          detail: `Pelaku: ${admin.nama} — Mengaktifkan kembali akun ${target.nama} (${target.peran === 'dokter' ? 'Pakar' : 'Admin'})`,
+          detail: `Pelaku: ${admin.nama} — Mengaktifkan kembali akun ${target.nama} (Admin)`,
           ip: clientIp(headers),
         });
       });

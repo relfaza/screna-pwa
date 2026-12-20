@@ -45,6 +45,56 @@ export function validateAdminIdentity(raw: string): string | null {
   return null;
 }
 
+function normalizeLegacyStaffResponse(
+  res: AuthResponse & { auditLog?: AdminLoginAudit }
+): AdminLoginResponse {
+  if (res.user.peran !== 'admin' && res.user.peran !== 'dokter') {
+    throw new ApiError(401, 'Email/No. HP atau kata sandi salah');
+  }
+  if (res.user.peran === 'dokter' && res.user.statusVerifikasi === 'PENDING') {
+    return {
+      status: 'PENDING',
+      pakar: {
+        id: res.user.id,
+        nama: res.user.nama,
+        email: res.user.email,
+        noHp: res.user.noHp,
+        nomorStr: res.user.nomorStr ?? null,
+        spesialisasi: res.user.spesialisasi ?? null,
+        instansi: res.user.instansi ?? null,
+        statusVerifikasi: 'PENDING',
+      },
+    };
+  }
+  if (res.user.peran === 'dokter' && res.user.statusVerifikasi === 'REJECTED') {
+    return {
+      status: 'REJECTED',
+      alasanPenolakan: 'Verifikasi STR ditolak oleh Admin. Silakan unggah ulang dokumen STR Anda.',
+      resubmitToken: '',
+      pakar: {
+        id: res.user.id,
+        nama: res.user.nama,
+        email: res.user.email,
+        noHp: res.user.noHp,
+        nomorStr: res.user.nomorStr ?? null,
+        spesialisasi: res.user.spesialisasi ?? null,
+        instansi: res.user.instansi ?? null,
+        statusVerifikasi: 'REJECTED',
+      },
+    };
+  }
+  return {
+    ...res,
+    status: 'VERIFIED',
+    auditLog: res.auditLog ?? {
+      pelaku: res.user.nama,
+      aksi: res.user.peran === 'admin' ? 'Login Admin' : 'Login Pakar',
+      entitas: 'Sistem',
+      waktu: new Date().toISOString(),
+    },
+  };
+}
+
 export async function loginAdmin(identitas: string, password: string): Promise<AdminLoginResponse> {
   const trimmed = identitas.trim();
   try {
@@ -53,7 +103,7 @@ export async function loginAdmin(identitas: string, password: string): Promise<A
       password,
     });
     if ('status' in res) return res;
-    return { ...(res as AuthResponse & { auditLog: AdminLoginAudit }), status: 'VERIFIED' };
+    return normalizeLegacyStaffResponse(res as AuthResponse & { auditLog?: AdminLoginAudit });
   } catch (err) {
     // Fallback ke endpoint auth bawaan (/api/auth/login) bila proses server API belum di-restart.
     if (err instanceof ApiError && err.status === 404) {
@@ -63,51 +113,7 @@ export async function loginAdmin(identitas: string, password: string): Promise<A
           password,
           aplikasi: 'web',
         });
-        if (res.user.peran !== 'admin' && res.user.peran !== 'dokter') {
-          throw new ApiError(401, 'Email/No. HP atau kata sandi salah');
-        }
-        if (res.user.peran === 'dokter' && res.user.statusVerifikasi === 'PENDING') {
-          return {
-            status: 'PENDING',
-            pakar: {
-              id: res.user.id,
-              nama: res.user.nama,
-              email: res.user.email,
-              noHp: res.user.noHp,
-              nomorStr: res.user.nomorStr ?? null,
-              spesialisasi: res.user.spesialisasi ?? null,
-              instansi: res.user.instansi ?? null,
-              statusVerifikasi: 'PENDING',
-            },
-          };
-        }
-        if (res.user.peran === 'dokter' && res.user.statusVerifikasi === 'REJECTED') {
-          return {
-            status: 'REJECTED',
-            alasanPenolakan: 'Verifikasi STR ditolak oleh Admin. Silakan unggah ulang dokumen STR Anda.',
-            resubmitToken: '',
-            pakar: {
-              id: res.user.id,
-              nama: res.user.nama,
-              email: res.user.email,
-              noHp: res.user.noHp,
-              nomorStr: res.user.nomorStr ?? null,
-              spesialisasi: res.user.spesialisasi ?? null,
-              instansi: res.user.instansi ?? null,
-              statusVerifikasi: 'REJECTED',
-            },
-          };
-        }
-        return {
-          ...res,
-          status: 'VERIFIED',
-          auditLog: {
-            pelaku: res.user.nama,
-            aksi: res.user.peran === 'admin' ? 'Login Admin' : 'Login Pakar',
-            entitas: 'Sistem',
-            waktu: new Date().toISOString(),
-          },
-        };
+        return normalizeLegacyStaffResponse(res);
       } catch (fallbackErr) {
         if (fallbackErr instanceof ApiError && fallbackErr.status === 401) {
           throw new ApiError(401, 'Email/No. HP atau kata sandi salah');

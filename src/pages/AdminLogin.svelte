@@ -9,7 +9,7 @@
     type PakarSummary,
   } from '../lib/pakarAuth';
   import { go } from '../lib/router.svelte';
-  import { session, setAuth } from '../lib/session.svelte';
+  import { setAuth } from '../lib/session.svelte';
 
   type ScreenState =
     | { kind: 'login' }
@@ -44,12 +44,6 @@
 
   onMount(() => {
     flashNotice = consumePakarFlash();
-  });
-
-  $effect(() => {
-    if (!session.ready || !session.user) return;
-    if (session.user.peran === 'admin') go('/admin/dasbor');
-    else if (session.user.peran === 'dokter' && session.user.statusVerifikasi === 'VERIFIED') go('/pakar/dasbor');
   });
 
   function fillDemo(demoIdentitas: string) {
