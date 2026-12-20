@@ -5,6 +5,7 @@
   import OperationalSummary from '../components/admin/OperationalSummary.svelte';
   import UserManagement from '../components/admin/UserManagement.svelte';
   import KnowledgeBase from '../components/admin/KnowledgeBase.svelte';
+  import AuditLog from '../components/admin/AuditLog.svelte';
   import { errorMessage } from '../lib/api';
   import { clearLastAdminAudit, recordAdminLogoutAudit } from '../lib/adminAuth';
   import { fetchAdminOverview, type AdminOperationalOverview } from '../lib/adminOverview';
@@ -19,13 +20,12 @@
   let overview = $state<AdminOperationalOverview | null>(null);
   let loading = $state(true);
   let error = $state<string | null>(null);
+  let auditRefreshKey = $state(0);
 
-  const placeholderMeta: Record<Exclude<AdminSection, 'ringkasan' | 'pengguna' | 'kb'>, { title: string; desc: string }> = {
-    audit: {
-      title: 'Log Audit',
-      desc: 'Riwayat aktivitas keamanan sistem dan pencatatan audit UU PDP akan diisi pada tahap berikutnya.',
-    },
-  };
+  function notifyAuditUpdated(reloadSummary = false) {
+    auditRefreshKey += 1;
+    if (reloadSummary) void loadOverview();
+  }
 
   $effect(() => {
     if (session.ready && (!session.user || session.user.peran !== 'admin')) {
@@ -89,21 +89,11 @@
       {#if activeSection === 'ringkasan'}
         <OperationalSummary {overview} {loading} {error} onRetry={loadOverview} />
       {:else if activeSection === 'pengguna'}
-        <UserManagement {searchQuery} onDataChanged={() => void loadOverview()} />
+        <UserManagement {searchQuery} onDataChanged={() => notifyAuditUpdated(true)} />
       {:else if activeSection === 'kb'}
-        <KnowledgeBase {searchQuery} />
+        <KnowledgeBase {searchQuery} onDataChanged={() => notifyAuditUpdated(false)} />
       {:else}
-        {@const meta = placeholderMeta[activeSection]}
-        <section class="placeholder-section" aria-labelledby="section-placeholder-title">
-          <div class="placeholder-card">
-            <span class="placeholder-badge">Tahap Berikutnya</span>
-            <h2 id="section-placeholder-title">{meta.title}</h2>
-            <p>{meta.desc}</p>
-            <button type="button" class="back-btn" onclick={() => (activeSection = 'ringkasan')}>
-              Kembali ke Ringkasan
-            </button>
-          </div>
-        </section>
+        <AuditLog {searchQuery} refreshKey={auditRefreshKey} />
       {/if}
     </div>
 
@@ -147,69 +137,6 @@
     max-width: 1220px;
     margin: 0 auto;
     padding: 1.85rem 2rem 2.5rem;
-  }
-
-  .placeholder-section {
-    display: flex;
-    flex-direction: column;
-  }
-
-  .placeholder-card {
-    background: #ffffff;
-    border: 1px dashed #cbd5e1;
-    border-radius: 16px;
-    padding: 2.5rem 2rem;
-    text-align: center;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.7rem;
-  }
-
-  .placeholder-badge {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.25rem 0.7rem;
-    border-radius: 999px;
-    background: #e6f4f3;
-    color: #0e7c7b;
-    font-size: 0.76rem;
-    font-weight: 700;
-  }
-
-  .placeholder-card h2 {
-    margin: 0;
-    font-size: 1.25rem;
-    font-weight: 700;
-    color: #1f2933;
-    font-family: var(--screna-font);
-  }
-
-  .placeholder-card p {
-    margin: 0;
-    max-width: 48ch;
-    font-size: 0.9rem;
-    line-height: 1.55;
-    color: #616e7c;
-  }
-
-  .back-btn {
-    margin-top: 0.5rem;
-    border: 1.5px solid #c9e2e1;
-    background: #ffffff;
-    color: #0e7c7b;
-    border-radius: 9px;
-    padding: 0.55rem 1.05rem;
-    font: 600 0.86rem/1 var(--screna-font);
-    cursor: pointer;
-    transition:
-      background-color 0.15s ease,
-      border-color 0.15s ease;
-  }
-
-  .back-btn:hover {
-    background: #e6f4f3;
-    border-color: #0e7c7b;
   }
 
   .dashboard-footer {

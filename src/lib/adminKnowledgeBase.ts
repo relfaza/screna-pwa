@@ -1,6 +1,7 @@
 import type { KnowledgeBase } from '../../shared/types';
 import { runRegressionSuite } from '../../shared/clinicalVignettes';
 import { ApiError, api } from './api';
+import { appendLocalFallbackAudit } from './adminAuditLog';
 
 export type ConditionReleaseStatus = 'Draf' | 'Tervalidasi' | 'Terbit';
 
@@ -210,6 +211,16 @@ export async function runAdminKbRegression(): Promise<AdminKbRegressionResponse>
         executedAt: new Date().toISOString(),
       };
       saveFallbackRegression(summary);
+      if (validated.length > 0) {
+        for (const item of validated) {
+          appendLocalFallbackAudit({
+            aksi: 'Menjalankan Uji Regresi',
+            entitas: `Basis Pengetahuan • ${item.name} ${item.version}`,
+          });
+        }
+      } else {
+        appendLocalFallbackAudit({ aksi: 'Menjalankan Uji Regresi', entitas: 'Basis Pengetahuan' });
+      }
       return { ok: true, report: summary, items: updated };
     }
     throw err;
@@ -236,6 +247,10 @@ export async function publishAdminKbCondition(code: string): Promise<AdminKbPubl
         updatedAt: now,
       };
       saveFallbackItems(items.map((item) => (item.code === code ? updatedItem : item)));
+      appendLocalFallbackAudit({
+        aksi: 'Mempublikasikan Versi',
+        entitas: `Basis Pengetahuan • ${updatedItem.name} ${updatedItem.version}`,
+      });
       return {
         ok: true,
         item: updatedItem,

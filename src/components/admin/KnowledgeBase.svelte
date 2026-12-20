@@ -11,9 +11,10 @@
 
   interface Props {
     searchQuery?: string;
+    onDataChanged?: () => void;
   }
 
-  let { searchQuery = '' }: Props = $props();
+  let { searchQuery = '', onDataChanged }: Props = $props();
 
   let items = $state<ConditionReleaseItem[]>([]);
   let lastRegression = $state<KbRegressionSummary | null>(null);
@@ -73,6 +74,7 @@
       const res = await runAdminKbRegression();
       lastRegression = res.report;
       await loadKnowledgeBase(searchQuery);
+      onDataChanged?.();
       if (res.report.passed) {
         notice = `Uji regresi selesai: ${res.report.passedCases}/${res.report.totalCases} kasus lulus (akurasi triase ${res.report.triageAccuracy}%, sensitivitas red flag ${res.report.redFlagSensitivity}%).`;
       } else {
@@ -106,6 +108,7 @@
       notice = res.message;
       publishTarget = null;
       await loadKnowledgeBase(searchQuery);
+      onDataChanged?.();
     } catch (err) {
       error = errorMessage(err);
       publishTarget = null;
