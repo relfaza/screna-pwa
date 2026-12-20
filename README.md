@@ -15,7 +15,7 @@ healio-web/
 ├─ server/            # API Elysia
 │  ├─ index.ts        # Entry: Bun (app.listen) atau Node (jembatan http)
 │  ├─ app.ts          # createApp() — dipakai server & tes (app.handle)
-│  ├─ routes/         # auth, adminAuth, screening, sharing, admin, kb
+│  ├─ routes/         # auth, adminAuth, adminOverview, screening, sharing, admin, kb
 │  ├─ services/       # kbService (tata kelola versi KB), sessionService
 │  └─ db/             # schema.pg.sql, client (pg | PGlite), seed
 ├─ src/               # Frontend Svelte 5 (router hash, tanpa dependensi tambahan)
@@ -97,12 +97,12 @@ pasien yang mencoba masuk di web diarahkan ke aplikasi. Atur tautan unduhan APK 
 |---|---|---|
 | GET | `/api/health`, `/api/kb`, `/kb/knowledge_base.json`, `/kb/version.json` | publik |
 | POST | `/api/screening/infer` | publik |
-| POST | `/api/auth/register`, `/api/auth/login`, `/api/admin/auth/login` · GET `/api/auth/me` · PATCH `/api/users/me` | — |
+| POST | `/api/auth/register`, `/api/auth/login`, `/api/admin/auth/login`, `/api/admin/auth/logout` · GET `/api/auth/me` · PATCH `/api/users/me` | — |
 | GET/POST/DELETE | `/api/screenings[/:id]` | pasien |
 | GET | `/api/doctors` | masuk |
 | GET/POST | `/api/shares`, `/api/shares/:id/revoke` | pasien |
 | GET/POST | `/api/doctor/inbox`, `/api/doctor/shares/:token[/note]` | dokter terverifikasi |
-| GET/POST | `/api/admin/stats`, `/api/admin/users[/:id/status]`, `/api/admin/doctors[/:id/verify]`, `/api/admin/audit` | admin |
+| GET/POST | `/api/admin/overview`, `/api/admin/stats`, `/api/admin/users[/:id/status]`, `/api/admin/doctors[/:id/verify]`, `/api/admin/audit` | admin |
 | GET | `/api/kb-admin/versions[/:v]` | admin / pakar |
 | POST | `/api/kb-admin/versions` (buat draf) | pakar |
 | POST/PUT/DELETE | `/api/kb-admin/versions/:v/rules[/:code]` | pakar |
@@ -117,6 +117,13 @@ Pengembangan antarmuka web **Screna** dilakukan secara aditif tanpa mengubah hal
 
 ### Tahap 1: Halaman Login Admin
 - **Route Login:** `/` (halaman utama saat membuka `http://localhost:3000` atau `http://localhost:5173`) dan `#/admin/login` (`src/pages/AdminLogin.svelte`) — tampilan minimalis dengan palet Screna Teal (`#0E7C7B`, `#E6F4F3`, `#F5F7FA`), input **Email atau Nomor HP** (dengan validasi format), input **Kata Sandi** (ikon tampil/sembunyi), tombol **Masuk** (state loading), dan panel lipat **Akun demo (prototipe)** untuk pengujian cepat (Admin & Pakar). Beranda lama tetap tersedia di `#/beranda`.
-- **Route Placeholder Dasbor Admin:** `#/admin/dasbor` (`src/pages/AdminDashboardPlaceholder.svelte`) — tujuan sementara setelah login Admin berhasil, menampilkan informasi sesi aktif, ringkasan pencatatan `log_audit`, dan tombol **Keluar**.
-- **Endpoint & Audit:** `POST /api/admin/auth/login` (`server/routes/adminAuth.ts`) memvalidasi email/nomor HP dan kata sandi (dengan fallback otomatis di klien `src/lib/adminAuth.ts` ke `POST /api/auth/login` bila server API belum di-*restart*), lalu mencatat aktivitas login ke tabel `log_audit` (`Pelaku`, `Aksi: "Login Admin"`, `Entitas: "Sistem"`, `Waktu`).
+- **Endpoint & Audit:** `POST /api/admin/auth/login` & `POST /api/admin/auth/logout` (`server/routes/adminAuth.ts`) memvalidasi email/nomor HP dan kata sandi (dengan fallback otomatis di klien `src/lib/adminAuth.ts` ke `POST /api/auth/login` bila server API belum di-*restart*), lalu mencatat aktivitas login/logout ke tabel `log_audit` (`Pelaku`, `Aksi: "Login Admin"` / `"Logout Admin"`, `Entitas: "Sistem"`, `Waktu`).
 - **Kredensial uji Admin (seed):** Email `admin@healio.id` atau Nomor HP `0811000001`, kata sandi `Healio123!`.
+
+### Tahap 2: Layout Utama Dashboard Admin & Ringkasan Operasional (Anonim)
+- **Route Dashboard Admin:** `#/admin/dasbor` (`src/pages/AdminDashboard.svelte`, terproteksi khusus sesi `admin`) menggantikan placeholder Tahap 1 dengan layout web desktop Screna:
+  - **Sidebar (`src/components/admin/AdminSidebar.svelte`):** brand **Screna — Panel Administrasi**, 4 menu navigasi (**Ringkasan**, **Manajemen Pengguna**, **Basis Pengetahuan**, **Log Audit**), kotak informasi **Batasan Peran Admin**, dan tombol **Keluar** (mencatat `"Logout Admin"` ke `log_audit`, menghapus sesi, dan kembali ke halaman login).
+  - **Top Bar (`src/components/admin/AdminTopbar.svelte`):** judul **Dashboard Admin**, kolom pencarian `"Cari pengguna, penyakit, atau log"`, ikon notifikasi dengan indikator merah, dan profil Admin aktif (avatar inisial, nama, peran `Admin`).
+  - **Konten Ringkasan (`src/components/admin/OperationalSummary.svelte`):** header **Ringkasan Operasional (Anonim)** dengan stempel waktu `Diperbarui: ... WIB` serta 4 kartu agregat *read-only* (**Total Pengguna**, **Skrining Hari Ini**, **Proporsi Red Flag**, **Distribusi T1 / T2 / T3**). Data diambil dari `GET /api/admin/overview` (`server/routes/adminOverview.ts`) dengan fallback otomatis di `src/lib/adminOverview.ts` ke `GET /api/admin/stats`.
+  - **Placeholder Menu Lainnya:** section kosong yang rapi untuk **Manajemen Pengguna**, **Basis Pengetahuan**, dan **Log Audit** siap diisi pada tahap berikutnya.
+  - **Footer:** `"Hasil skrining bukan diagnosis medis."` di kiri dan `"Screna Admin Portal"` di kanan.

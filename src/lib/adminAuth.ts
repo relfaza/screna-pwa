@@ -3,7 +3,7 @@ import { ApiError, api } from './api';
 
 export interface AdminLoginAudit {
   pelaku: string;
-  aksi: 'Login Admin' | 'Login Pakar';
+  aksi: 'Login Admin' | 'Login Pakar' | 'Logout Admin';
   entitas: 'Sistem';
   waktu: string;
 }
@@ -94,5 +94,14 @@ export function clearLastAdminAudit(): void {
     sessionStorage.removeItem(LAST_AUDIT_KEY);
   } catch {
     // Abaikan bila storage tidak tersedia.
+  }
+}
+
+/** Catat aktivitas "Logout Admin" ke log_audit (tetap aman bila server belum di-restart). */
+export async function recordAdminLogoutAudit(): Promise<void> {
+  try {
+    await api.post('/api/admin/auth/logout', {});
+  } catch {
+    // Abaikan error 404/jaringan agar proses keluar sesi Admin tetap lancar.
   }
 }

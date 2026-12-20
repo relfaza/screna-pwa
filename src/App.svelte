@@ -14,7 +14,7 @@
   import KbVersion from './pages/KbVersion.svelte';
   import Admin from './pages/Admin.svelte';
   import AdminLogin from './pages/AdminLogin.svelte';
-  import AdminDashboardPlaceholder from './pages/AdminDashboardPlaceholder.svelte';
+  import AdminDashboard from './pages/AdminDashboard.svelte';
 
   interface RouteDef {
     pattern: string;
@@ -38,7 +38,7 @@
     { pattern: '/kb/:v', component: KbVersion, roles: ['admin', 'dokter'] },
     { pattern: '/admin', component: Admin, roles: ['admin'] },
     { pattern: '/admin/login', component: AdminLogin, standalone: true },
-    { pattern: '/admin/dasbor', component: AdminDashboardPlaceholder, roles: ['admin'], standalone: true, loginPath: '/admin/login' },
+    { pattern: '/admin/dasbor', component: AdminDashboard, roles: ['admin'], standalone: true, loginPath: '/admin/login' },
   ];
 
   void bootstrapSession();
