@@ -15,7 +15,7 @@ healio-web/
 ├─ server/            # API Elysia
 │  ├─ index.ts        # Entry: Bun (app.listen) atau Node (jembatan http)
 │  ├─ app.ts          # createApp() — dipakai server & tes (app.handle)
-│  ├─ routes/         # auth, adminAuth, adminOverview, adminUsers, adminKnowledgeBase, adminAuditLog, pakarAuth, pakarSummaries, screening, sharing, admin, kb
+│  ├─ routes/         # auth, adminAuth, adminOverview, adminUsers, adminKnowledgeBase, adminAuditLog, pakarAuth, pakarSummaries, pakarClinicalContent, screening, sharing, admin, kb
 │  ├─ services/       # kbService (tata kelola versi KB), sessionService
 │  └─ db/             # schema.pg.sql, client (pg | PGlite), seed
 ├─ src/               # Frontend Svelte 5 (router hash, tanpa dependensi tambahan)
@@ -101,7 +101,7 @@ pasien yang mencoba masuk di web diarahkan ke aplikasi. Atur tautan unduhan APK 
 | GET/POST/DELETE | `/api/screenings[/:id]` | pasien |
 | GET | `/api/doctors` | masuk |
 | GET/POST | `/api/shares`, `/api/shares/:id/revoke` | pasien |
-| GET/POST/PATCH | `/api/pakar/summaries[/:id[/note]]`, `/api/doctor/inbox`, `/api/doctor/shares/:token[/note]` | dokter terverifikasi |
+| GET/POST/PUT/PATCH | `/api/pakar/summaries[/:id[/note]]`, `/api/pakar/clinical-content[/:code/(draft\|submit)]`, `/api/doctor/inbox`, `/api/doctor/shares/:token[/note]` | dokter terverifikasi |
 | GET/POST/DELETE | `/api/admin/overview`, `/api/admin/staff[/:id[/(approve-str\|reject-str\|deactivate\|activate)]]`, `/api/admin/knowledge-base[/regression\|/:code/publish]`, `/api/admin/audit-logs[/export]`, `/api/admin/stats`, `/api/admin/users[/:id/status]`, `/api/admin/doctors[/:id/verify]`, `/api/admin/audit` | admin |
 | GET | `/api/kb-admin/versions[/:v]` | admin / pakar |
 | POST | `/api/kb-admin/versions` (buat draf) | pakar |
@@ -168,6 +168,13 @@ Pengembangan antarmuka web **Screna** dilakukan secara aditif tanpa mengubah hal
 - **Endpoint & Sinkronisasi Real-Time (`server/routes/pakarSummaries.ts`):**
   - `GET /api/pakar/summaries/:id` — memvalidasi sesi Pakar terverifikasi dan sisa hari akses `> 0` (menolak `410` bila kedaluwarsa/dicabut).
   - `POST/PATCH /api/pakar/summaries/:id/note` — menyimpan catatan tindak lanjut, mengubah status ringkasan dari `Baru` menjadi `Ditinjau` secara langsung di tabel Ringkasan Masuk, serta mencatat `"Menyimpan Catatan Tindak Lanjut"` ke `log_audit`.
+
+### Portal Pakar — Tahap 4: Edit Konten Klinis (Draf) & Pembuat Aturan Klinis (Rule Builder)
+- **Komponen UI (`src/components/pakar/ClinicalContentEditor.svelte`):** memilih 5 kondisi pencernaan beserta versi drafnya (mis. `GERD (v2.5.0-draf)`), menyusun aturan dinamis (**`IF`**, **`AND`** tambah/hapus kondisi, **`THEN`** dugaan & triase T1/T2/T3), mengatur **Ambang Batas Durasi (Hari)**, **Pertanyaan Gejala**, dan **Teks Edukasi Perawatan Mandiri**, dengan tombol **Simpan Draf** dan **Kirim untuk Publikasi** (publikasi final tetap oleh Admin).
+- **Endpoint & Integrasi Lintas-Portal Pakar ↔ Admin (`server/routes/pakarClinicalContent.ts`):**
+  - `GET /api/pakar/clinical-content` — mengambil daftar 5 draf konten klinis.
+  - `PUT/POST /api/pakar/clinical-content/:code/draft` — menyimpan draf lokal berstatus `Draf` tanpa mengirim ke Admin.
+  - `POST /api/pakar/clinical-content/:code/submit` — memvalidasi kelengkapan aturan dan field klinis, mengubah status menjadi `Tervalidasi`, langsung menyinkronkan ke tabel `rilis_kondisi_kb` milik **Basis Pengetahuan Admin** (sehingga tombol **Publikasikan Versi** aktif di Dashboard Admin), serta mencatat `"Mengirim Draf untuk Publikasi"` ke `log_audit`.
 - **Endpoint (`server/routes/pakarAuth.ts`):** `POST /api/pakar/auth/login`, `/register`, `/resubmit-str`, `/forgot-password`, `/reset-password`, dan `/logout` dengan pencatatan `log_audit`.
 - **Akun uji Pakar (3 status STR, sandi `Healio123!`):**
   - Terverifikasi: `sari@healio.id` (`0812000002`)

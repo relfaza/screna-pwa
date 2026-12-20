@@ -3,6 +3,7 @@
   import PakarTopbar from '../components/pakar/PakarTopbar.svelte';
   import IncomingSummaries from '../components/pakar/IncomingSummaries.svelte';
   import ScreeningDetail from '../components/pakar/ScreeningDetail.svelte';
+  import ClinicalContentEditor from '../components/pakar/ClinicalContentEditor.svelte';
   import { recordPakarLogoutAudit } from '../lib/pakarAuth';
   import type { PakarSummaryDetail, PakarSummaryItem } from '../lib/pakarSummaries';
   import { go } from '../lib/router.svelte';
@@ -92,17 +93,7 @@
           onNoteSaved={handleNoteSaved}
         />
       {:else}
-        <section class="placeholder-card" aria-labelledby="konten-placeholder-heading">
-          <span class="stage-badge">Tahap 4</span>
-          <h2 id="konten-placeholder-heading">Edit Konten Klinis</h2>
-          <p>
-            Editor draf aturan klinis, gejala, edukasi penyakit, dan pengiriman draf untuk validasi empat mata akan diisi
-            pada Tahap 4 Portal Pakar Screna.
-          </p>
-          <button type="button" class="back-btn" onclick={() => (activeSection = 'ringkasan')}>
-            Kembali ke Ringkasan Masuk
-          </button>
-        </section>
+        <ClinicalContentEditor />
       {/if}
     </div>
 
@@ -152,61 +143,6 @@
     display: flex;
     flex-direction: column;
     gap: 1.65rem;
-  }
-
-  .stage-badge {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.24rem 0.68rem;
-    border-radius: 999px;
-    background: #e6f4f3;
-    color: #0e7c7b;
-    font-size: 0.75rem;
-    font-weight: 700;
-    flex-shrink: 0;
-  }
-
-  .placeholder-card {
-    background: #ffffff;
-    border: 1px dashed #cbd5e1;
-    border-radius: 16px;
-    padding: 2.5rem 2rem;
-    text-align: center;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.75rem;
-  }
-
-  .placeholder-card h2 {
-    margin: 0;
-    font-size: 1.25rem;
-    font-weight: 700;
-    color: #1f2933;
-    font-family: var(--screna-font);
-  }
-
-  .placeholder-card p {
-    margin: 0;
-    max-width: 52ch;
-    font-size: 0.9rem;
-    line-height: 1.55;
-    color: #616e7c;
-  }
-
-  .back-btn {
-    border: 1.5px solid #c9e2e1;
-    background: #ffffff;
-    color: #0e7c7b;
-    border-radius: 9px;
-    padding: 0.55rem 1.05rem;
-    font: 600 0.86rem/1 var(--screna-font);
-    cursor: pointer;
-  }
-
-  .back-btn:hover {
-    background: #e6f4f3;
-    border-color: #0e7c7b;
   }
 
   .dashboard-footer {

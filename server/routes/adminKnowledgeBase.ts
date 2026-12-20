@@ -102,7 +102,7 @@ const INITIAL_CONDITION_RELEASES: Array<{
   },
 ];
 
-async function ensureReleaseTable(db: PgDatabase): Promise<void> {
+export async function ensureReleaseTable(db: PgDatabase): Promise<void> {
   await db.exec(`
     CREATE TABLE IF NOT EXISTS rilis_kondisi_kb (
       kode TEXT PRIMARY KEY,
