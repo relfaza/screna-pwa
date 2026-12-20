@@ -2,8 +2,9 @@
   import PakarSidebar, { type PakarSection } from '../components/pakar/PakarSidebar.svelte';
   import PakarTopbar from '../components/pakar/PakarTopbar.svelte';
   import IncomingSummaries from '../components/pakar/IncomingSummaries.svelte';
+  import ScreeningDetail from '../components/pakar/ScreeningDetail.svelte';
   import { recordPakarLogoutAudit } from '../lib/pakarAuth';
-  import { formatPakarDate, type PakarSummaryItem } from '../lib/pakarSummaries';
+  import type { PakarSummaryDetail, PakarSummaryItem } from '../lib/pakarSummaries';
   import { go } from '../lib/router.svelte';
   import { clearAuth, session } from '../lib/session.svelte';
 
@@ -12,6 +13,7 @@
   let mobileOpen = $state(false);
   let loggingOut = $state(false);
   let selectedSummary = $state<PakarSummaryItem | null>(null);
+  let summariesRefreshKey = $state(0);
 
   $effect(() => {
     if (!session.ready) return;
@@ -23,6 +25,11 @@
 
   function handleSelectSummary(item: PakarSummaryItem) {
     selectedSummary = item;
+  }
+
+  function handleNoteSaved(updated: PakarSummaryDetail) {
+    selectedSummary = updated;
+    summariesRefreshKey += 1;
   }
 
   async function handleLogout() {
@@ -68,111 +75,22 @@
           <IncomingSummaries
             {searchQuery}
             selectedId={selectedSummary?.id ?? null}
+            refreshKey={summariesRefreshKey}
             onSelectSummary={handleSelectSummary}
           />
 
-          <section class="detail-placeholder-section" aria-labelledby="detail-placeholder-heading">
-            <div class="placeholder-head">
-              <div>
-                <h2 id="detail-placeholder-heading">Detail Skrining</h2>
-                <p>Pratinjau ringkasan terpilih untuk tinjauan gejala dan aturan aktif (siap diisi penuh pada Tahap 3).</p>
-              </div>
-              <span class="stage-badge">Tahap 3</span>
-            </div>
-
-            {#if selectedSummary}
-              <div class="selected-preview">
-                <div class="preview-top">
-                  <span class="code-chip">{selectedSummary.kode}</span>
-                  <span class="preview-date">{formatPakarDate(selectedSummary.tanggal)}</span>
-                  <span class={`mini-triage ${selectedSummary.kodeTriase.toLowerCase()}`}>
-                    {selectedSummary.kodeTriase} &bull; {selectedSummary.labelTriase}
-                  </span>
-                </div>
-                <dl class="preview-grid">
-                  <div>
-                    <dt>ID Ringkasan</dt>
-                    <dd>#{selectedSummary.id} ({selectedSummary.kode})</dd>
-                  </div>
-                  <div>
-                    <dt>Usia Pasien</dt>
-                    <dd>{selectedSummary.usiaTahun} tahun</dd>
-                  </div>
-                  <div>
-                    <dt>Dugaan Utama</dt>
-                    <dd>{selectedSummary.dugaanUtama}</dd>
-                  </div>
-                  <div>
-                    <dt>Aturan Aktif &amp; Akses</dt>
-                    <dd>{selectedSummary.aturanAktif.join(', ') || '-'} &bull; {selectedSummary.sisaHariAkses} hari tersisa</dd>
-                  </div>
-                  <div class="span-full">
-                    <dt>Keluhan Utama</dt>
-                    <dd>{selectedSummary.keluhanUtama}</dd>
-                  </div>
-                </dl>
-              </div>
-            {:else}
-              <div class="empty-placeholder">
-                <p>Pilih salah satu baris aktif pada tabel <strong>Ringkasan Masuk</strong> di atas untuk melihat ringkasan terpilih di bagian ini.</p>
-              </div>
-            {/if}
-          </section>
+          <ScreeningDetail
+            selectedId={selectedSummary?.id ?? null}
+            onNoteSaved={handleNoteSaved}
+          />
         </div>
       {:else if activeSection === 'detail'}
-        <section class="detail-placeholder-section" aria-labelledby="detail-tab-heading">
-          <div class="placeholder-head">
-            <div>
-              <h2 id="detail-tab-heading">Detail Skrining</h2>
-              <p>Tampilan lengkap gejala pasien, jejak inferensi aturan, dan catatan klinis akan diisi pada Tahap 3 Portal Pakar.</p>
-            </div>
-            <span class="stage-badge">Tahap 3</span>
-          </div>
-
-          {#if selectedSummary}
-            <div class="selected-preview">
-              <div class="preview-top">
-                <span class="code-chip">{selectedSummary.kode}</span>
-                <span class="preview-date">{formatPakarDate(selectedSummary.tanggal)}</span>
-                <span class={`mini-triage ${selectedSummary.kodeTriase.toLowerCase()}`}>
-                  {selectedSummary.kodeTriase} &bull; {selectedSummary.labelTriase}
-                </span>
-              </div>
-              <dl class="preview-grid">
-                <div>
-                  <dt>ID Ringkasan</dt>
-                  <dd>#{selectedSummary.id} ({selectedSummary.kode})</dd>
-                </div>
-                <div>
-                  <dt>Usia Pasien</dt>
-                  <dd>{selectedSummary.usiaTahun} tahun</dd>
-                </div>
-                <div>
-                  <dt>Dugaan Utama</dt>
-                  <dd>{selectedSummary.dugaanUtama}</dd>
-                </div>
-                <div>
-                  <dt>Aturan Aktif &amp; Akses</dt>
-                  <dd>{selectedSummary.aturanAktif.join(', ') || '-'} &bull; {selectedSummary.sisaHariAkses} hari tersisa</dd>
-                </div>
-                <div class="span-full">
-                  <dt>Keluhan Utama</dt>
-                  <dd>{selectedSummary.keluhanUtama}</dd>
-                </div>
-              </dl>
-            </div>
-          {:else}
-            <div class="empty-placeholder">
-              <p>Belum ada ringkasan skrining yang dipilih. Kembali ke <strong>Ringkasan Masuk</strong> dan pilih salah satu baris aktif.</p>
-            </div>
-          {/if}
-
-          <div class="placeholder-actions">
-            <button type="button" class="back-btn" onclick={() => (activeSection = 'ringkasan')}>
-              Kembali ke Ringkasan Masuk
-            </button>
-          </div>
-        </section>
+        <ScreeningDetail
+          selectedId={selectedSummary?.id ?? null}
+          showBackButton={true}
+          onBackToList={() => (activeSection = 'ringkasan')}
+          onNoteSaved={handleNoteSaved}
+        />
       {:else}
         <section class="placeholder-card" aria-labelledby="konten-placeholder-heading">
           <span class="stage-badge">Tahap 4</span>
@@ -236,39 +154,6 @@
     gap: 1.65rem;
   }
 
-  .detail-placeholder-section {
-    background: #ffffff;
-    border: 1px solid #e4e9ef;
-    border-radius: 14px;
-    padding: 1.45rem 1.5rem;
-    display: flex;
-    flex-direction: column;
-    gap: 1.05rem;
-    box-shadow: 0 1px 3px rgba(31, 41, 51, 0.03);
-  }
-
-  .placeholder-head {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 1rem;
-    flex-wrap: wrap;
-  }
-
-  .placeholder-head h2 {
-    margin: 0 0 0.25rem;
-    font-size: 1.08rem;
-    font-weight: 700;
-    color: #1f2933;
-    font-family: var(--screna-font);
-  }
-
-  .placeholder-head p {
-    margin: 0;
-    font-size: 0.86rem;
-    color: #616e7c;
-  }
-
   .stage-badge {
     display: inline-flex;
     align-items: center;
@@ -279,105 +164,6 @@
     font-size: 0.75rem;
     font-weight: 700;
     flex-shrink: 0;
-  }
-
-  .selected-preview {
-    background: #f8fbfb;
-    border: 1px solid #cde4e2;
-    border-radius: 12px;
-    padding: 1.1rem 1.2rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.9rem;
-  }
-
-  .preview-top {
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-    flex-wrap: wrap;
-  }
-
-  .code-chip {
-    font-family: var(--font-mono);
-    font-size: 0.8rem;
-    font-weight: 700;
-    color: #0e7c7b;
-    background: #e6f4f3;
-    padding: 0.2rem 0.55rem;
-    border-radius: 7px;
-  }
-
-  .preview-date {
-    font-size: 0.82rem;
-    color: #616e7c;
-  }
-
-  .mini-triage {
-    margin-left: auto;
-    font-size: 0.76rem;
-    font-weight: 700;
-    padding: 0.22rem 0.62rem;
-    border-radius: 999px;
-  }
-
-  .mini-triage.t1 {
-    background: #fdecea;
-    color: #c62828;
-  }
-
-  .mini-triage.t2 {
-    background: #fff4e0;
-    color: #9a5b00;
-  }
-
-  .mini-triage.t3 {
-    background: #e8f5e9;
-    color: #2e7d32;
-  }
-
-  .preview-grid {
-    margin: 0;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.8rem 1.25rem;
-  }
-
-  .preview-grid .span-full {
-    grid-column: span 2;
-  }
-
-  .preview-grid dt {
-    font-size: 0.76rem;
-    font-weight: 600;
-    color: #616e7c;
-    margin-bottom: 0.14rem;
-  }
-
-  .preview-grid dd {
-    margin: 0;
-    font-size: 0.89rem;
-    font-weight: 600;
-    color: #1f2933;
-  }
-
-  .empty-placeholder {
-    border: 1px dashed #cbd5e1;
-    border-radius: 12px;
-    padding: 1.5rem 1.25rem;
-    text-align: center;
-    background: #fafcfd;
-  }
-
-  .empty-placeholder p {
-    margin: 0 auto;
-    font-size: 0.87rem;
-    color: #616e7c;
-  }
-
-  .placeholder-actions {
-    display: flex;
-    justify-content: flex-start;
   }
 
   .placeholder-card {
@@ -448,16 +234,6 @@
 
     .dashboard-footer {
       padding: 0.9rem 1.25rem;
-    }
-  }
-
-  @media (max-width: 640px) {
-    .preview-grid {
-      grid-template-columns: 1fr;
-    }
-
-    .preview-grid .span-full {
-      grid-column: span 1;
     }
   }
 </style>

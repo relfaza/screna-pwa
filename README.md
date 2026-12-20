@@ -101,7 +101,7 @@ pasien yang mencoba masuk di web diarahkan ke aplikasi. Atur tautan unduhan APK 
 | GET/POST/DELETE | `/api/screenings[/:id]` | pasien |
 | GET | `/api/doctors` | masuk |
 | GET/POST | `/api/shares`, `/api/shares/:id/revoke` | pasien |
-| GET/POST | `/api/pakar/summaries`, `/api/doctor/inbox`, `/api/doctor/shares/:token[/note]` | dokter terverifikasi |
+| GET/POST/PATCH | `/api/pakar/summaries[/:id[/note]]`, `/api/doctor/inbox`, `/api/doctor/shares/:token[/note]` | dokter terverifikasi |
 | GET/POST/DELETE | `/api/admin/overview`, `/api/admin/staff[/:id[/(approve-str\|reject-str\|deactivate\|activate)]]`, `/api/admin/knowledge-base[/regression\|/:code/publish]`, `/api/admin/audit-logs[/export]`, `/api/admin/stats`, `/api/admin/users[/:id/status]`, `/api/admin/doctors[/:id/verify]`, `/api/admin/audit` | admin |
 | GET | `/api/kb-admin/versions[/:v]` | admin / pakar |
 | POST | `/api/kb-admin/versions` (buat draf) | pakar |
@@ -162,6 +162,12 @@ Pengembangan antarmuka web **Screna** dilakukan secara aditif tanpa mengubah hal
 - **Top Bar (`src/components/pakar/PakarTopbar.svelte`):** judul **Dashboard Pakar**, pencarian `"Cari keluhan, triase, atau aturan..."`, ikon notifikasi berindikator merah, dan profil Pakar aktif.
 - **Ringkasan Masuk (`src/components/pakar/IncomingSummaries.svelte`):** dropdown filter status (`Semua Status`, `Baru`, `Ditinjau`), toggle state (`Data / Muat / Kosong`), tabel 5 kolom (**Usia Pasien**, **Tanggal** *sortable*, **Triase** T1/T2/T3 berwarna + ikon, **Status**, **Sisa Hari Akses** termasuk sampel kedaluwarsa/dicabut), paginasi, peringatan saat mengklik baris kedaluwarsa, serta pratinjau baris aktif terpilih pada placeholder **Detail Skrining** (siap diisi di Tahap 3) dan placeholder **Edit Konten Klinis** (siap diisi di Tahap 4).
 - **Endpoint (`server/routes/pakarSummaries.ts`):** `GET /api/pakar/summaries` (terproteksi `dokter` terverifikasi, mendukung filter status, pencarian, sorting tanggal, dan paginasi).
+
+### Portal Pakar — Tahap 3: Detail Skrining Terpilih & Catatan Tindak Lanjut
+- **Komponen UI (`src/components/pakar/ScreeningDetail.svelte`):** layout 2 kolom dengan header `Detail Skrining Terpilih (Usia ... • ...)` dan sisa hari akses. Kolom kiri menampilkan **Jawaban Gejala** dan 3 kartu **Fakta Kontekstual** (**Durasi**, **Kelompok Rentan**, **Tanda Waspada**). Kolom kanan menampilkan kartu **Hasil Triase** berwarna (`T1`/`T2`/`T3`) + **Dugaan utama**, panel lipat **Mengapa hasil ini?** (*Explanation Facility* dengan jejak aturan aktif), serta form **Catatan Tindak Lanjut** dengan tombol **Simpan Catatan**.
+- **Endpoint & Sinkronisasi Real-Time (`server/routes/pakarSummaries.ts`):**
+  - `GET /api/pakar/summaries/:id` — memvalidasi sesi Pakar terverifikasi dan sisa hari akses `> 0` (menolak `410` bila kedaluwarsa/dicabut).
+  - `POST/PATCH /api/pakar/summaries/:id/note` — menyimpan catatan tindak lanjut, mengubah status ringkasan dari `Baru` menjadi `Ditinjau` secara langsung di tabel Ringkasan Masuk, serta mencatat `"Menyimpan Catatan Tindak Lanjut"` ke `log_audit`.
 - **Endpoint (`server/routes/pakarAuth.ts`):** `POST /api/pakar/auth/login`, `/register`, `/resubmit-str`, `/forgot-password`, `/reset-password`, dan `/logout` dengan pencatatan `log_audit`.
 - **Akun uji Pakar (3 status STR, sandi `Healio123!`):**
   - Terverifikasi: `sari@healio.id` (`0812000002`)

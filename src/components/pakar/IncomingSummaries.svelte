@@ -13,10 +13,11 @@
   interface Props {
     searchQuery?: string;
     selectedId?: number | null;
+    refreshKey?: number;
     onSelectSummary: (item: PakarSummaryItem) => void;
   }
 
-  let { searchQuery = '', selectedId = null, onSelectSummary }: Props = $props();
+  let { searchQuery = '', selectedId = null, refreshKey = 0, onSelectSummary }: Props = $props();
 
   const PAGE_SIZE = 3;
 
@@ -33,6 +34,8 @@
   let expiredWarning = $state<string | null>(null);
 
   let lastQueryKey = '\0';
+  let lastRefreshKey = 0;
+  let didAutoSelect = false;
   let requestSeq = 0;
 
   async function loadSummaries(targetPage = page) {
@@ -52,6 +55,13 @@
       total = res.total;
       page = res.page;
       totalPages = res.totalPages;
+      if (!didAutoSelect && selectedId === null) {
+        const firstActive = res.items.find((item) => !item.isExpired);
+        if (firstActive) {
+          didAutoSelect = true;
+          onSelectSummary(firstActive);
+        }
+      }
     } catch (err) {
       if (seq !== requestSeq) return;
       error = errorMessage(err);
@@ -66,6 +76,13 @@
       lastQueryKey = key;
       page = 1;
       void loadSummaries(1);
+    }
+  });
+
+  $effect(() => {
+    if (refreshKey !== lastRefreshKey) {
+      lastRefreshKey = refreshKey;
+      void loadSummaries(page);
     }
   });
 
