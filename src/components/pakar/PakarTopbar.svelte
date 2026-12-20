@@ -28,7 +28,7 @@
         <path d="M4 7H20M4 12H20M4 17H20" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
       </svg>
     </button>
-    <h1 class="page-title">Dasbor Pakar</h1>
+    <h1 class="page-title">Dashboard Pakar</h1>
   </div>
 
   <div class="topbar-right">

@@ -62,7 +62,7 @@
       </div>
     </div>
 
-    <nav class="nav-list" aria-label="Menu Dasbor Pakar">
+    <nav class="nav-list" aria-label="Menu Dashboard Pakar">
       {#each items as item (item.id)}
         <button
           type="button"

@@ -39,7 +39,7 @@
 </script>
 
 <svelte:head>
-  <title>Dasbor Pakar — Screna Pakar Portal</title>
+  <title>Dashboard Pakar — Screna Pakar Portal</title>
 </svelte:head>
 
 <div class="pakar-dashboard-shell">
