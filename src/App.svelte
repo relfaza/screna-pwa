@@ -17,7 +17,7 @@
   import AdminDashboard from './pages/AdminDashboard.svelte';
   import PakarRegister from './pages/PakarRegister.svelte';
   import PakarForgotPassword from './pages/PakarForgotPassword.svelte';
-  import PakarDashboardPlaceholder from './pages/PakarDashboardPlaceholder.svelte';
+  import PakarDashboard from './pages/PakarDashboard.svelte';
 
   interface RouteDef {
     pattern: string;
@@ -45,7 +45,7 @@
     { pattern: '/pakar/login', component: AdminLogin, standalone: true },
     { pattern: '/pakar/daftar', component: PakarRegister, standalone: true },
     { pattern: '/pakar/lupa-sandi', component: PakarForgotPassword, standalone: true },
-    { pattern: '/pakar/dasbor', component: PakarDashboardPlaceholder, roles: ['dokter'], standalone: true, loginPath: '/' },
+    { pattern: '/pakar/dasbor', component: PakarDashboard, roles: ['dokter'], standalone: true, loginPath: '/' },
   ];
 
   void bootstrapSession();

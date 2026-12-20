@@ -15,7 +15,7 @@ healio-web/
 ├─ server/            # API Elysia
 │  ├─ index.ts        # Entry: Bun (app.listen) atau Node (jembatan http)
 │  ├─ app.ts          # createApp() — dipakai server & tes (app.handle)
-│  ├─ routes/         # auth, adminAuth, adminOverview, adminUsers, adminKnowledgeBase, adminAuditLog, pakarAuth, screening, sharing, admin, kb
+│  ├─ routes/         # auth, adminAuth, adminOverview, adminUsers, adminKnowledgeBase, adminAuditLog, pakarAuth, pakarSummaries, screening, sharing, admin, kb
 │  ├─ services/       # kbService (tata kelola versi KB), sessionService
 │  └─ db/             # schema.pg.sql, client (pg | PGlite), seed
 ├─ src/               # Frontend Svelte 5 (router hash, tanpa dependensi tambahan)
@@ -101,7 +101,7 @@ pasien yang mencoba masuk di web diarahkan ke aplikasi. Atur tautan unduhan APK 
 | GET/POST/DELETE | `/api/screenings[/:id]` | pasien |
 | GET | `/api/doctors` | masuk |
 | GET/POST | `/api/shares`, `/api/shares/:id/revoke` | pasien |
-| GET/POST | `/api/doctor/inbox`, `/api/doctor/shares/:token[/note]` | dokter terverifikasi |
+| GET/POST | `/api/pakar/summaries`, `/api/doctor/inbox`, `/api/doctor/shares/:token[/note]` | dokter terverifikasi |
 | GET/POST/DELETE | `/api/admin/overview`, `/api/admin/staff[/:id[/(approve-str\|reject-str\|deactivate\|activate)]]`, `/api/admin/knowledge-base[/regression\|/:code/publish]`, `/api/admin/audit-logs[/export]`, `/api/admin/stats`, `/api/admin/users[/:id/status]`, `/api/admin/doctors[/:id/verify]`, `/api/admin/audit` | admin |
 | GET | `/api/kb-admin/versions[/:v]` | admin / pakar |
 | POST | `/api/kb-admin/versions` (buat draf) | pakar |
@@ -155,7 +155,13 @@ Pengembangan antarmuka web **Screna** dilakukan secara aditif tanpa mengubah hal
 - **Route Portal Pakar Lainnya:**
   - `#/pakar/daftar` (`src/pages/PakarRegister.svelte`) — Form Registrasi Pakar (data akun + data klinis STR + unggah dokumen STR + persetujuan kebijakan privasi) yang tersimpan sebagai `Menunggu Verifikasi` dan langsung sinkron dengan Manajemen Pengguna di Portal Admin.
   - `#/pakar/lupa-sandi` (`src/pages/PakarForgotPassword.svelte`) — Alur 2 tahap pemulihan kata sandi Pakar (kirim kode reset berbatas waktu + atur kata sandi baru).
-  - `#/pakar/dasbor` (`src/pages/PakarDashboardPlaceholder.svelte`, terproteksi peran `dokter` terverifikasi) — Halaman placeholder *"Dasbor Pakar — Berhasil Login"* menampilkan nama Pakar, nomor STR, dan tombol **Keluar**.
+  - `#/pakar/dasbor` (`src/pages/PakarDashboard.svelte`, terproteksi peran `dokter` terverifikasi) — Layout utama Dasbor Pakar (Tahap 2).
+
+### Portal Pakar — Tahap 2: Layout Utama Dasbor Pakar & Ringkasan Masuk
+- **Sidebar (`src/components/pakar/PakarSidebar.svelte`):** brand **Screna — Panel Pakar Klinis**, 3 menu navigasi (**Ringkasan Masuk**, **Detail Skrining**, **Edit Konten Klinis**), kartu status **Dokter Terverifikasi** + nomor STR dari sesi, serta tombol **Keluar** (mencatat `"Logout Pakar"` ke `log_audit` dan kembali ke halaman login).
+- **Top Bar (`src/components/pakar/PakarTopbar.svelte`):** judul **Dasbor Pakar**, pencarian `"Cari keluhan, triase, atau aturan..."`, ikon notifikasi berindikator merah, dan profil Pakar aktif.
+- **Ringkasan Masuk (`src/components/pakar/IncomingSummaries.svelte`):** dropdown filter status (`Semua Status`, `Baru`, `Ditinjau`), toggle state (`Data / Muat / Kosong`), tabel 5 kolom (**Usia Pasien**, **Tanggal** *sortable*, **Triase** T1/T2/T3 berwarna + ikon, **Status**, **Sisa Hari Akses** termasuk sampel kedaluwarsa/dicabut), paginasi, peringatan saat mengklik baris kedaluwarsa, serta pratinjau baris aktif terpilih pada placeholder **Detail Skrining** (siap diisi di Tahap 3) dan placeholder **Edit Konten Klinis** (siap diisi di Tahap 4).
+- **Endpoint (`server/routes/pakarSummaries.ts`):** `GET /api/pakar/summaries` (terproteksi `dokter` terverifikasi, mendukung filter status, pencarian, sorting tanggal, dan paginasi).
 - **Endpoint (`server/routes/pakarAuth.ts`):** `POST /api/pakar/auth/login`, `/register`, `/resubmit-str`, `/forgot-password`, `/reset-password`, dan `/logout` dengan pencatatan `log_audit`.
 - **Akun uji Pakar (3 status STR, sandi `Healio123!`):**
   - Terverifikasi: `sari@healio.id` (`0812000002`)
