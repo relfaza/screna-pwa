@@ -281,13 +281,14 @@ export const adminUsersRoutes = ({ db }: AppContext) =>
       const target = await loadStaffItem(db, userId, admin.id);
       if (!target) throw notFound('Akun staf tidak ditemukan.');
 
-      if (target.peran === 'dokter') {
+      if (target.peran === 'dokter' && target.statusVerifikasi === 'REJECTED') {
         throw badRequest(
-          'Akun Pakar yang sudah dinonaktifkan tidak dapat diaktifkan kembali. Pakar harus membuat akun baru.'
+          'Akun dengan status STR Ditolak tidak dapat diaktifkan langsung sebelum Pakar mengunggah ulang dan STR diverifikasi.'
         );
       }
 
       await db.transaction(async (tx) => {
+        // Status verifikasi STR pada profil_dokter dipertahankan sebagaimana sebelumnya.
         await tx.query('UPDATE users SET aktif = TRUE, alasan_nonaktif = NULL WHERE id = $1', [userId]);
 
         await writeAuditLog(tx, {
@@ -296,7 +297,7 @@ export const adminUsersRoutes = ({ db }: AppContext) =>
           aksi: 'Mengaktifkan Kembali Akun',
           entitas: target.nama,
           entitasId: userId,
-          detail: `Pelaku: ${admin.nama} — Mengaktifkan kembali akun ${target.nama} (Admin)`,
+          detail: `Pelaku: ${admin.nama} — Mengaktifkan kembali akun ${target.nama} (${target.peran === 'dokter' ? 'Pakar' : 'Admin'})`,
           ip: clientIp(headers),
         });
       });
@@ -306,5 +307,52 @@ export const adminUsersRoutes = ({ db }: AppContext) =>
         ok: true,
         item: updated,
         message: `Akun ${updated.nama} berhasil diaktifkan kembali.`,
+      };
+    })
+    .delete('/:userId', async ({ headers, params }) => {
+      const admin = await requireUser(db, headers, { roles: ['admin'] });
+      const userId = parseIntParam(params.userId, 'ID pengguna');
+
+      if (userId === admin.id) {
+        throw badRequest('Anda tidak dapat menghapus akun Anda sendiri.');
+      }
+
+      const target = await loadStaffItem(db, userId, admin.id);
+      if (!target) throw notFound('Akun staf tidak ditemukan.');
+
+      if (target.peran !== 'dokter') {
+        throw badRequest('Hanya akun Pakar yang dapat dihapus.');
+      }
+
+      if (target.aktif !== false) {
+        throw badRequest('Akun Pakar hanya dapat dihapus setelah dinonaktifkan terlebih dahulu.');
+      }
+
+      await db.transaction(async (tx) => {
+        // Lepas referensi opsional pada tabel aturan/versi KB/catatan agar penghapusan akun Pakar aman.
+        await tx.query('UPDATE versi_kb SET dibuat_oleh = NULL WHERE dibuat_oleh = $1', [userId]);
+        await tx.query('UPDATE versi_kb SET divalidasi_dokter_id = NULL WHERE divalidasi_dokter_id = $1', [userId]);
+        await tx.query('UPDATE versi_kb SET published_by = NULL WHERE published_by = $1', [userId]);
+        await tx.query('UPDATE aturan SET diusulkan_oleh = NULL WHERE diusulkan_oleh = $1', [userId]);
+        await tx.query('UPDATE aturan SET divalidasi_oleh = NULL WHERE divalidasi_oleh = $1', [userId]);
+        await tx.query('UPDATE berbagi_hasil SET catatan_dokter_oleh = NULL WHERE catatan_dokter_oleh = $1', [userId]);
+        await tx.query('UPDATE profil_dokter SET verified_by = NULL WHERE verified_by = $1', [userId]);
+
+        await tx.query("DELETE FROM users WHERE id = $1 AND peran = 'dokter'", [userId]);
+
+        await writeAuditLog(tx, {
+          userId: admin.id,
+          peran: admin.peran,
+          aksi: 'Menghapus Akun Pakar',
+          entitas: target.nama,
+          entitasId: userId,
+          detail: `Pelaku: ${admin.nama} — Menghapus akun Pakar ${target.nama} (${target.email}) yang berstatus Nonaktif`,
+          ip: clientIp(headers),
+        });
+      });
+
+      return {
+        ok: true,
+        message: `Akun Pakar ${target.nama} berhasil dihapus.`,
       };
     });

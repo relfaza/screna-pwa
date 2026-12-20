@@ -102,7 +102,7 @@ pasien yang mencoba masuk di web diarahkan ke aplikasi. Atur tautan unduhan APK 
 | GET | `/api/doctors` | masuk |
 | GET/POST | `/api/shares`, `/api/shares/:id/revoke` | pasien |
 | GET/POST | `/api/doctor/inbox`, `/api/doctor/shares/:token[/note]` | dokter terverifikasi |
-| GET/POST | `/api/admin/overview`, `/api/admin/staff[/:id/(approve-str\|reject-str\|deactivate\|activate)]`, `/api/admin/knowledge-base[/regression\|/:code/publish]`, `/api/admin/audit-logs[/export]`, `/api/admin/stats`, `/api/admin/users[/:id/status]`, `/api/admin/doctors[/:id/verify]`, `/api/admin/audit` | admin |
+| GET/POST/DELETE | `/api/admin/overview`, `/api/admin/staff[/:id[/(approve-str\|reject-str\|deactivate\|activate)]]`, `/api/admin/knowledge-base[/regression\|/:code/publish]`, `/api/admin/audit-logs[/export]`, `/api/admin/stats`, `/api/admin/users[/:id/status]`, `/api/admin/doctors[/:id/verify]`, `/api/admin/audit` | admin |
 | GET | `/api/kb-admin/versions[/:v]` | admin / pakar |
 | POST | `/api/kb-admin/versions` (buat draf) | pakar |
 | POST/PUT/DELETE | `/api/kb-admin/versions/:v/rules[/:code]` | pakar |
@@ -133,8 +133,9 @@ Pengembangan antarmuka web **Screna** dilakukan secara aditif tanpa mengubah hal
   - `GET /api/admin/staff` — daftar staf Pakar & Admin dengan filter peran, pencarian, sorting, dan paginasi.
   - `POST /api/admin/staff/:userId/approve-str` — menyetujui STR, mengaktifkan akun, dan mencatat `"Menyetujui Verifikasi STR"` ke `log_audit`.
   - `POST /api/admin/staff/:userId/reject-str` — menolak STR, menonaktifkan akun, dan mencatat `"Menolak Verifikasi STR"` ke `log_audit`.
-  - `POST /api/admin/staff/:userId/deactivate` — menonaktifkan akun aktif (mencegah admin menonaktifkan akunnya sendiri; untuk akun Pakar bersifat permanen sehingga Pakar harus mendaftar akun baru) dan mencatat `"Menonaktifkan Akun"` ke `log_audit`.
-  - `POST /api/admin/staff/:userId/activate` — khusus mengaktifkan kembali akun Admin `Nonaktif` (menolak reaktivasi akun Pakar yang telah dinonaktifkan) serta mencatat `"Mengaktifkan Kembali Akun"` ke `log_audit`.
+  - `POST /api/admin/staff/:userId/deactivate` — menonaktifkan akun aktif (mencegah admin menonaktifkan akunnya sendiri) dan mencatat `"Menonaktifkan Akun"` ke `log_audit`.
+  - `POST /api/admin/staff/:userId/activate` — mengaktifkan kembali akun `Nonaktif` (Pakar maupun Admin) sambil mempertahankan `status_verifikasi` STR sebelumnya serta mencatat `"Mengaktifkan Kembali Akun"` ke `log_audit`.
+  - `DELETE /api/admin/staff/:userId` — menghapus akun Pakar secara permanen **hanya jika sudah berstatus `Nonaktif`** (menolak penghapusan akun aktif maupun akun Admin) dan mencatat `"Menghapus Akun Pakar"` ke `log_audit`.
 
 ### Tahap 4: Basis Pengetahuan (Uji Regresi & Publikasi Versi)
 - **Komponen UI (`src/components/admin/KnowledgeBase.svelte`):** terintegrasi pada menu sidebar **Basis Pengetahuan** dan pencarian Top Bar (`nama penyakit` atau `nomor versi`), menampilkan 5 kartu kondisi pencernaan utama (**GERD**, **Gastritis**, **Diare Akut**, **Konstipasi**, **Apendisitis Akut**) beserta versi, ringkasan aturan aktif, badge status (`Tervalidasi`, `Terbit`, `Draf`), tombol **Jalankan Uji Regresi** + ringkasan hasil uji (kasus uji lulus, akurasi triase ≥ 90%, sensitivitas *red flag* 100%), serta tombol **Publikasikan Versi** yang hanya aktif untuk status `Tervalidasi` (nonaktif untuk `Draf` dan `Terbit`, tanpa form edit konten klinis).

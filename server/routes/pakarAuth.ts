@@ -279,10 +279,7 @@ export const pakarAuthRoutes = ({ db }: AppContext) =>
             detail: 'Login Pakar ditolak: akun dinonaktifkan oleh Admin',
             ip,
           });
-          throw new HttpError(
-            403,
-            'Akun Pakar Anda telah dinonaktifkan secara permanen. Silakan buat akun baru untuk mendaftar kembali.'
-          );
+          throw new HttpError(403, 'Akun Anda sedang dinonaktifkan. Silakan hubungi Admin.');
         }
 
         await writeAuditLog(db, {

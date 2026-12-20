@@ -199,3 +199,7 @@ export async function activateStaffAccount(userId: number, nama: string): Promis
     throw err;
   }
 }
+
+export async function deleteStaffAccount(userId: number): Promise<AdminStaffActionResponse> {
+  return api.del<AdminStaffActionResponse>(`/api/admin/staff/${userId}`);
+}

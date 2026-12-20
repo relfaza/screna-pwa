@@ -4,6 +4,7 @@
     activateStaffAccount,
     approveStaffStr,
     deactivateStaffAccount,
+    deleteStaffAccount,
     fetchAdminStaff,
     rejectStaffStr,
     type AdminStaffItem,
@@ -15,6 +16,7 @@
     | { kind: 'reject'; user: AdminStaffItem }
     | { kind: 'deactivate'; user: AdminStaffItem }
     | { kind: 'activate'; user: AdminStaffItem }
+    | { kind: 'delete'; user: AdminStaffItem }
     | null;
 
   interface Props {
@@ -122,7 +124,7 @@
     }
   }
 
-  function openConfirm(kind: 'reject' | 'deactivate' | 'activate', user: AdminStaffItem) {
+  function openConfirm(kind: 'reject' | 'deactivate' | 'activate' | 'delete', user: AdminStaffItem) {
     modalReason = '';
     confirmModal = { kind, user };
   }
@@ -145,7 +147,9 @@
           ? await rejectStaffStr(user.id, user.nama, modalReason)
           : kind === 'deactivate'
             ? await deactivateStaffAccount(user.id, user.nama, modalReason)
-            : await activateStaffAccount(user.id, user.nama);
+            : kind === 'activate'
+              ? await activateStaffAccount(user.id, user.nama)
+              : await deleteStaffAccount(user.id);
       notice = res.message;
       confirmModal = null;
       modalReason = '';
@@ -415,24 +419,31 @@
                         Nonaktifkan akun
                       </button>
                     {/if}
-                  {:else if item.peran === 'admin' && item.statusAkun === 'Nonaktif'}
-                    <button
-                      type="button"
-                      class="btn-activate-outline"
-                      disabled={busyUserId === item.id}
-                      onclick={() => openConfirm('activate', item)}
-                    >
-                      Aktifkan kembali
-                    </button>
-                  {:else if item.statusVerifikasi === 'REJECTED'}
-                    <span class="inactive-note">STR ditolak</span>
+                  {:else if item.statusAkun === 'Nonaktif'}
+                    <div class="action-group">
+                      {#if item.statusVerifikasi !== 'REJECTED'}
+                        <button
+                          type="button"
+                          class="btn-activate-outline"
+                          disabled={busyUserId === item.id}
+                          onclick={() => openConfirm('activate', item)}
+                        >
+                          Aktifkan kembali
+                        </button>
+                      {/if}
+                      {#if item.peran === 'dokter'}
+                        <button
+                          type="button"
+                          class="btn-danger-outline"
+                          disabled={busyUserId === item.id}
+                          onclick={() => openConfirm('delete', item)}
+                        >
+                          Hapus akun
+                        </button>
+                      {/if}
+                    </div>
                   {:else}
-                    <span
-                      class="inactive-note"
-                      title="Akun Pakar yang dinonaktifkan tidak dapat diaktifkan kembali. Pakar harus membuat akun baru."
-                    >
-                      Dinonaktifkan permanen
-                    </span>
+                    <span class="inactive-note">Tidak aktif</span>
                   {/if}
                 </td>
               </tr>
@@ -503,8 +514,10 @@
             Tolak Verifikasi STR
           {:else if confirmModal.kind === 'deactivate'}
             Nonaktifkan Akun Staf
-          {:else}
+          {:else if confirmModal.kind === 'activate'}
             Aktifkan Kembali Akun
+          {:else}
+            Hapus Akun Pakar
           {/if}
         </h3>
         <button
@@ -524,22 +537,21 @@
           <strong>{confirmModal.user.nama}</strong>? Status verifikasi akan menjadi <strong>Ditolak</strong> dan akun tidak dapat digunakan.
         {:else if confirmModal.kind === 'deactivate'}
           Apakah Anda yakin menonaktifkan akun <strong>{confirmModal.user.nama}</strong> ({confirmModal.user.peran === 'dokter' ? 'Pakar' : 'Admin'})?
-          {#if confirmModal.user.peran === 'dokter'}
-            Sesi aktif akan segera dihentikan dan akun Pakar yang sudah dinonaktifkan <strong>tidak dapat diaktifkan kembali</strong> (Pakar harus membuat akun baru).
-          {:else}
-            Sesi aktif akun ini akan segera dihentikan.
-          {/if}
-        {:else}
+          Sesi aktif akun ini akan segera dihentikan. Setelah berstatus Nonaktif, akun dapat diaktifkan kembali atau dihapus.
+        {:else if confirmModal.kind === 'activate'}
           Apakah Anda yakin mengaktifkan kembali akun <strong>{confirmModal.user.nama}</strong> ({confirmModal.user.peran === 'dokter' ? 'Pakar' : 'Admin'})?
           {#if confirmModal.user.peran === 'dokter'}
             Status verifikasi STR sebelumnya tetap dipertahankan dan akun dapat masuk kembali.
           {:else}
             Akun dapat langsung masuk kembali ke Portal Admin Screna.
           {/if}
+        {:else}
+          Apakah Anda yakin ingin <strong>menghapus permanen</strong> akun Pakar <strong>{confirmModal.user.nama}</strong> ({confirmModal.user.email})?
+          Tindakan ini tidak dapat dibatalkan dan akan dicatat ke Log Audit.
         {/if}
       </p>
 
-      {#if confirmModal.kind !== 'activate'}
+      {#if confirmModal.kind === 'reject' || confirmModal.kind === 'deactivate'}
         <label class="modal-field">
           <span>
             {confirmModal.kind === 'reject' ? 'Alasan penolakan (opsional)' : 'Alasan penonaktifan (opsional)'}
@@ -568,6 +580,8 @@
               Memproses...
             {:else if confirmModal.kind === 'reject'}
               Tolak STR
+            {:else if confirmModal.kind === 'delete'}
+              Hapus Akun
             {:else}
               Nonaktifkan Akun
             {/if}
