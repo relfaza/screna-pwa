@@ -15,7 +15,7 @@ healio-web/
 ├─ server/            # API Elysia
 │  ├─ index.ts        # Entry: Bun (app.listen) atau Node (jembatan http)
 │  ├─ app.ts          # createApp() — dipakai server & tes (app.handle)
-│  ├─ routes/         # auth, adminAuth, adminOverview, screening, sharing, admin, kb
+│  ├─ routes/         # auth, adminAuth, adminOverview, adminUsers, screening, sharing, admin, kb
 │  ├─ services/       # kbService (tata kelola versi KB), sessionService
 │  └─ db/             # schema.pg.sql, client (pg | PGlite), seed
 ├─ src/               # Frontend Svelte 5 (router hash, tanpa dependensi tambahan)
@@ -102,7 +102,7 @@ pasien yang mencoba masuk di web diarahkan ke aplikasi. Atur tautan unduhan APK 
 | GET | `/api/doctors` | masuk |
 | GET/POST | `/api/shares`, `/api/shares/:id/revoke` | pasien |
 | GET/POST | `/api/doctor/inbox`, `/api/doctor/shares/:token[/note]` | dokter terverifikasi |
-| GET/POST | `/api/admin/overview`, `/api/admin/stats`, `/api/admin/users[/:id/status]`, `/api/admin/doctors[/:id/verify]`, `/api/admin/audit` | admin |
+| GET/POST | `/api/admin/overview`, `/api/admin/staff[/:id/(approve-str\|reject-str\|deactivate)]`, `/api/admin/stats`, `/api/admin/users[/:id/status]`, `/api/admin/doctors[/:id/verify]`, `/api/admin/audit` | admin |
 | GET | `/api/kb-admin/versions[/:v]` | admin / pakar |
 | POST | `/api/kb-admin/versions` (buat draf) | pakar |
 | POST/PUT/DELETE | `/api/kb-admin/versions/:v/rules[/:code]` | pakar |
@@ -125,5 +125,13 @@ Pengembangan antarmuka web **Screna** dilakukan secara aditif tanpa mengubah hal
   - **Sidebar (`src/components/admin/AdminSidebar.svelte`):** brand **Screna — Panel Administrasi**, 4 menu navigasi (**Ringkasan**, **Manajemen Pengguna**, **Basis Pengetahuan**, **Log Audit**), kotak informasi **Batasan Peran Admin**, dan tombol **Keluar** (mencatat `"Logout Admin"` ke `log_audit`, menghapus sesi, dan kembali ke halaman login).
   - **Top Bar (`src/components/admin/AdminTopbar.svelte`):** judul **Dashboard Admin**, kolom pencarian `"Cari pengguna, penyakit, atau log"`, ikon notifikasi dengan indikator merah, dan profil Admin aktif (avatar inisial, nama, peran `Admin`).
   - **Konten Ringkasan (`src/components/admin/OperationalSummary.svelte`):** header **Ringkasan Operasional (Anonim)** dengan stempel waktu `Diperbarui: ... WIB` serta 4 kartu agregat *read-only* (**Total Pengguna**, **Skrining Hari Ini**, **Proporsi Red Flag**, **Distribusi T1 / T2 / T3**). Data diambil dari `GET /api/admin/overview` (`server/routes/adminOverview.ts`) dengan fallback otomatis di `src/lib/adminOverview.ts` ke `GET /api/admin/stats`.
-  - **Placeholder Menu Lainnya:** section kosong yang rapi untuk **Manajemen Pengguna**, **Basis Pengetahuan**, dan **Log Audit** siap diisi pada tahap berikutnya.
+  - **Placeholder Menu Lainnya:** section kosong yang rapi untuk **Basis Pengetahuan** dan **Log Audit** siap diisi pada tahap berikutnya.
   - **Footer:** `"Hasil skrining bukan diagnosis medis."` di kiri dan `"Screna Admin Portal"` di kanan.
+
+### Tahap 3: Manajemen Pengguna (Verifikasi STR & Status Akses Staf)
+- **Komponen UI (`src/components/admin/UserManagement.svelte`):** terintegrasi pada menu sidebar **Manajemen Pengguna** dan pencarian Top Bar (`nama`, `email`, atau `nomor STR`), dilengkapi toggle simulasi state (`Data / Muat / Kosong`), sorting kolom **Nama & Email** naik/turun, paginasi (`Sebelumnya`, nomor halaman, `Berikutnya`), badge status verifikasi STR (`Menunggu Verifikasi`, `STR Terverifikasi`, `Ditolak`), badge status akun (`Tertunda`, `Aktif`, `Nonaktif`), serta dialog konfirmasi dengan alasan opsional.
+- **Endpoint & Audit (`server/routes/adminUsers.ts` + fallback `src/lib/adminUsers.ts`):**
+  - `GET /api/admin/staff` — daftar staf Pakar & Admin dengan filter peran, pencarian, sorting, dan paginasi.
+  - `POST /api/admin/staff/:userId/approve-str` — menyetujui STR, mengaktifkan akun, dan mencatat `"Menyetujui Verifikasi STR"` ke `log_audit`.
+  - `POST /api/admin/staff/:userId/reject-str` — menolak STR, menonaktifkan akun, dan mencatat `"Menolak Verifikasi STR"` ke `log_audit`.
+  - `POST /api/admin/staff/:userId/deactivate` — menonaktifkan akun aktif (mencegah admin menonaktifkan akunnya sendiri) dan mencatat `"Menonaktifkan Akun"` ke `log_audit`.

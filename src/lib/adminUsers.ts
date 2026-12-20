@@ -1,0 +1,189 @@
+import type { AdminDoctorItem, AdminUserItem } from '../../shared/api';
+import type { DoctorVerificationStatus } from '../../shared/types';
+import { ApiError, api } from './api';
+import { session } from './session.svelte';
+
+export type AdminStaffAccountStatus = 'Tertunda' | 'Aktif' | 'Nonaktif';
+export type StaffRoleFilter = 'semua' | 'dokter' | 'admin';
+export type StaffSort = 'nama_asc' | 'nama_desc';
+
+export interface AdminStaffItem {
+  id: number;
+  nama: string;
+  email: string;
+  peran: 'dokter' | 'admin';
+  nomorStr: string | null;
+  spesialisasi: string | null;
+  instansi: string | null;
+  statusVerifikasi: DoctorVerificationStatus | null;
+  catatanVerifikasi: string | null;
+  aktif: boolean;
+  alasanNonaktif: string | null;
+  statusAkun: AdminStaffAccountStatus;
+  isSelf: boolean;
+  createdAt: string;
+}
+
+export interface AdminStaffListResponse {
+  items: AdminStaffItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
+
+export interface AdminStaffActionResponse {
+  ok: true;
+  message: string;
+  item?: AdminStaffItem;
+}
+
+export interface FetchAdminStaffParams {
+  peran: StaffRoleFilter;
+  q: string;
+  sort: StaffSort;
+  page: number;
+  pageSize?: number;
+}
+
+function deriveStatusAkun(
+  peran: 'dokter' | 'admin',
+  aktif: boolean,
+  statusVerifikasi: DoctorVerificationStatus | null
+): AdminStaffAccountStatus {
+  if (!aktif) return 'Nonaktif';
+  if (peran === 'dokter' && statusVerifikasi === 'PENDING') return 'Tertunda';
+  if (peran === 'dokter' && statusVerifikasi === 'REJECTED') return 'Nonaktif';
+  return 'Aktif';
+}
+
+async function fetchAdminStaffFallback(params: FetchAdminStaffParams): Promise<AdminStaffListResponse> {
+  const [users, doctors] = await Promise.all([
+    api.get<AdminUserItem[]>('/api/admin/users'),
+    api.get<AdminDoctorItem[]>('/api/admin/doctors'),
+  ]);
+
+  const doctorMap = new Map<number, AdminDoctorItem>(doctors.map((d) => [d.userId, d]));
+  const currentId = session.user?.id ?? -1;
+
+  let merged: AdminStaffItem[] = users
+    .filter((u): u is AdminUserItem & { peran: 'dokter' | 'admin' } => u.peran === 'dokter' || u.peran === 'admin')
+    .map((u) => {
+      const doc = doctorMap.get(u.id);
+      const statusVerifikasi = doc?.status ?? u.statusVerifikasi ?? null;
+      return {
+        id: u.id,
+        nama: u.nama,
+        email: u.email,
+        peran: u.peran,
+        nomorStr: doc?.nomorStr ?? null,
+        spesialisasi: doc?.spesialisasi ?? null,
+        instansi: doc?.instansi ?? null,
+        statusVerifikasi,
+        catatanVerifikasi: doc?.catatan ?? null,
+        aktif: u.aktif,
+        alasanNonaktif: u.alasanNonaktif,
+        statusAkun: deriveStatusAkun(u.peran, u.aktif, statusVerifikasi),
+        isSelf: u.id === currentId,
+        createdAt: u.createdAt,
+      };
+    });
+
+  if (params.peran !== 'semua') {
+    merged = merged.filter((item) => item.peran === params.peran);
+  }
+
+  const q = params.q.trim().toLowerCase();
+  if (q) {
+    merged = merged.filter(
+      (item) =>
+        item.nama.toLowerCase().includes(q) ||
+        item.email.toLowerCase().includes(q) ||
+        (item.nomorStr ?? '').toLowerCase().includes(q)
+    );
+  }
+
+  merged.sort((a, b) => {
+    const cmp = a.nama.localeCompare(b.nama, 'id', { sensitivity: 'base' });
+    return params.sort === 'nama_desc' ? -cmp : cmp;
+  });
+
+  const pageSize = params.pageSize ?? 5;
+  const total = merged.length;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const page = Math.min(Math.max(1, params.page), totalPages);
+  const start = (page - 1) * pageSize;
+
+  return {
+    items: merged.slice(start, start + pageSize),
+    total,
+    page,
+    pageSize,
+    totalPages,
+  };
+}
+
+export async function fetchAdminStaff(params: FetchAdminStaffParams): Promise<AdminStaffListResponse> {
+  const qs = new URLSearchParams();
+  if (params.peran !== 'semua') qs.set('peran', params.peran);
+  if (params.q.trim()) qs.set('q', params.q.trim());
+  qs.set('sort', params.sort);
+  qs.set('page', String(params.page));
+  qs.set('pageSize', String(params.pageSize ?? 5));
+
+  try {
+    return await api.get<AdminStaffListResponse>(`/api/admin/staff?${qs}`);
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) {
+      return fetchAdminStaffFallback(params);
+    }
+    throw err;
+  }
+}
+
+export async function approveStaffStr(userId: number, nama: string): Promise<AdminStaffActionResponse> {
+  try {
+    return await api.post<AdminStaffActionResponse>(`/api/admin/staff/${userId}/approve-str`, {});
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) {
+      await api.post(`/api/admin/doctors/${userId}/verify`, { status: 'VERIFIED' });
+      return { ok: true, message: `Verifikasi STR ${nama} disetujui dan akun diaktifkan.` };
+    }
+    throw err;
+  }
+}
+
+export async function rejectStaffStr(userId: number, nama: string, alasan?: string): Promise<AdminStaffActionResponse> {
+  const reason = alasan?.trim() || 'Verifikasi STR ditolak oleh Admin';
+  try {
+    return await api.post<AdminStaffActionResponse>(`/api/admin/staff/${userId}/reject-str`, {
+      alasan: alasan?.trim() || undefined,
+    });
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) {
+      await api.post(`/api/admin/doctors/${userId}/verify`, { status: 'REJECTED', catatan: reason });
+      await api.post(`/api/admin/users/${userId}/status`, { aktif: false, alasan: reason });
+      return { ok: true, message: `Verifikasi STR ${nama} ditolak dan akun dinonaktifkan.` };
+    }
+    throw err;
+  }
+}
+
+export async function deactivateStaffAccount(
+  userId: number,
+  nama: string,
+  alasan?: string
+): Promise<AdminStaffActionResponse> {
+  const reason = alasan?.trim() || 'Dinonaktifkan oleh Admin';
+  try {
+    return await api.post<AdminStaffActionResponse>(`/api/admin/staff/${userId}/deactivate`, {
+      alasan: alasan?.trim() || undefined,
+    });
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) {
+      await api.post(`/api/admin/users/${userId}/status`, { aktif: false, alasan: reason });
+      return { ok: true, message: `Akun ${nama} berhasil dinonaktifkan.` };
+    }
+    throw err;
+  }
+}

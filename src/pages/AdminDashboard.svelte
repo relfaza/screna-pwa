@@ -3,6 +3,7 @@
   import AdminSidebar, { type AdminSection } from '../components/admin/AdminSidebar.svelte';
   import AdminTopbar from '../components/admin/AdminTopbar.svelte';
   import OperationalSummary from '../components/admin/OperationalSummary.svelte';
+  import UserManagement from '../components/admin/UserManagement.svelte';
   import { errorMessage } from '../lib/api';
   import { clearLastAdminAudit, recordAdminLogoutAudit } from '../lib/adminAuth';
   import { fetchAdminOverview, type AdminOperationalOverview } from '../lib/adminOverview';
@@ -18,11 +19,7 @@
   let loading = $state(true);
   let error = $state<string | null>(null);
 
-  const placeholderMeta: Record<Exclude<AdminSection, 'ringkasan'>, { title: string; desc: string }> = {
-    pengguna: {
-      title: 'Manajemen Pengguna',
-      desc: 'Pengelolaan akun pengguna dan verifikasi dokter pakar akan diisi pada tahap berikutnya.',
-    },
+  const placeholderMeta: Record<Exclude<AdminSection, 'ringkasan' | 'pengguna'>, { title: string; desc: string }> = {
     kb: {
       title: 'Basis Pengetahuan',
       desc: 'Pemantauan versi basis pengetahuan dan status publikasi aturan klinis akan diisi pada tahap berikutnya.',
@@ -94,6 +91,8 @@
     <div class="dashboard-content">
       {#if activeSection === 'ringkasan'}
         <OperationalSummary {overview} {loading} {error} onRetry={loadOverview} />
+      {:else if activeSection === 'pengguna'}
+        <UserManagement {searchQuery} onDataChanged={() => void loadOverview()} />
       {:else}
         {@const meta = placeholderMeta[activeSection]}
         <section class="placeholder-section" aria-labelledby="section-placeholder-title">
