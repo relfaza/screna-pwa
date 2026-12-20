@@ -15,7 +15,7 @@ healio-web/
 ├─ server/            # API Elysia
 │  ├─ index.ts        # Entry: Bun (app.listen) atau Node (jembatan http)
 │  ├─ app.ts          # createApp() — dipakai server & tes (app.handle)
-│  ├─ routes/         # auth, adminAuth, adminOverview, adminUsers, adminKnowledgeBase, adminAuditLog, screening, sharing, admin, kb
+│  ├─ routes/         # auth, adminAuth, adminOverview, adminUsers, adminKnowledgeBase, adminAuditLog, pakarAuth, screening, sharing, admin, kb
 │  ├─ services/       # kbService (tata kelola versi KB), sessionService
 │  └─ db/             # schema.pg.sql, client (pg | PGlite), seed
 ├─ src/               # Frontend Svelte 5 (router hash, tanpa dependensi tambahan)
@@ -97,12 +97,12 @@ pasien yang mencoba masuk di web diarahkan ke aplikasi. Atur tautan unduhan APK 
 |---|---|---|
 | GET | `/api/health`, `/api/kb`, `/kb/knowledge_base.json`, `/kb/version.json` | publik |
 | POST | `/api/screening/infer` | publik |
-| POST | `/api/auth/register`, `/api/auth/login`, `/api/admin/auth/login`, `/api/admin/auth/logout` · GET `/api/auth/me` · PATCH `/api/users/me` | — |
+| POST | `/api/auth/register`, `/api/auth/login`, `/api/admin/auth/login`, `/api/admin/auth/logout`, `/api/pakar/auth/(login\|register\|resubmit-str\|forgot-password\|reset-password\|logout)` · GET `/api/auth/me` · PATCH `/api/users/me` | — |
 | GET/POST/DELETE | `/api/screenings[/:id]` | pasien |
 | GET | `/api/doctors` | masuk |
 | GET/POST | `/api/shares`, `/api/shares/:id/revoke` | pasien |
 | GET/POST | `/api/doctor/inbox`, `/api/doctor/shares/:token[/note]` | dokter terverifikasi |
-| GET/POST | `/api/admin/overview`, `/api/admin/staff[/:id/(approve-str\|reject-str\|deactivate)]`, `/api/admin/knowledge-base[/regression\|/:code/publish]`, `/api/admin/audit-logs[/export]`, `/api/admin/stats`, `/api/admin/users[/:id/status]`, `/api/admin/doctors[/:id/verify]`, `/api/admin/audit` | admin |
+| GET/POST | `/api/admin/overview`, `/api/admin/staff[/:id/(approve-str\|reject-str\|deactivate\|activate)]`, `/api/admin/knowledge-base[/regression\|/:code/publish]`, `/api/admin/audit-logs[/export]`, `/api/admin/stats`, `/api/admin/users[/:id/status]`, `/api/admin/doctors[/:id/verify]`, `/api/admin/audit` | admin |
 | GET | `/api/kb-admin/versions[/:v]` | admin / pakar |
 | POST | `/api/kb-admin/versions` (buat draf) | pakar |
 | POST/PUT/DELETE | `/api/kb-admin/versions/:v/rules[/:code]` | pakar |
@@ -134,6 +134,7 @@ Pengembangan antarmuka web **Screna** dilakukan secara aditif tanpa mengubah hal
   - `POST /api/admin/staff/:userId/approve-str` — menyetujui STR, mengaktifkan akun, dan mencatat `"Menyetujui Verifikasi STR"` ke `log_audit`.
   - `POST /api/admin/staff/:userId/reject-str` — menolak STR, menonaktifkan akun, dan mencatat `"Menolak Verifikasi STR"` ke `log_audit`.
   - `POST /api/admin/staff/:userId/deactivate` — menonaktifkan akun aktif (mencegah admin menonaktifkan akunnya sendiri) dan mencatat `"Menonaktifkan Akun"` ke `log_audit`.
+  - `POST /api/admin/staff/:userId/activate` — mengaktifkan kembali akun `Nonaktif` sambil mempertahankan `status_verifikasi` STR sebelumnya serta mencatat `"Mengaktifkan Kembali Akun"` ke `log_audit`.
 
 ### Tahap 4: Basis Pengetahuan (Uji Regresi & Publikasi Versi)
 - **Komponen UI (`src/components/admin/KnowledgeBase.svelte`):** terintegrasi pada menu sidebar **Basis Pengetahuan** dan pencarian Top Bar (`nama penyakit` atau `nomor versi`), menampilkan 5 kartu kondisi pencernaan utama (**GERD**, **Gastritis**, **Diare Akut**, **Konstipasi**, **Apendisitis Akut**) beserta versi, ringkasan aturan aktif, badge status (`Tervalidasi`, `Terbit`, `Draf`), tombol **Jalankan Uji Regresi** + ringkasan hasil uji (kasus uji lulus, akurasi triase ≥ 90%, sensitivitas *red flag* 100%), serta tombol **Publikasikan Versi** yang hanya aktif untuk status `Tervalidasi` (nonaktif untuk `Draf` dan `Terbit`, tanpa form edit konten klinis).
@@ -147,3 +148,15 @@ Pengembangan antarmuka web **Screna** dilakukan secara aditif tanpa mengubah hal
 - **Endpoint & Ekspor CSV (`server/routes/adminAuditLog.ts` + fallback `src/lib/adminAuditLog.ts`):**
   - `GET /api/admin/audit-logs` — membaca tabel `log_audit` yang sama dengan Tahap 1–4 dengan filter kategori aktivitas, pencarian, sorting waktu, dan paginasi.
   - `GET /api/admin/audit-logs/export` — menghasilkan file CSV ber-header `Pelaku,Aksi,Entitas,Waktu` dengan *escaping* koma/tanda kutip yang aman sesuai filter aktif dan mengunduhnya sebagai `screna-log-audit-YYYYMMDD.csv`.
+
+### Portal Pakar — Tahap 1: Login Terpadu, Registrasi (STR), Lupa Kata Sandi & Status Verifikasi STR
+- **Halaman Login Terpadu (Admin & Pakar):** `/` (`http://localhost:3000`, sekaligus alias `#/admin/login` dan `#/pakar/login` via `src/pages/AdminLogin.svelte`) — satu halaman login Screna untuk Admin dan Pakar. Masuk dengan akun **Admin** otomatis mengarah ke `#/admin/dasbor` (*Dashboard Admin*), masuk dengan akun **Pakar Terverifikasi** otomatis mengarah ke `#/pakar/dasbor` (*Dasbor Pakar*), sedangkan **Pakar Pending** dan **Pakar Ditolak** menampilkan layar status STR (**Menunggu Verifikasi** oranye / **Ditolak** merah + form **Unggah Ulang STR**).
+- **Route Portal Pakar Lainnya:**
+  - `#/pakar/daftar` (`src/pages/PakarRegister.svelte`) — Form Registrasi Pakar (data akun + data klinis STR + unggah dokumen STR + persetujuan kebijakan privasi) yang tersimpan sebagai `Menunggu Verifikasi` dan langsung sinkron dengan Manajemen Pengguna di Portal Admin.
+  - `#/pakar/lupa-sandi` (`src/pages/PakarForgotPassword.svelte`) — Alur 2 tahap pemulihan kata sandi Pakar (kirim kode reset berbatas waktu + atur kata sandi baru).
+  - `#/pakar/dasbor` (`src/pages/PakarDashboardPlaceholder.svelte`, terproteksi peran `dokter` terverifikasi) — Halaman placeholder *"Dasbor Pakar — Berhasil Login"* menampilkan nama Pakar, nomor STR, dan tombol **Keluar**.
+- **Endpoint (`server/routes/pakarAuth.ts`):** `POST /api/pakar/auth/login`, `/register`, `/resubmit-str`, `/forgot-password`, `/reset-password`, dan `/logout` dengan pencatatan `log_audit`.
+- **Akun uji Pakar (3 status STR, sandi `Healio123!`):**
+  - Terverifikasi: `sari@healio.id` (`0812000002`)
+  - Pending: `hendra@healio.id` (`0812000003`)
+  - Ditolak: `ratna@screna.id` (`0812000009`)

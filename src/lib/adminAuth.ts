@@ -1,4 +1,5 @@
 import type { AuthResponse } from '../../shared/api';
+import type { PakarSummary } from './pakarAuth';
 import { ApiError, api } from './api';
 
 export interface AdminLoginAudit {
@@ -8,9 +9,21 @@ export interface AdminLoginAudit {
   waktu: string;
 }
 
-export interface AdminLoginResponse extends AuthResponse {
-  auditLog: AdminLoginAudit;
-}
+export type AdminLoginResponse =
+  | (AuthResponse & {
+      status: 'VERIFIED';
+      auditLog: AdminLoginAudit;
+    })
+  | {
+      status: 'PENDING';
+      pakar: PakarSummary;
+    }
+  | {
+      status: 'REJECTED';
+      alasanPenolakan: string;
+      resubmitToken: string;
+      pakar: PakarSummary;
+    };
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_RE = /^\+?\d{9,15}$/;
@@ -22,7 +35,7 @@ export function validateAdminIdentity(raw: string): string | null {
   if (!value) return 'Email atau nomor HP wajib diisi.';
 
   if (/[A-Za-z@]/.test(value)) {
-    return EMAIL_RE.test(value) ? null : 'Format email tidak valid. Contoh: admin@healio.id';
+    return EMAIL_RE.test(value) ? null : 'Format email tidak valid. Contoh: admin@screna.id';
   }
 
   const compact = value.replace(/[\s\-().]/g, '');
@@ -35,10 +48,12 @@ export function validateAdminIdentity(raw: string): string | null {
 export async function loginAdmin(identitas: string, password: string): Promise<AdminLoginResponse> {
   const trimmed = identitas.trim();
   try {
-    return await api.post<AdminLoginResponse>('/api/admin/auth/login', {
+    const res = await api.post<AdminLoginResponse>('/api/admin/auth/login', {
       identitas: trimmed,
       password,
     });
+    if ('status' in res) return res;
+    return { ...(res as AuthResponse & { auditLog: AdminLoginAudit }), status: 'VERIFIED' };
   } catch (err) {
     // Fallback ke endpoint auth bawaan (/api/auth/login) bila proses server API belum di-restart.
     if (err instanceof ApiError && err.status === 404) {
@@ -51,8 +66,41 @@ export async function loginAdmin(identitas: string, password: string): Promise<A
         if (res.user.peran !== 'admin' && res.user.peran !== 'dokter') {
           throw new ApiError(401, 'Email/No. HP atau kata sandi salah');
         }
+        if (res.user.peran === 'dokter' && res.user.statusVerifikasi === 'PENDING') {
+          return {
+            status: 'PENDING',
+            pakar: {
+              id: res.user.id,
+              nama: res.user.nama,
+              email: res.user.email,
+              noHp: res.user.noHp,
+              nomorStr: res.user.nomorStr ?? null,
+              spesialisasi: res.user.spesialisasi ?? null,
+              instansi: res.user.instansi ?? null,
+              statusVerifikasi: 'PENDING',
+            },
+          };
+        }
+        if (res.user.peran === 'dokter' && res.user.statusVerifikasi === 'REJECTED') {
+          return {
+            status: 'REJECTED',
+            alasanPenolakan: 'Verifikasi STR ditolak oleh Admin. Silakan unggah ulang dokumen STR Anda.',
+            resubmitToken: '',
+            pakar: {
+              id: res.user.id,
+              nama: res.user.nama,
+              email: res.user.email,
+              noHp: res.user.noHp,
+              nomorStr: res.user.nomorStr ?? null,
+              spesialisasi: res.user.spesialisasi ?? null,
+              instansi: res.user.instansi ?? null,
+              statusVerifikasi: 'REJECTED',
+            },
+          };
+        }
         return {
           ...res,
+          status: 'VERIFIED',
           auditLog: {
             pelaku: res.user.nama,
             aksi: res.user.peran === 'admin' ? 'Login Admin' : 'Login Pakar',

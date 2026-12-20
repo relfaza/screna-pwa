@@ -29,7 +29,7 @@
 
   $effect(() => {
     if (session.ready && (!session.user || session.user.peran !== 'admin')) {
-      go('/admin/login');
+      go('/');
     }
   });
 
@@ -58,7 +58,7 @@
       clearAuth();
       clearLastAdminAudit();
       loggingOut = false;
-      go('/admin/login');
+      go('/');
     }
   }
 </script>

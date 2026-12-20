@@ -187,3 +187,15 @@ export async function deactivateStaffAccount(
     throw err;
   }
 }
+
+export async function activateStaffAccount(userId: number, nama: string): Promise<AdminStaffActionResponse> {
+  try {
+    return await api.post<AdminStaffActionResponse>(`/api/admin/staff/${userId}/activate`, {});
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) {
+      await api.post(`/api/admin/users/${userId}/status`, { aktif: true });
+      return { ok: true, message: `Akun ${nama} berhasil diaktifkan kembali.` };
+    }
+    throw err;
+  }
+}

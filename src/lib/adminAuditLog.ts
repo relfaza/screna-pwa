@@ -76,6 +76,7 @@ function classifyCategory(aksi: string): AuditActivityCategory {
   }
   if (
     lower.includes('menonaktifkan akun') ||
+    lower.includes('mengaktifkan kembali akun') ||
     lower.includes('mengaktifkan akun') ||
     lower.includes('akun_nonaktifkan') ||
     lower.includes('akun_aktifkan') ||

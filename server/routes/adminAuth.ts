@@ -1,8 +1,10 @@
 import { Elysia, t } from 'elysia';
 import type { AppContext } from '../context';
 import type { AuthResponse } from '../../shared/api';
+import type { DoctorVerificationStatus } from '../../shared/types';
 import { loadUserProfile, signAuthToken, verifyPassword, writeAuditLog } from '../lib/auth';
 import { badRequest, clientIp, HttpError, requireUser } from '../lib/http';
+import { ensurePakarSetup, signResubmitToken, type PakarSummary } from './pakarAuth';
 import {
   findUserByIdentity,
   lockedError,
@@ -23,9 +25,21 @@ export interface AdminLoginAuditSummary {
   waktu: string;
 }
 
-export interface AdminAuthResponse extends AuthResponse {
-  auditLog: AdminLoginAuditSummary;
-}
+export type AdminAuthResponse =
+  | (AuthResponse & {
+      status: 'VERIFIED';
+      auditLog: AdminLoginAuditSummary;
+    })
+  | {
+      status: 'PENDING';
+      pakar: PakarSummary;
+    }
+  | {
+      status: 'REJECTED';
+      alasanPenolakan: string;
+      resubmitToken: string;
+      pakar: PakarSummary;
+    };
 
 function validateIdentityFormat(raw: string): string | null {
   const value = raw.trim();
@@ -41,6 +55,8 @@ export const adminAuthRoutes = ({ db }: AppContext) =>
   new Elysia({ prefix: '/api/admin/auth' }).post(
     '/login',
     async ({ body, headers }): Promise<AdminAuthResponse> => {
+      await ensurePakarSetup(db);
+
       const rawIdentity = body.identitas.trim();
       const formatError = validateIdentityFormat(rawIdentity);
       if (formatError) throw badRequest(formatError);
@@ -80,7 +96,71 @@ export const adminAuthRoutes = ({ db }: AppContext) =>
         throw new HttpError(401, INVALID_ADMIN_CREDENTIALS);
       }
 
+      await resetLoginFailures(db, identity.key);
+
       const user = (await loadUserProfile(db, row.id))!;
+
+      // Pengecekan status verifikasi STR khusus untuk akun Pakar (dokter)
+      if (user.peran === 'dokter') {
+        const docMeta = await db.query<{
+          status_verifikasi: DoctorVerificationStatus;
+          catatan_verifikasi: string | null;
+          alasan_nonaktif: string | null;
+        }>(
+          `SELECT pd.status_verifikasi, pd.catatan_verifikasi, u.alasan_nonaktif
+           FROM users u LEFT JOIN profil_dokter pd ON pd.user_id = u.id
+           WHERE u.id = $1`,
+          [row.id]
+        );
+        const meta = docMeta.rows[0];
+        const statusVerifikasi: DoctorVerificationStatus = meta?.status_verifikasi ?? user.statusVerifikasi ?? 'PENDING';
+        const pakar: PakarSummary = {
+          id: user.id,
+          nama: user.nama,
+          email: user.email,
+          noHp: user.noHp,
+          nomorStr: user.nomorStr ?? null,
+          spesialisasi: user.spesialisasi ?? null,
+          instansi: user.instansi ?? null,
+          statusVerifikasi,
+        };
+
+        if (statusVerifikasi === 'PENDING') {
+          await writeAuditLog(db, {
+            userId: user.id,
+            peran: user.peran,
+            aksi: 'Login Pakar (Menunggu Verifikasi)',
+            entitas: 'Sistem',
+            entitasId: user.id,
+            detail: `${user.nama} mencoba masuk — status STR masih Menunggu Verifikasi`,
+            ip,
+          });
+          return { status: 'PENDING', pakar };
+        }
+
+        if (statusVerifikasi === 'REJECTED') {
+          const alasanPenolakan =
+            meta?.catatan_verifikasi?.trim() ||
+            meta?.alasan_nonaktif?.trim() ||
+            'Verifikasi STR ditolak oleh Admin. Silakan unggah ulang dokumen STR Anda.';
+          await writeAuditLog(db, {
+            userId: user.id,
+            peran: user.peran,
+            aksi: 'Login Pakar (STR Ditolak)',
+            entitas: 'Sistem',
+            entitasId: user.id,
+            detail: `${user.nama} mencoba masuk — status STR Ditolak`,
+            ip,
+          });
+          return {
+            status: 'REJECTED',
+            alasanPenolakan,
+            resubmitToken: signResubmitToken(user.id),
+            pakar,
+          };
+        }
+      }
+
       if (user.aktif === false) {
         await writeAuditLog(db, {
           userId: user.id,
@@ -91,10 +171,8 @@ export const adminAuthRoutes = ({ db }: AppContext) =>
           detail: 'Login ditolak: akun dinonaktifkan',
           ip,
         });
-        throw new HttpError(403, 'Akun Anda sedang dinonaktifkan. Hubungi administrator sistem.');
+        throw new HttpError(403, 'Akun Anda sedang dinonaktifkan. Silakan hubungi Admin.');
       }
-
-      await resetLoginFailures(db, identity.key);
 
       const waktu = new Date().toISOString();
       const aksi: 'Login Admin' | 'Login Pakar' = user.peran === 'admin' ? 'Login Admin' : 'Login Pakar';
@@ -110,6 +188,7 @@ export const adminAuthRoutes = ({ db }: AppContext) =>
 
       const tokenVersi = Number(row.token_versi ?? 0);
       return {
+        status: 'VERIFIED',
         token: signAuthToken({ userId: user.id, peran: user.peran, tv: tokenVersi }),
         user,
         auditLog: {

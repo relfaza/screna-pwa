@@ -273,4 +273,39 @@ export const adminUsersRoutes = ({ db }: AppContext) =>
           alasan: t.Optional(t.String({ maxLength: 300 })),
         }),
       }
-    );
+    )
+    .post('/:userId/activate', async ({ headers, params }) => {
+      const admin = await requireUser(db, headers, { roles: ['admin'] });
+      const userId = parseIntParam(params.userId, 'ID pengguna');
+
+      const target = await loadStaffItem(db, userId, admin.id);
+      if (!target) throw notFound('Akun staf tidak ditemukan.');
+
+      if (target.peran === 'dokter' && target.statusVerifikasi === 'REJECTED') {
+        throw badRequest(
+          'Akun dengan status STR Ditolak tidak dapat diaktifkan langsung sebelum Pakar mengunggah ulang dan STR diverifikasi.'
+        );
+      }
+
+      await db.transaction(async (tx) => {
+        // Status verifikasi STR pada profil_dokter dipertahankan sebagaimana sebelumnya.
+        await tx.query('UPDATE users SET aktif = TRUE, alasan_nonaktif = NULL WHERE id = $1', [userId]);
+
+        await writeAuditLog(tx, {
+          userId: admin.id,
+          peran: admin.peran,
+          aksi: 'Mengaktifkan Kembali Akun',
+          entitas: target.nama,
+          entitasId: userId,
+          detail: `Pelaku: ${admin.nama} — Mengaktifkan kembali akun ${target.nama} (${target.peran === 'dokter' ? 'Pakar' : 'Admin'})`,
+          ip: clientIp(headers),
+        });
+      });
+
+      const updated = (await loadStaffItem(db, userId, admin.id))!;
+      return {
+        ok: true,
+        item: updated,
+        message: `Akun ${updated.nama} berhasil diaktifkan kembali.`,
+      };
+    });

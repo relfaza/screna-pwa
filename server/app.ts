@@ -12,6 +12,7 @@ import { adminOverviewRoutes } from './routes/adminOverview';
 import { adminUsersRoutes } from './routes/adminUsers';
 import { adminKnowledgeBaseRoutes } from './routes/adminKnowledgeBase';
 import { adminAuditLogRoutes } from './routes/adminAuditLog';
+import { pakarAuthRoutes } from './routes/pakarAuth';
 import { kbRoutes } from './routes/kb';
 
 const isBun = typeof (globalThis as { Bun?: unknown }).Bun !== 'undefined';
@@ -59,6 +60,7 @@ export function createApp(ctx: AppContext) {
     .use(adminUsersRoutes(ctx))
     .use(adminKnowledgeBaseRoutes(ctx))
     .use(adminAuditLogRoutes(ctx))
+    .use(pakarAuthRoutes(ctx))
     .get('/api/*', ({ set }) => {
       set.status = 404;
       return { error: 'Endpoint tidak ditemukan.' };

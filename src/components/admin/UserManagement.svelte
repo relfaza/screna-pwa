@@ -1,6 +1,7 @@
 <script lang="ts">
   import { errorMessage } from '../../lib/api';
   import {
+    activateStaffAccount,
     approveStaffStr,
     deactivateStaffAccount,
     fetchAdminStaff,
@@ -13,6 +14,7 @@
   type ConfirmModalState =
     | { kind: 'reject'; user: AdminStaffItem }
     | { kind: 'deactivate'; user: AdminStaffItem }
+    | { kind: 'activate'; user: AdminStaffItem }
     | null;
 
   interface Props {
@@ -120,7 +122,7 @@
     }
   }
 
-  function openConfirm(kind: 'reject' | 'deactivate', user: AdminStaffItem) {
+  function openConfirm(kind: 'reject' | 'deactivate' | 'activate', user: AdminStaffItem) {
     modalReason = '';
     confirmModal = { kind, user };
   }
@@ -141,7 +143,9 @@
       const res =
         kind === 'reject'
           ? await rejectStaffStr(user.id, user.nama, modalReason)
-          : await deactivateStaffAccount(user.id, user.nama, modalReason);
+          : kind === 'deactivate'
+            ? await deactivateStaffAccount(user.id, user.nama, modalReason)
+            : await activateStaffAccount(user.id, user.nama);
       notice = res.message;
       confirmModal = null;
       modalReason = '';
@@ -411,8 +415,17 @@
                         Nonaktifkan akun
                       </button>
                     {/if}
+                  {:else if item.statusAkun === 'Nonaktif' && item.statusVerifikasi !== 'REJECTED'}
+                    <button
+                      type="button"
+                      class="btn-activate-outline"
+                      disabled={busyUserId === item.id}
+                      onclick={() => openConfirm('activate', item)}
+                    >
+                      Aktifkan kembali
+                    </button>
                   {:else}
-                    <span class="inactive-note">Tidak aktif</span>
+                    <span class="inactive-note">STR ditolak</span>
                   {/if}
                 </td>
               </tr>
@@ -479,7 +492,13 @@
     >
       <div class="modal-head">
         <h3 id="confirm-modal-title">
-          {confirmModal.kind === 'reject' ? 'Tolak Verifikasi STR' : 'Nonaktifkan Akun Staf'}
+          {#if confirmModal.kind === 'reject'}
+            Tolak Verifikasi STR
+          {:else if confirmModal.kind === 'deactivate'}
+            Nonaktifkan Akun Staf
+          {:else}
+            Aktifkan Kembali Akun
+          {/if}
         </h3>
         <button
           type="button"
@@ -496,38 +515,53 @@
         {#if confirmModal.kind === 'reject'}
           Apakah Anda yakin menolak verifikasi <strong>STR {confirmModal.user.nomorStr ?? '-'}</strong> milik
           <strong>{confirmModal.user.nama}</strong>? Status verifikasi akan menjadi <strong>Ditolak</strong> dan akun tidak dapat digunakan.
-        {:else}
+        {:else if confirmModal.kind === 'deactivate'}
           Apakah Anda yakin menonaktifkan akun <strong>{confirmModal.user.nama}</strong> ({confirmModal.user.peran === 'dokter' ? 'Pakar' : 'Admin'})?
           Sesi aktif akun ini akan segera dihentikan.
+        {:else}
+          Apakah Anda yakin mengaktifkan kembali akun <strong>{confirmModal.user.nama}</strong> ({confirmModal.user.peran === 'dokter' ? 'Pakar' : 'Admin'})?
+          {#if confirmModal.user.peran === 'dokter'}
+            Status verifikasi STR sebelumnya tetap dipertahankan dan akun dapat masuk kembali.
+          {:else}
+            Akun dapat langsung masuk kembali ke Portal Admin Screna.
+          {/if}
         {/if}
       </p>
 
-      <label class="modal-field">
-        <span>
-          {confirmModal.kind === 'reject' ? 'Alasan penolakan (opsional)' : 'Alasan penonaktifan (opsional)'}
-        </span>
-        <textarea
-          rows="3"
-          maxlength="300"
-          placeholder={confirmModal.kind === 'reject'
-            ? 'Contoh: Nomor STR tidak sesuai atau sudah kedaluwarsa'
-            : 'Contoh: Staf sudah tidak bertugas di instansi'}
-          bind:value={modalReason}
-          disabled={modalBusy}
-        ></textarea>
-      </label>
+      {#if confirmModal.kind !== 'activate'}
+        <label class="modal-field">
+          <span>
+            {confirmModal.kind === 'reject' ? 'Alasan penolakan (opsional)' : 'Alasan penonaktifan (opsional)'}
+          </span>
+          <textarea
+            rows="3"
+            maxlength="300"
+            placeholder={confirmModal.kind === 'reject'
+              ? 'Contoh: Nomor STR tidak sesuai atau sudah kedaluwarsa'
+              : 'Contoh: Staf sudah tidak bertugas di instansi'}
+            bind:value={modalReason}
+            disabled={modalBusy}
+          ></textarea>
+        </label>
+      {/if}
 
       <div class="modal-actions">
         <button type="button" class="btn-cancel" disabled={modalBusy} onclick={closeConfirm}>Batal</button>
-        <button type="button" class="btn-danger-solid" disabled={modalBusy} onclick={submitConfirm}>
-          {#if modalBusy}
-            Memproses...
-          {:else if confirmModal.kind === 'reject'}
-            Tolak STR
-          {:else}
-            Nonaktifkan Akun
-          {/if}
-        </button>
+        {#if confirmModal.kind === 'activate'}
+          <button type="button" class="btn-activate-solid" disabled={modalBusy} onclick={submitConfirm}>
+            {modalBusy ? 'Mengaktifkan...' : 'Aktifkan Kembali'}
+          </button>
+        {:else}
+          <button type="button" class="btn-danger-solid" disabled={modalBusy} onclick={submitConfirm}>
+            {#if modalBusy}
+              Memproses...
+            {:else if confirmModal.kind === 'reject'}
+              Tolak STR
+            {:else}
+              Nonaktifkan Akun
+            {/if}
+          </button>
+        {/if}
       </div>
     </div>
   </div>
@@ -868,8 +902,24 @@
     background: #fdecea;
   }
 
+  .btn-activate-outline {
+    border: 1.5px solid #0e7c7b;
+    background: #ffffff;
+    color: #0e7c7b;
+    border-radius: 8px;
+    padding: 0.45rem 0.85rem;
+    font: 600 0.82rem/1 var(--screna-font, 'Inter', 'Poppins', sans-serif);
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+  }
+
+  .btn-activate-outline:hover:not(:disabled) {
+    background: #e6f4f3;
+  }
+
   .btn-approve:disabled,
-  .btn-danger-outline:disabled {
+  .btn-danger-outline:disabled,
+  .btn-activate-outline:disabled {
     opacity: 0.6;
     cursor: not-allowed;
   }
@@ -1188,8 +1238,23 @@
     background: #a51f1f;
   }
 
+  .btn-activate-solid {
+    border: none;
+    background: #0e7c7b;
+    color: #ffffff;
+    border-radius: 9px;
+    padding: 0.62rem 1.1rem;
+    font: 600 0.86rem/1 var(--screna-font, 'Inter', 'Poppins', sans-serif);
+    cursor: pointer;
+  }
+
+  .btn-activate-solid:hover:not(:disabled) {
+    background: #0b6362;
+  }
+
   .btn-cancel:disabled,
-  .btn-danger-solid:disabled {
+  .btn-danger-solid:disabled,
+  .btn-activate-solid:disabled {
     opacity: 0.6;
     cursor: not-allowed;
   }
