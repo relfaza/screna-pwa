@@ -248,14 +248,14 @@
                 <svg class="sort-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                   <path
                     d="M5.5 6.25L8 3.75L10.5 6.25"
-                    stroke={sort === 'nama_asc' ? '#0E7C7B' : '#9AA5B1'}
+                    stroke={sort === 'nama_asc' ? '#0A7F9D' : '#9AA5B1'}
                     stroke-width="1.6"
                     stroke-linecap="round"
                     stroke-linejoin="round"
                   />
                   <path
                     d="M5.5 9.75L8 12.25L10.5 9.75"
-                    stroke={sort === 'nama_desc' ? '#0E7C7B' : '#9AA5B1'}
+                    stroke={sort === 'nama_desc' ? '#0A7F9D' : '#9AA5B1'}
                     stroke-width="1.6"
                     stroke-linecap="round"
                     stroke-linejoin="round"
@@ -611,7 +611,7 @@
     margin: 0 0 0.25rem;
     font-size: 1.15rem;
     font-weight: 700;
-    color: #1f2933;
+    color: #0f172a;
     letter-spacing: -0.01em;
     font-family: var(--screna-font, 'Inter', 'Poppins', sans-serif);
   }
@@ -619,7 +619,7 @@
   .section-copy p {
     margin: 0;
     font-size: 0.88rem;
-    color: #616e7c;
+    color: #475569;
   }
 
   .section-controls {
@@ -633,7 +633,7 @@
     display: inline-flex;
     align-items: center;
     background: #eef2f6;
-    border: 1px solid #dce3ea;
+    border: 1px solid #dce7ec;
     border-radius: 9px;
     padding: 3px;
     gap: 2px;
@@ -653,13 +653,13 @@
   }
 
   .state-toggle button:hover {
-    color: #1f2933;
+    color: #0f172a;
   }
 
   .state-toggle button.active {
     background: #ffffff;
-    color: #0e7c7b;
-    box-shadow: 0 1px 2px rgba(31, 41, 51, 0.1);
+    color: #0a7f9d;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.1);
   }
 
   .toast {
@@ -680,7 +680,7 @@
   }
 
   .toast.danger {
-    background: #fdecea;
+    background: #fef2f2;
     border: 1px solid #f5c6cb;
     color: #c62828;
   }
@@ -719,10 +719,10 @@
 
   .table-card {
     background: #ffffff;
-    border: 1px solid #e4e9ef;
+    border: 1px solid #e2ecf0;
     border-radius: 14px;
     overflow: hidden;
-    box-shadow: 0 1px 3px rgba(31, 41, 51, 0.03);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
   }
 
   .table-scroll {
@@ -743,7 +743,7 @@
     text-transform: uppercase;
     letter-spacing: 0.03em;
     padding: 0.85rem 1.15rem;
-    border-bottom: 1px solid #e4e9ef;
+    border-bottom: 1px solid #e2ecf0;
     white-space: nowrap;
   }
 
@@ -751,7 +751,7 @@
     padding: 0.95rem 1.15rem;
     border-bottom: 1px solid #eef2f6;
     vertical-align: middle;
-    color: #1f2933;
+    color: #0f172a;
   }
 
   .staff-table tbody tr:last-child td {
@@ -759,7 +759,7 @@
   }
 
   .staff-table tbody tr:hover td {
-    background: #fafcfd;
+    background: #f0fafc;
   }
 
   .col-actions {
@@ -781,7 +781,7 @@
   }
 
   .sort-btn:hover {
-    color: #0e7c7b;
+    color: #0a7f9d;
   }
 
   .sort-icon {
@@ -798,13 +798,13 @@
 
   .user-name {
     font-weight: 700;
-    color: #1f2933;
+    color: #0f172a;
     line-height: 1.3;
   }
 
   .user-email {
     font-size: 0.82rem;
-    color: #616e7c;
+    color: #475569;
   }
 
   .role-badge {
@@ -824,8 +824,8 @@
   }
 
   .role-badge.pakar {
-    background: #e6f4f3;
-    color: #0e7c7b;
+    background: #e6f5f9;
+    color: #0a7f9d;
   }
 
   .role-badge.admin {
@@ -880,7 +880,7 @@
 
   .status-badge.rejected,
   .account-badge.nonaktif {
-    background: #fdecea;
+    background: #fef2f2;
     color: #c62828;
     border: 1px solid #f5c6cb;
   }
@@ -898,8 +898,8 @@
   }
 
   .btn-approve {
-    border: 1px solid #0e7c7b;
-    background: #0e7c7b;
+    border: 1px solid #0a7f9d;
+    background: #0a7f9d;
     color: #ffffff;
     border-radius: 8px;
     padding: 0.45rem 0.85rem;
@@ -909,7 +909,7 @@
   }
 
   .btn-approve:hover:not(:disabled) {
-    background: #0b6362;
+    background: #086982;
   }
 
   .btn-danger-outline {
@@ -924,13 +924,13 @@
   }
 
   .btn-danger-outline:hover:not(:disabled) {
-    background: #fdecea;
+    background: #fef2f2;
   }
 
   .btn-activate-outline {
-    border: 1.5px solid #0e7c7b;
+    border: 1.5px solid #0a7f9d;
     background: #ffffff;
-    color: #0e7c7b;
+    color: #0a7f9d;
     border-radius: 8px;
     padding: 0.45rem 0.85rem;
     font: 600 0.82rem/1 var(--screna-font, 'Inter', 'Poppins', sans-serif);
@@ -939,7 +939,7 @@
   }
 
   .btn-activate-outline:hover:not(:disabled) {
-    background: #e6f4f3;
+    background: #e6f5f9;
   }
 
   .btn-approve:disabled,
@@ -950,8 +950,8 @@
   }
 
   .btn-self-disabled {
-    border: 1px solid #dce3ea;
-    background: #f5f7fa;
+    border: 1px solid #dce7ec;
+    background: #f5f9fa;
     color: #7b8794;
     border-radius: 8px;
     padding: 0.45rem 0.85rem;
@@ -981,7 +981,7 @@
     height: 46px;
     border-radius: 12px;
     background: #f1f5f9;
-    color: #616e7c;
+    color: #475569;
     display: grid;
     place-items: center;
     margin-bottom: 0.25rem;
@@ -996,22 +996,22 @@
     margin: 0;
     font-size: 1rem;
     font-weight: 700;
-    color: #1f2933;
+    color: #0f172a;
     font-family: var(--screna-font, 'Inter', 'Poppins', sans-serif);
   }
 
   .empty-state p {
     margin: 0;
     font-size: 0.86rem;
-    color: #616e7c;
+    color: #475569;
     max-width: 44ch;
   }
 
   .reset-btn {
     margin-top: 0.5rem;
-    border: 1.5px solid #c9e2e1;
+    border: 1.5px solid #c2e4ed;
     background: #ffffff;
-    color: #0e7c7b;
+    color: #0a7f9d;
     border-radius: 8px;
     padding: 0.48rem 0.95rem;
     font: 600 0.82rem var(--screna-font, 'Inter', 'Poppins', sans-serif);
@@ -1019,8 +1019,8 @@
   }
 
   .reset-btn:hover {
-    background: #e6f4f3;
-    border-color: #0e7c7b;
+    background: #e6f5f9;
+    border-color: #0a7f9d;
   }
 
   .table-footer {
@@ -1031,12 +1031,12 @@
     flex-wrap: wrap;
     padding: 0.85rem 1.15rem;
     border-top: 1px solid #eef2f6;
-    background: #fafcfd;
+    background: #f0fafc;
   }
 
   .table-count {
     font-size: 0.82rem;
-    color: #616e7c;
+    color: #475569;
     font-weight: 500;
   }
 
@@ -1051,7 +1051,7 @@
     min-height: 34px;
     padding: 0.35rem 0.75rem;
     border-radius: 8px;
-    border: 1px solid #dce3ea;
+    border: 1px solid #dce7ec;
     background: #ffffff;
     color: #334e68;
     font: 600 0.8rem/1 var(--screna-font, 'Inter', 'Poppins', sans-serif);
@@ -1069,14 +1069,14 @@
 
   .page-btn:hover:not(:disabled),
   .page-num:hover:not(:disabled) {
-    background: #e6f4f3;
-    border-color: #0e7c7b;
-    color: #0e7c7b;
+    background: #e6f5f9;
+    border-color: #0a7f9d;
+    color: #0a7f9d;
   }
 
   .page-num.active {
-    background: #0e7c7b;
-    border-color: #0e7c7b;
+    background: #0a7f9d;
+    border-color: #0a7f9d;
     color: #ffffff;
   }
 
@@ -1150,7 +1150,7 @@
   .modal-overlay {
     position: fixed;
     inset: 0;
-    background: rgba(31, 41, 51, 0.45);
+    background: rgba(15, 23, 42, 0.45);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1164,7 +1164,7 @@
     background: #ffffff;
     border-radius: 16px;
     padding: 1.5rem;
-    box-shadow: 0 22px 50px rgba(31, 41, 51, 0.22);
+    box-shadow: 0 22px 50px rgba(15, 23, 42, 0.22);
     display: flex;
     flex-direction: column;
     gap: 1rem;
@@ -1181,14 +1181,14 @@
     margin: 0;
     font-size: 1.08rem;
     font-weight: 700;
-    color: #1f2933;
+    color: #0f172a;
     font-family: var(--screna-font, 'Inter', 'Poppins', sans-serif);
   }
 
   .modal-x {
     border: none;
     background: none;
-    color: #616e7c;
+    color: #475569;
     font-size: 1.4rem;
     line-height: 1;
     cursor: pointer;
@@ -1208,23 +1208,23 @@
     gap: 0.4rem;
     font-size: 0.84rem;
     font-weight: 600;
-    color: #1f2933;
+    color: #0f172a;
   }
 
   .modal-field textarea {
     min-height: 84px;
     padding: 0.65rem 0.85rem;
-    border: 1.5px solid #dce3ea;
+    border: 1.5px solid #dce7ec;
     border-radius: 10px;
     font: 400 0.88rem/1.45 var(--screna-font, 'Inter', 'Poppins', sans-serif);
-    color: #1f2933;
+    color: #0f172a;
     resize: vertical;
   }
 
   .modal-field textarea:focus {
     outline: none;
-    border-color: #0e7c7b;
-    box-shadow: 0 0 0 3px rgba(14, 124, 123, 0.14);
+    border-color: #0a7f9d;
+    box-shadow: 0 0 0 3px rgba(10, 127, 157, 0.14);
   }
 
   .modal-actions {
@@ -1236,7 +1236,7 @@
   }
 
   .btn-cancel {
-    border: 1px solid #dce3ea;
+    border: 1px solid #dce7ec;
     background: #ffffff;
     color: #52606d;
     border-radius: 9px;
@@ -1246,7 +1246,7 @@
   }
 
   .btn-cancel:hover:not(:disabled) {
-    background: #f5f7fa;
+    background: #f5f9fa;
   }
 
   .btn-danger-solid {
@@ -1265,7 +1265,7 @@
 
   .btn-activate-solid {
     border: none;
-    background: #0e7c7b;
+    background: #0a7f9d;
     color: #ffffff;
     border-radius: 9px;
     padding: 0.62rem 1.1rem;
@@ -1274,7 +1274,7 @@
   }
 
   .btn-activate-solid:hover:not(:disabled) {
-    background: #0b6362;
+    background: #086982;
   }
 
   .btn-cancel:disabled,

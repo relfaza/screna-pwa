@@ -106,13 +106,13 @@
 
 <style>
   .dashboard-shell {
-    --screna-primary: #0e7c7b;
-    --screna-primary-hover: #0b6362;
-    --screna-accent-bg: #e6f4f3;
-    --screna-page-bg: #f5f7fa;
+    --screna-primary: #0a7f9d;
+    --screna-primary-hover: #086982;
+    --screna-accent-bg: #e6f5f9;
+    --screna-page-bg: #f5f9fa;
     --screna-surface: #ffffff;
-    --screna-text: #1f2933;
-    --screna-text-secondary: #616e7c;
+    --screna-text: #0f172a;
+    --screna-text-secondary: #475569;
     --screna-font: 'Inter', 'Poppins', var(--font);
 
     min-height: 100vh;
@@ -141,7 +141,7 @@
 
   .dashboard-footer {
     background: #ffffff;
-    border-top: 1px solid #e4e9ef;
+    border-top: 1px solid #e2ecf0;
     padding: 0.95rem 2rem;
     display: flex;
     align-items: center;
@@ -149,7 +149,7 @@
     gap: 0.75rem 1.5rem;
     flex-wrap: wrap;
     font-size: 0.82rem;
-    color: #616e7c;
+    color: #475569;
   }
 
   .dashboard-footer strong {

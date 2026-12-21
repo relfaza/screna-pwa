@@ -1,4 +1,6 @@
 <script lang="ts">
+  import BrandLogo from '../BrandLogo.svelte';
+
   export type AdminSection = 'ringkasan' | 'pengguna' | 'kb' | 'audit';
 
   interface Props {
@@ -45,11 +47,7 @@
   <div class="sidebar-top">
     <div class="brand-head">
       <div class="brand-mark" aria-hidden="true">
-        <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <rect width="32" height="32" rx="9" fill="#0E7C7B" />
-          <path d="M16 7.5V24.5M7.5 16H24.5" stroke="#FFFFFF" stroke-width="2.75" stroke-linecap="round" />
-          <circle cx="23" cy="9" r="2.25" fill="#9CE3DF" />
-        </svg>
+        <BrandLogo size={38} />
       </div>
       <div class="brand-copy">
         <span class="brand-name">Screna</span>
@@ -173,7 +171,7 @@
     width: 268px;
     flex-shrink: 0;
     background: #ffffff;
-    border-right: 1px solid #e4e9ef;
+    border-right: 1px solid #e2ecf0;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -203,17 +201,10 @@
     width: 38px;
     height: 38px;
     border-radius: 10px;
-    background: #e6f4f3;
     display: grid;
     place-items: center;
-    padding: 3px;
     flex-shrink: 0;
-  }
-
-  .brand-mark svg {
-    width: 32px;
-    height: 32px;
-    display: block;
+    box-shadow: 0 4px 12px rgba(10, 127, 157, 0.2);
   }
 
   .brand-copy {
@@ -226,14 +217,14 @@
     font-size: 1.2rem;
     font-weight: 800;
     letter-spacing: -0.02em;
-    color: #1f2933;
+    color: #0f172a;
     line-height: 1.1;
   }
 
   .brand-sub {
     font-size: 0.78rem;
     font-weight: 500;
-    color: #616e7c;
+    color: #475569;
     line-height: 1.2;
   }
 
@@ -262,19 +253,19 @@
   }
 
   .nav-item:hover {
-    background: #f5f7fa;
-    color: #1f2933;
+    background: #f5f9fa;
+    color: #0f172a;
   }
 
   .nav-item.active {
-    background: #e6f4f3;
-    color: #0e7c7b;
+    background: #e6f5f9;
+    color: #0a7f9d;
     font-weight: 700;
   }
 
   .nav-item:focus-visible {
     outline: none;
-    box-shadow: 0 0 0 2.5px #0e7c7b;
+    box-shadow: 0 0 0 2.5px #0a7f9d;
   }
 
   .nav-icon {
@@ -301,7 +292,7 @@
 
   .role-notice {
     background: #f8fafc;
-    border: 1px solid #e4e9ef;
+    border: 1px solid #e2ecf0;
     border-radius: 12px;
     padding: 0.85rem 0.9rem;
   }
@@ -310,7 +301,7 @@
     display: flex;
     align-items: center;
     gap: 0.45rem;
-    color: #0e7c7b;
+    color: #0a7f9d;
     font-size: 0.8rem;
     margin-bottom: 0.35rem;
   }
@@ -325,7 +316,7 @@
     margin: 0;
     font-size: 0.78rem;
     line-height: 1.48;
-    color: #616e7c;
+    color: #475569;
     max-width: none;
   }
 
@@ -337,7 +328,7 @@
     gap: 0.55rem;
     padding: 0.7rem 0.9rem;
     border-radius: 10px;
-    border: 1px solid #e4e9ef;
+    border: 1px solid #e2ecf0;
     background: #ffffff;
     color: #c62828;
     font: 600 0.9rem/1 var(--screna-font, 'Inter', 'Poppins', sans-serif);
@@ -348,7 +339,7 @@
   }
 
   .logout-btn:hover:not(:disabled) {
-    background: #fdecea;
+    background: #fef2f2;
     border-color: #f5c6cb;
   }
 
@@ -368,7 +359,7 @@
       position: fixed;
       inset: 0;
       border: none;
-      background: rgba(31, 41, 51, 0.38);
+      background: rgba(15, 23, 42, 0.38);
       z-index: 35;
       cursor: pointer;
     }
@@ -381,7 +372,7 @@
       transform: translateX(-100%);
       transition: transform 0.2s ease;
       z-index: 40;
-      box-shadow: 0 20px 50px rgba(31, 41, 51, 0.18);
+      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.18);
     }
 
     .sidebar.open {

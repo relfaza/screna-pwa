@@ -18,6 +18,7 @@
   import PakarRegister from './pages/PakarRegister.svelte';
   import PakarForgotPassword from './pages/PakarForgotPassword.svelte';
   import PakarDashboard from './pages/PakarDashboard.svelte';
+  import BrandLogo from './components/BrandLogo.svelte';
 
   interface RouteDef {
     pattern: string;
@@ -108,13 +109,9 @@
 
   <header class="topbar">
     <div class="bar-inner">
-      <a href="#/" class="brand" aria-label="Healio, ke beranda">
-        <svg class="mark" viewBox="0 0 24 24" aria-hidden="true">
-          <rect x="3" y="4" width="18" height="4" rx="2" fill="var(--t1)" />
-          <rect x="3" y="10" width="13" height="4" rx="2" fill="var(--t2)" />
-          <rect x="3" y="16" width="8" height="4" rx="2" fill="var(--t3)" />
-        </svg>
-        Healio
+      <a href="#/" class="brand" aria-label="Screna, ke beranda">
+        <BrandLogo size={28} />
+        Screna
       </a>
       <nav aria-label="Navigasi utama">
         {#each nav as item (item.href)}
@@ -209,10 +206,6 @@
     color: var(--tinta);
     text-decoration: none;
     min-height: 44px;
-  }
-  .mark {
-    width: 26px;
-    height: 26px;
   }
   nav {
     display: flex;

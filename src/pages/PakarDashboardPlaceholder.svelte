@@ -2,6 +2,7 @@
   import { recordPakarLogoutAudit } from '../lib/pakarAuth';
   import { go } from '../lib/router.svelte';
   import { clearAuth, session } from '../lib/session.svelte';
+  import BrandLogo from '../components/BrandLogo.svelte';
 
   let loggingOut = $state(false);
 
@@ -35,11 +36,7 @@
     <div class="portal-bar-inner">
       <div class="brand-row">
         <div class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <rect width="32" height="32" rx="9" fill="#0E7C7B" />
-            <path d="M16 7.5V24.5M7.5 16H24.5" stroke="#FFFFFF" stroke-width="2.75" stroke-linecap="round" />
-            <circle cx="23" cy="9" r="2.25" fill="#9CE3DF" />
-          </svg>
+          <BrandLogo size={36} />
         </div>
         <div>
           <span class="brand-name">Screna</span>
@@ -99,13 +96,13 @@
 
 <style>
   .pakar-dashboard-shell {
-    --screna-primary: #0e7c7b;
-    --screna-primary-hover: #0b6362;
-    --screna-accent-bg: #e6f4f3;
-    --screna-page-bg: #f5f7fa;
+    --screna-primary: #0a7f9d;
+    --screna-primary-hover: #086982;
+    --screna-accent-bg: #e6f5f9;
+    --screna-page-bg: #f5f9fa;
     --screna-surface: #ffffff;
-    --screna-text: #1f2933;
-    --screna-text-secondary: #616e7c;
+    --screna-text: #0f172a;
+    --screna-text-secondary: #475569;
     --screna-font: 'Inter', 'Poppins', var(--font);
 
     min-height: 100vh;
@@ -118,7 +115,7 @@
 
   .portal-bar {
     background: var(--screna-surface);
-    border-bottom: 1px solid #e4e9ef;
+    border-bottom: 1px solid #e2ecf0;
   }
 
   .portal-bar-inner {
@@ -138,19 +135,13 @@
   }
 
   .brand-mark {
-    width: 34px;
-    height: 34px;
-    border-radius: 9px;
-    background: var(--screna-accent-bg);
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
     display: grid;
     place-items: center;
-    padding: 3px;
-  }
-
-  .brand-mark svg {
-    width: 28px;
-    height: 28px;
-    display: block;
+    flex-shrink: 0;
+    box-shadow: 0 4px 10px rgba(10, 127, 157, 0.2);
   }
 
   .brand-name {
@@ -168,7 +159,7 @@
   }
 
   .logout-btn {
-    border: 1.5px solid #dce3ea;
+    border: 1.5px solid #dce7ec;
     background: #ffffff;
     color: #c62828;
     border-radius: 9px;
@@ -178,7 +169,7 @@
   }
 
   .logout-btn:hover:not(:disabled) {
-    background: #fdecea;
+    background: #fef2f2;
     border-color: #f5c6cb;
   }
 
@@ -194,10 +185,10 @@
     width: 100%;
     max-width: 600px;
     background: var(--screna-surface);
-    border: 1px solid #e4e9ef;
+    border: 1px solid #e2ecf0;
     border-radius: 16px;
     padding: 2rem;
-    box-shadow: 0 10px 28px rgba(31, 41, 51, 0.05);
+    box-shadow: 0 10px 28px rgba(15, 23, 42, 0.05);
   }
 
   .verified-pill {
@@ -274,7 +265,7 @@
 
   .portal-footer {
     padding: 0.95rem 1.5rem;
-    border-top: 1px solid #e4e9ef;
+    border-top: 1px solid #e2ecf0;
     background: #ffffff;
     display: flex;
     align-items: center;

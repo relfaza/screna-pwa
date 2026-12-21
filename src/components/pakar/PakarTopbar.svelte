@@ -96,7 +96,7 @@
     z-index: 20;
     min-height: 72px;
     background: #ffffff;
-    border-bottom: 1px solid #e4e9ef;
+    border-bottom: 1px solid #e2ecf0;
     padding: 0.75rem 2rem;
     display: flex;
     align-items: center;
@@ -116,9 +116,9 @@
     width: 38px;
     height: 38px;
     border-radius: 9px;
-    border: 1px solid #e4e9ef;
+    border: 1px solid #e2ecf0;
     background: #ffffff;
-    color: #1f2933;
+    color: #0f172a;
     align-items: center;
     justify-content: center;
     cursor: pointer;
@@ -134,7 +134,7 @@
     margin: 0;
     font-size: 1.25rem;
     font-weight: 700;
-    color: #1f2933;
+    color: #0f172a;
     letter-spacing: -0.015em;
     font-family: var(--screna-font, 'Inter', 'Poppins', sans-serif);
     white-space: nowrap;
@@ -167,10 +167,10 @@
     min-height: 40px;
     height: 40px;
     padding: 0.45rem 0.9rem 0.45rem 2.4rem;
-    border: 1px solid #dce3ea;
+    border: 1px solid #dce7ec;
     border-radius: 10px;
-    background: #f5f7fa;
-    color: #1f2933;
+    background: #f5f9fa;
+    color: #0f172a;
     font: 400 0.88rem/1.3 var(--screna-font, 'Inter', 'Poppins', sans-serif);
     transition:
       background-color 0.15s ease,
@@ -185,8 +185,8 @@
   .search-box input:focus {
     outline: none;
     background: #ffffff;
-    border-color: #0e7c7b;
-    box-shadow: 0 0 0 3px rgba(14, 124, 123, 0.14);
+    border-color: #0a7f9d;
+    box-shadow: 0 0 0 3px rgba(10, 127, 157, 0.14);
   }
 
   .notif-wrap {
@@ -198,7 +198,7 @@
     width: 40px;
     height: 40px;
     border-radius: 10px;
-    border: 1px solid #e4e9ef;
+    border: 1px solid #e2ecf0;
     background: #ffffff;
     color: #52606d;
     display: inline-flex;
@@ -212,9 +212,9 @@
   }
 
   .notif-btn:hover {
-    background: #f5f7fa;
-    color: #0e7c7b;
-    border-color: #c9e2e1;
+    background: #f5f9fa;
+    color: #0a7f9d;
+    border-color: #c2e4ed;
   }
 
   .notif-btn svg {
@@ -239,10 +239,10 @@
     top: calc(100% + 8px);
     width: 300px;
     background: #ffffff;
-    border: 1px solid #e4e9ef;
+    border: 1px solid #e2ecf0;
     border-radius: 12px;
     padding: 0.9rem 1rem;
-    box-shadow: 0 14px 32px rgba(31, 41, 51, 0.12);
+    box-shadow: 0 14px 32px rgba(15, 23, 42, 0.12);
     z-index: 45;
   }
 
@@ -252,13 +252,13 @@
     justify-content: space-between;
     margin-bottom: 0.45rem;
     font-size: 0.86rem;
-    color: #1f2933;
+    color: #0f172a;
   }
 
   .notif-close {
     border: none;
     background: none;
-    color: #0e7c7b;
+    color: #0a7f9d;
     font: 600 0.78rem var(--screna-font, 'Inter', 'Poppins', sans-serif);
     cursor: pointer;
     padding: 0;
@@ -268,7 +268,7 @@
     margin: 0;
     font-size: 0.82rem;
     line-height: 1.48;
-    color: #616e7c;
+    color: #475569;
   }
 
   .profile-chip {
@@ -276,15 +276,15 @@
     align-items: center;
     gap: 0.65rem;
     padding-left: 0.85rem;
-    border-left: 1px solid #e4e9ef;
+    border-left: 1px solid #e2ecf0;
   }
 
   .avatar {
     width: 38px;
     height: 38px;
     border-radius: 999px;
-    background: #e6f4f3;
-    color: #0e7c7b;
+    background: #e6f5f9;
+    color: #0a7f9d;
     font-size: 0.84rem;
     font-weight: 700;
     display: grid;
@@ -303,7 +303,7 @@
   .profile-name {
     font-size: 0.88rem;
     font-weight: 700;
-    color: #1f2933;
+    color: #0f172a;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -312,7 +312,7 @@
   .profile-role {
     font-size: 0.76rem;
     font-weight: 500;
-    color: #616e7c;
+    color: #475569;
   }
 
   @media (max-width: 960px) {

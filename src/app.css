@@ -1,27 +1,40 @@
 /*
- * Healio — sistem visual.
- * Arah: tenang, sangat mudah dibaca (pengguna bisa lansia, sedang cemas, di ponsel),
- * dan triase sebagai satu-satunya warna yang "berteriak". Warna merek = nila (indigo
- * pewarna alami batik/tenun), sengaja jauh dari merah/kuning/hijau triase.
+ * Screna / Healio — sistem visual.
+ * Arah: tenang, bersih, sangat mudah dibaca dengan palet ocean cyan-teal (#0A7F9D)
+ * selaras dengan aplikasi mobile Screna, dan triase sebagai warna urgensi utama.
  */
 :root {
-  /* Merek & netral */
-  --nila: #2e3d8f;
-  --nila-tua: #232f70;
-  --nila-gelap: #1a2356;
-  --nila-muda: #eceff9;
-  --nila-garis: #c9d0ec;
-  --tinta: #1a2238;
-  --abu: #535c70;
-  --kertas: #f5f6f8;
+  /* Merek & netral (Ocean Cyan-Teal) */
+  --nila: #0a7f9d;
+  --nila-tua: #086982;
+  --nila-gelap: #065266;
+  --nila-muda: #e6f5f9;
+  --nila-garis: #bce1eb;
+  --tinta: #0f172a;
+  --abu: #475569;
+  --kertas: #f5f9fa;
   --putih: #ffffff;
-  --garis: #d9dde6;
-  --garis-lembut: #e8ebf1;
+  --garis: #dce7ec;
+  --garis-lembut: #e7f0f4;
+
+  /* Token Portal Screna */
+  --screna-primary: #0a7f9d;
+  --screna-primary-hover: #086982;
+  --screna-primary-active: #065266;
+  --screna-primary-gradient: linear-gradient(135deg, #0d7591 0%, #0a84a3 55%, #0890b1 100%);
+  --screna-accent-bg: #e6f5f9;
+  --screna-accent-soft: #f0fafc;
+  --screna-accent-border: #bce1eb;
+  --screna-page-bg: #f5f9fa;
+  --screna-surface: #ffffff;
+  --screna-text: #0f172a;
+  --screna-text-secondary: #475569;
+  --screna-border: #dce7ec;
 
   /* Triase (sama dengan basis pengetahuan; teks memakai varian gelap agar kontras ≥ 4,5:1) */
   --t1: #c62828;
-  --t1-teks: #a51f1f;
-  --t1-latar: #fdeceb;
+  --t1-teks: #b91c1c;
+  --t1-latar: #fef2f2;
   --t2: #e08e0b;
   --t2-teks: #8a5300;
   --t2-latar: #fff4e0;
@@ -249,7 +262,7 @@ a.btn:hover {
   background: var(--nila-gelap);
 }
 .btn:disabled {
-  background: #a9b0c6;
+  background: #84b8c6;
   border-color: transparent;
   color: #fff;
   cursor: not-allowed;
@@ -462,7 +475,7 @@ textarea {
 }
 .choice:hover {
   border-color: var(--nila);
-  background: #fafbfe;
+  background: #f0fafc;
 }
 .choice.selected,
 .choice[aria-pressed='true'] {
@@ -592,7 +605,7 @@ details.acc[open] > summary::after {
   transform: rotate(-135deg) translate(-2px, -2px);
 }
 details.acc > summary:hover {
-  background: #fafbfe;
+  background: #f0fafc;
 }
 details.acc > .acc-body {
   padding: 0 1rem 0.9rem;

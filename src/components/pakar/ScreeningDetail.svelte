@@ -386,9 +386,9 @@
   }
 
   .back-chip {
-    border: 1px solid #dce3ea;
+    border: 1px solid #dce7ec;
     background: #ffffff;
-    color: #0e7c7b;
+    color: #0a7f9d;
     border-radius: 8px;
     padding: 0.4rem 0.75rem;
     font: 600 0.8rem/1 var(--screna-font, 'Inter', 'Poppins', sans-serif);
@@ -396,15 +396,15 @@
   }
 
   .back-chip:hover {
-    background: #e6f4f3;
-    border-color: #0e7c7b;
+    background: #e6f5f9;
+    border-color: #0a7f9d;
   }
 
   .detail-header h2 {
     margin: 0;
     font-size: 1.1rem;
     font-weight: 700;
-    color: #1f2933;
+    color: #0f172a;
     letter-spacing: -0.01em;
     font-family: var(--screna-font, 'Inter', 'Poppins', sans-serif);
   }
@@ -414,9 +414,9 @@
     align-items: center;
     padding: 0.28rem 0.72rem;
     border-radius: 999px;
-    background: #e6f4f3;
-    color: #0e7c7b;
-    border: 1px solid #c5e6e4;
+    background: #e6f5f9;
+    color: #0a7f9d;
+    border: 1px solid #bce1eb;
     font-size: 0.78rem;
     font-weight: 700;
     white-space: nowrap;
@@ -437,10 +437,10 @@
 
   .panel {
     background: #ffffff;
-    border: 1px solid #e4e9ef;
+    border: 1px solid #e2ecf0;
     border-radius: 14px;
     padding: 1.25rem 1.35rem;
-    box-shadow: 0 1px 3px rgba(31, 41, 51, 0.03);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
     display: flex;
     flex-direction: column;
     gap: 0.9rem;
@@ -457,7 +457,7 @@
     margin: 0;
     font-size: 0.98rem;
     font-weight: 700;
-    color: #1f2933;
+    color: #0f172a;
     font-family: var(--screna-font, 'Inter', 'Poppins', sans-serif);
   }
 
@@ -513,13 +513,13 @@
   }
 
   .sym-answer.red {
-    background: #fdecea;
+    background: #fef2f2;
     color: #c62828;
   }
 
   .sym-answer.yes {
-    background: #e6f4f3;
-    color: #0e7c7b;
+    background: #e6f5f9;
+    color: #0a7f9d;
   }
 
   .sym-answer.maybe {
@@ -529,7 +529,7 @@
 
   .sym-answer.no {
     background: #f1f5f9;
-    color: #616e7c;
+    color: #475569;
   }
 
   .facts-grid {
@@ -540,7 +540,7 @@
 
   .fact-card {
     background: #f8fafc;
-    border: 1px solid #e4e9ef;
+    border: 1px solid #e2ecf0;
     border-radius: 11px;
     padding: 0.85rem 0.9rem;
     display: flex;
@@ -562,7 +562,7 @@
   }
 
   .fact-card.warn {
-    background: #fdecea;
+    background: #fef2f2;
     border-color: #f5c6cb;
   }
 
@@ -577,13 +577,13 @@
   .fact-label {
     font-size: 0.74rem;
     font-weight: 600;
-    color: #616e7c;
+    color: #475569;
   }
 
   .fact-value {
     font-size: 0.88rem;
     font-weight: 700;
-    color: #1f2933;
+    color: #0f172a;
     line-height: 1.35;
   }
 
@@ -595,7 +595,7 @@
   }
 
   .triage-card.t1 {
-    background: #fdecea;
+    background: #fef2f2;
     border-color: #f5c6cb;
     color: #8f1d1d;
   }
@@ -686,7 +686,7 @@
     justify-content: space-between;
     gap: 0.75rem;
     cursor: pointer;
-    color: #1f2933;
+    color: #0f172a;
     font: 700 0.95rem/1.2 var(--screna-font, 'Inter', 'Poppins', sans-serif);
     text-align: left;
   }
@@ -699,7 +699,7 @@
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
-    color: #0e7c7b;
+    color: #0a7f9d;
   }
 
   .acc-title svg {
@@ -711,8 +711,8 @@
   .acc-chevron {
     width: 0.5rem;
     height: 0.5rem;
-    border-right: 2px solid #0e7c7b;
-    border-bottom: 2px solid #0e7c7b;
+    border-right: 2px solid #0a7f9d;
+    border-bottom: 2px solid #0a7f9d;
     transform: rotate(45deg) translate(-1px, -2px);
     transition: transform 0.2s ease;
     flex-shrink: 0;
@@ -738,7 +738,7 @@
 
   .rule-item {
     background: #f8fafc;
-    border: 1px solid #e4e9ef;
+    border: 1px solid #e2ecf0;
     border-radius: 10px;
     padding: 0.8rem 0.95rem;
   }
@@ -755,15 +755,15 @@
     font-family: var(--font-mono);
     font-size: 0.75rem;
     font-weight: 700;
-    color: #0e7c7b;
-    background: #e6f4f3;
+    color: #0a7f9d;
+    background: #e6f5f9;
     padding: 0.14rem 0.48rem;
     border-radius: 6px;
   }
 
   .rule-title {
     font-size: 0.86rem;
-    color: #1f2933;
+    color: #0f172a;
   }
 
   .rule-reason {
@@ -820,18 +820,18 @@
     width: 100%;
     min-height: 108px;
     padding: 0.75rem 0.9rem;
-    border: 1.5px solid #dce3ea;
+    border: 1.5px solid #dce7ec;
     border-radius: 10px;
     background: #ffffff;
-    color: #1f2933;
+    color: #0f172a;
     font: 400 0.89rem/1.5 var(--screna-font, 'Inter', 'Poppins', sans-serif);
     resize: vertical;
   }
 
   .note-form textarea:focus {
     outline: none;
-    border-color: #0e7c7b;
-    box-shadow: 0 0 0 3px rgba(14, 124, 123, 0.14);
+    border-color: #0a7f9d;
+    box-shadow: 0 0 0 3px rgba(10, 127, 157, 0.14);
   }
 
   .note-error {
@@ -851,7 +851,7 @@
 
   .saved-meta {
     font-size: 0.78rem;
-    color: #616e7c;
+    color: #475569;
   }
 
   .save-btn {
@@ -859,7 +859,7 @@
     padding: 0.55rem 1.15rem;
     border: none;
     border-radius: 9px;
-    background: #0e7c7b;
+    background: #0a7f9d;
     color: #ffffff;
     font: 600 0.86rem/1 var(--screna-font, 'Inter', 'Poppins', sans-serif);
     display: inline-flex;
@@ -871,11 +871,11 @@
   }
 
   .save-btn:hover:not(:disabled) {
-    background: #0b6362;
+    background: #086982;
   }
 
   .save-btn:disabled {
-    background: #6da8a7;
+    background: #6fafc0;
     cursor: not-allowed;
   }
 
@@ -918,8 +918,8 @@
     width: 44px;
     height: 44px;
     border-radius: 12px;
-    background: #e6f4f3;
-    color: #0e7c7b;
+    background: #e6f5f9;
+    color: #0a7f9d;
     display: grid;
     place-items: center;
   }
@@ -933,7 +933,7 @@
   .error-card h2 {
     margin: 0;
     font-size: 1.06rem;
-    color: #1f2933;
+    color: #0f172a;
     font-family: var(--screna-font, 'Inter', 'Poppins', sans-serif);
   }
 
@@ -941,7 +941,7 @@
   .error-card p {
     margin: 0;
     font-size: 0.87rem;
-    color: #616e7c;
+    color: #475569;
     max-width: 50ch;
   }
 
@@ -953,9 +953,9 @@
 
   .back-btn,
   .retry-btn {
-    border: 1.5px solid #c9e2e1;
+    border: 1.5px solid #c2e4ed;
     background: #ffffff;
-    color: #0e7c7b;
+    color: #0a7f9d;
     border-radius: 9px;
     padding: 0.5rem 0.95rem;
     font: 600 0.84rem/1 var(--screna-font, 'Inter', 'Poppins', sans-serif);
@@ -964,8 +964,8 @@
 
   .back-btn:hover,
   .retry-btn:hover {
-    background: #e6f4f3;
-    border-color: #0e7c7b;
+    background: #e6f5f9;
+    border-color: #0a7f9d;
   }
 
   /* Skeleton */

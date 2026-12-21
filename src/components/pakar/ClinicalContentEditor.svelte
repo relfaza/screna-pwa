@@ -591,7 +591,7 @@
     margin: 0;
     font-size: 1.15rem;
     font-weight: 700;
-    color: #1f2933;
+    color: #0f172a;
     letter-spacing: -0.01em;
     font-family: var(--screna-font, 'Inter', 'Poppins', sans-serif);
   }
@@ -599,7 +599,7 @@
   .section-copy p {
     margin: 0;
     font-size: 0.88rem;
-    color: #616e7c;
+    color: #475569;
     max-width: 68ch;
   }
 
@@ -615,13 +615,13 @@
   .status-badge.draft {
     background: #f1f5f9;
     color: #52606d;
-    border: 1px solid #dce3ea;
+    border: 1px solid #dce7ec;
   }
 
   .status-badge.validated {
-    background: #e6f4f3;
-    color: #0e7c7b;
-    border: 1px solid #b8dfdd;
+    background: #e6f5f9;
+    color: #0a7f9d;
+    border: 1px solid #a8d8e5;
   }
 
   .condition-picker {
@@ -637,10 +637,10 @@
     min-height: 40px;
     height: 40px;
     padding: 0.35rem 2rem 0.35rem 0.85rem;
-    border: 1.5px solid #dce3ea;
+    border: 1.5px solid #dce7ec;
     border-radius: 9px;
     background: #ffffff;
-    color: #1f2933;
+    color: #0f172a;
     font: 600 0.86rem/1.2 var(--screna-font, 'Inter', 'Poppins', sans-serif);
     width: auto;
     min-width: 235px;
@@ -649,8 +649,8 @@
 
   .condition-picker select:focus {
     outline: none;
-    border-color: #0e7c7b;
-    box-shadow: 0 0 0 3px rgba(14, 124, 123, 0.14);
+    border-color: #0a7f9d;
+    box-shadow: 0 0 0 3px rgba(10, 127, 157, 0.14);
   }
 
   .toast {
@@ -671,7 +671,7 @@
   }
 
   .toast.danger {
-    background: #fdecea;
+    background: #fef2f2;
     border: 1px solid #f5c6cb;
     color: #c62828;
   }
@@ -710,19 +710,19 @@
 
   .editor-card {
     background: #ffffff;
-    border: 1px solid #e4e9ef;
+    border: 1px solid #e2ecf0;
     border-radius: 16px;
     padding: 1.5rem;
     display: flex;
     flex-direction: column;
     gap: 1.5rem;
-    box-shadow: 0 1px 3px rgba(31, 41, 51, 0.03);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
   }
 
   /* Rule Builder */
   .builder-box {
     background: #f8fafc;
-    border: 1px solid #e4e9ef;
+    border: 1px solid #e2ecf0;
     border-radius: 14px;
     padding: 1.25rem;
     display: flex;
@@ -742,20 +742,20 @@
     margin: 0 0 0.2rem;
     font-size: 0.98rem;
     font-weight: 700;
-    color: #1f2933;
+    color: #0f172a;
     font-family: var(--screna-font, 'Inter', 'Poppins', sans-serif);
   }
 
   .builder-sub {
     margin: 0;
     font-size: 0.82rem;
-    color: #616e7c;
+    color: #475569;
   }
 
   .add-cond-btn {
-    border: 1.5px solid #0e7c7b;
+    border: 1.5px solid #0a7f9d;
     background: #ffffff;
-    color: #0e7c7b;
+    color: #0a7f9d;
     border-radius: 9px;
     padding: 0.48rem 0.9rem;
     font: 700 0.82rem/1 var(--screna-font, 'Inter', 'Poppins', sans-serif);
@@ -765,7 +765,7 @@
   }
 
   .add-cond-btn:hover:not(:disabled) {
-    background: #e6f4f3;
+    background: #e6f5f9;
   }
 
   .add-cond-btn:disabled {
@@ -785,7 +785,7 @@
     gap: 0.65rem;
     flex-wrap: wrap;
     background: #ffffff;
-    border: 1px solid #e4e9ef;
+    border: 1px solid #e2ecf0;
     border-radius: 11px;
     padding: 0.72rem 0.85rem;
   }
@@ -810,14 +810,14 @@
   }
 
   .logic-badge.if {
-    background: #0e7c7b;
+    background: #0a7f9d;
     color: #ffffff;
   }
 
   .logic-badge.and {
     background: #eef2f6;
     color: #334e68;
-    border: 1px solid #dce3ea;
+    border: 1px solid #dce7ec;
   }
 
   .logic-badge.then {
@@ -829,10 +829,10 @@
     min-height: 38px;
     height: 38px;
     padding: 0.3rem 0.75rem;
-    border: 1px solid #dce3ea;
+    border: 1px solid #dce7ec;
     border-radius: 8px;
     background: #ffffff;
-    color: #1f2933;
+    color: #0f172a;
     font: 500 0.86rem/1.2 var(--screna-font, 'Inter', 'Poppins', sans-serif);
     width: auto;
   }
@@ -855,8 +855,8 @@
   .rule-select:focus,
   .rule-num:focus {
     outline: none;
-    border-color: #0e7c7b;
-    box-shadow: 0 0 0 3px rgba(14, 124, 123, 0.14);
+    border-color: #0a7f9d;
+    box-shadow: 0 0 0 3px rgba(10, 127, 157, 0.14);
   }
 
   .unit-input-wrap {
@@ -870,25 +870,25 @@
     min-height: 38px;
     height: 38px;
     padding: 0.3rem 0.65rem;
-    border: 1px solid #dce3ea;
+    border: 1px solid #dce7ec;
     border-radius: 8px;
     background: #ffffff;
-    color: #1f2933;
+    color: #0f172a;
     font: 600 0.88rem/1.2 var(--screna-font, 'Inter', 'Poppins', sans-serif);
   }
 
   .unit-tag {
     font-size: 0.82rem;
     font-weight: 600;
-    color: #616e7c;
+    color: #475569;
   }
 
   .next-hint {
     margin-left: auto;
     font-size: 0.76rem;
     font-weight: 600;
-    color: #0e7c7b;
-    background: #e6f4f3;
+    color: #0a7f9d;
+    background: #e6f5f9;
     padding: 0.24rem 0.6rem;
     border-radius: 999px;
     white-space: nowrap;
@@ -910,7 +910,7 @@
   }
 
   .remove-row-btn:hover:not(:disabled) {
-    background: #fdecea;
+    background: #fef2f2;
   }
 
   .remove-row-btn svg {
@@ -938,17 +938,17 @@
   .field-group label {
     font-size: 0.86rem;
     font-weight: 700;
-    color: #1f2933;
+    color: #0f172a;
   }
 
   .field-group input,
   .field-group textarea {
     width: 100%;
     padding: 0.65rem 0.88rem;
-    border: 1.5px solid #dce3ea;
+    border: 1.5px solid #dce7ec;
     border-radius: 10px;
     background: #ffffff;
-    color: #1f2933;
+    color: #0f172a;
     font: 400 0.9rem/1.5 var(--screna-font, 'Inter', 'Poppins', sans-serif);
   }
 
@@ -964,8 +964,8 @@
   .field-group input:focus,
   .field-group textarea:focus {
     outline: none;
-    border-color: #0e7c7b;
-    box-shadow: 0 0 0 3px rgba(14, 124, 123, 0.14);
+    border-color: #0a7f9d;
+    box-shadow: 0 0 0 3px rgba(10, 127, 157, 0.14);
   }
 
   .field-group input.has-error,
@@ -995,7 +995,7 @@
   .footer-note {
     margin: 0;
     font-size: 0.83rem;
-    color: #616e7c;
+    color: #475569;
   }
 
   .footer-actions {
@@ -1018,7 +1018,7 @@
   }
 
   .btn-draft:hover:not(:disabled) {
-    background: #f5f7fa;
+    background: #f5f9fa;
   }
 
   .btn-submit {
@@ -1026,7 +1026,7 @@
     padding: 0.58rem 1.2rem;
     border-radius: 9px;
     border: none;
-    background: #0e7c7b;
+    background: #0a7f9d;
     color: #ffffff;
     font: 600 0.88rem/1 var(--screna-font, 'Inter', 'Poppins', sans-serif);
     cursor: pointer;
@@ -1034,7 +1034,7 @@
   }
 
   .btn-submit:hover:not(:disabled) {
-    background: #0b6362;
+    background: #086982;
   }
 
   .btn-draft:disabled,

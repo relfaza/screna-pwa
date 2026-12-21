@@ -204,7 +204,7 @@
     margin: 0;
     font-size: 1.08rem;
     font-weight: 700;
-    color: #1f2933;
+    color: #0f172a;
     letter-spacing: -0.01em;
     font-family: var(--screna-font, 'Inter', 'Poppins', sans-serif);
   }
@@ -212,7 +212,7 @@
   .updated-stamp {
     font-size: 0.82rem;
     font-weight: 500;
-    color: #616e7c;
+    color: #475569;
   }
 
   .error-box {
@@ -222,7 +222,7 @@
     gap: 1rem;
     padding: 0.95rem 1.15rem;
     border-radius: 12px;
-    background: #fdecea;
+    background: #fef2f2;
     border: 1px solid #f5c6cb;
     color: #c62828;
     font-size: 0.9rem;
@@ -241,7 +241,7 @@
   }
 
   .retry-btn:hover {
-    background: #fdecea;
+    background: #fef2f2;
   }
 
   .stats-grid {
@@ -252,7 +252,7 @@
 
   .stat-card {
     background: #ffffff;
-    border: 1px solid #e4e9ef;
+    border: 1px solid #e2ecf0;
     border-radius: 14px;
     padding: 1.25rem 1.3rem;
     display: flex;
@@ -260,7 +260,7 @@
     justify-content: space-between;
     gap: 0.75rem;
     min-height: 152px;
-    box-shadow: 0 1px 3px rgba(31, 41, 51, 0.03);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
   }
 
   .card-top {
@@ -273,7 +273,7 @@
   .card-label {
     font-size: 0.86rem;
     font-weight: 600;
-    color: #616e7c;
+    color: #475569;
     line-height: 1.35;
   }
 
@@ -292,24 +292,24 @@
   }
 
   .card-icon.teal {
-    background: #e6f4f3;
-    color: #0e7c7b;
+    background: #e6f5f9;
+    color: #0a7f9d;
   }
 
   .card-icon.danger {
-    background: #fdecea;
+    background: #fef2f2;
     color: #c62828;
   }
 
   .card-icon.neutral {
-    background: #f5f7fa;
+    background: #f5f9fa;
   }
 
   .metric-value {
     font-size: 2rem;
     font-weight: 800;
     line-height: 1.1;
-    color: #1f2933;
+    color: #0f172a;
     letter-spacing: -0.02em;
     font-variant-numeric: tabular-nums;
   }
@@ -317,7 +317,7 @@
   .metric-sub {
     margin: 0;
     font-size: 0.81rem;
-    color: #616e7c;
+    color: #475569;
     line-height: 1.4;
     max-width: none;
   }
@@ -387,7 +387,7 @@
   }
 
   .seg.empty {
-    background: #dce3ea;
+    background: #dce7ec;
   }
 
   .triage-legend {
@@ -408,7 +408,7 @@
   }
 
   .legend-item strong {
-    color: #1f2933;
+    color: #0f172a;
     font-weight: 700;
   }
 

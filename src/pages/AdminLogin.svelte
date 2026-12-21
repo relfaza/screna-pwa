@@ -10,6 +10,7 @@
   } from '../lib/pakarAuth';
   import { go } from '../lib/router.svelte';
   import { setAuth } from '../lib/session.svelte';
+  import BrandLogo from '../components/BrandLogo.svelte';
 
   type ScreenState =
     | { kind: 'login' }
@@ -188,16 +189,7 @@
         <header class="brand-header">
           <div class="brand-row">
             <div class="brand-mark" aria-hidden="true">
-              <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <rect width="32" height="32" rx="9" fill="#0E7C7B" />
-                <path
-                  d="M16 7.5V24.5M7.5 16H24.5"
-                  stroke="#FFFFFF"
-                  stroke-width="2.75"
-                  stroke-linecap="round"
-                />
-                <circle cx="23" cy="9" r="2.25" fill="#9CE3DF" />
-              </svg>
+              <BrandLogo size={42} />
             </div>
             <span class="brand-name">Screna</span>
           </div>
@@ -461,17 +453,17 @@
 
 <style>
   .screna-shell {
-    --screna-primary: #0e7c7b;
-    --screna-primary-hover: #0b6362;
-    --screna-primary-active: #084d4c;
-    --screna-accent-bg: #e6f4f3;
-    --screna-page-bg: #f5f7fa;
+    --screna-primary: #0a7f9d;
+    --screna-primary-hover: #086982;
+    --screna-primary-active: #065266;
+    --screna-accent-bg: #e6f5f9;
+    --screna-page-bg: #f5f9fa;
     --screna-surface: #ffffff;
-    --screna-text: #1f2933;
-    --screna-text-secondary: #616e7c;
-    --screna-border: #dce3ea;
+    --screna-text: #0f172a;
+    --screna-text-secondary: #475569;
+    --screna-border: #dce7ec;
     --screna-error: #c62828;
-    --screna-error-bg: #fdecea;
+    --screna-error-bg: #fef2f2;
     --screna-warn: #e08e0b;
     --screna-warn-bg: #fff4e0;
     --screna-ok: #2e7d32;
@@ -481,7 +473,7 @@
     min-height: 100vh;
     width: 100%;
     background:
-      radial-gradient(circle at 50% 0%, rgba(230, 244, 243, 0.85) 0%, rgba(245, 247, 250, 0) 48%),
+      radial-gradient(circle at 50% 0%, rgba(230, 245, 249, 0.9) 0%, rgba(245, 249, 250, 0) 48%),
       var(--screna-page-bg);
     color: var(--screna-text);
     font-family: var(--screna-font);
@@ -503,12 +495,12 @@
   .status-card {
     width: 100%;
     background: var(--screna-surface);
-    border: 1px solid #e4e9ef;
+    border: 1px solid #e2ecf0;
     border-radius: 16px;
     padding: 2.25rem 2rem;
     box-shadow:
-      0 1px 2px rgba(31, 41, 51, 0.04),
-      0 12px 32px rgba(31, 41, 51, 0.06);
+      0 1px 2px rgba(15, 23, 42, 0.04),
+      0 12px 32px rgba(15, 23, 42, 0.06);
   }
 
   .status-card.pending {
@@ -536,20 +528,13 @@
   }
 
   .brand-mark {
-    width: 38px;
-    height: 38px;
+    width: 42px;
+    height: 42px;
     flex-shrink: 0;
-    border-radius: 10px;
-    background: var(--screna-accent-bg);
+    border-radius: 11px;
     display: grid;
     place-items: center;
-    padding: 3px;
-  }
-
-  .brand-mark svg {
-    width: 32px;
-    height: 32px;
-    display: block;
+    box-shadow: 0 6px 16px rgba(10, 127, 157, 0.2);
   }
 
   .brand-name {
@@ -679,7 +664,7 @@
   .field-input:focus {
     outline: none;
     border-color: var(--screna-primary);
-    box-shadow: 0 0 0 3px rgba(14, 124, 123, 0.16);
+    box-shadow: 0 0 0 3px rgba(10, 127, 157, 0.16);
   }
 
   .field-input.has-error {
@@ -688,7 +673,7 @@
   }
 
   .field-input:disabled {
-    background: #f5f7fa;
+    background: #f5f9fa;
     color: var(--screna-text-secondary);
     cursor: not-allowed;
   }
@@ -780,7 +765,7 @@
   }
 
   .submit-btn:disabled {
-    background: #6da8a7;
+    background: #6fafc0;
     cursor: not-allowed;
   }
 
@@ -796,7 +781,7 @@
   }
 
   .secondary-btn:hover:not(:disabled) {
-    background: #f5f7fa;
+    background: #f5f9fa;
   }
 
   .btn-spinner {
@@ -935,9 +920,9 @@
   /* Akun demo */
   .demo-acc {
     background: var(--screna-surface);
-    border: 1px solid #e4e9ef;
+    border: 1px solid #e2ecf0;
     border-radius: 14px;
-    box-shadow: 0 2px 10px rgba(31, 41, 51, 0.04);
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
   }
 
   .demo-acc > summary {
@@ -1006,7 +991,7 @@
     min-height: 40px;
     padding: 0.52rem 0.85rem;
     border-radius: 9px;
-    border: 1.5px solid #c9e2e1;
+    border: 1.5px solid #c2e4ed;
     background: var(--screna-surface);
     color: var(--screna-primary);
     font: 600 0.84rem/1.2 var(--screna-font);

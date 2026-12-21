@@ -216,14 +216,14 @@
                 <svg class="sort-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                   <path
                     d="M5.5 6.25L8 3.75L10.5 6.25"
-                    stroke={sort === 'tanggal_asc' ? '#0E7C7B' : '#9AA5B1'}
+                    stroke={sort === 'tanggal_asc' ? '#0A7F9D' : '#9AA5B1'}
                     stroke-width="1.6"
                     stroke-linecap="round"
                     stroke-linejoin="round"
                   />
                   <path
                     d="M5.5 9.75L8 12.25L10.5 9.75"
-                    stroke={sort === 'tanggal_desc' ? '#0E7C7B' : '#9AA5B1'}
+                    stroke={sort === 'tanggal_desc' ? '#0A7F9D' : '#9AA5B1'}
                     stroke-width="1.6"
                     stroke-linecap="round"
                     stroke-linejoin="round"
@@ -437,7 +437,7 @@
     margin: 0 0 0.25rem;
     font-size: 1.15rem;
     font-weight: 700;
-    color: #1f2933;
+    color: #0f172a;
     letter-spacing: -0.01em;
     font-family: var(--screna-font, 'Inter', 'Poppins', sans-serif);
   }
@@ -445,7 +445,7 @@
   .section-copy p {
     margin: 0;
     font-size: 0.88rem;
-    color: #616e7c;
+    color: #475569;
     max-width: 68ch;
   }
 
@@ -460,10 +460,10 @@
     min-height: 38px;
     height: 38px;
     padding: 0.35rem 2rem 0.35rem 0.85rem;
-    border: 1px solid #dce3ea;
+    border: 1px solid #dce7ec;
     border-radius: 9px;
     background: #ffffff;
-    color: #1f2933;
+    color: #0f172a;
     font: 600 0.84rem/1.2 var(--screna-font, 'Inter', 'Poppins', sans-serif);
     width: auto;
     min-width: 148px;
@@ -472,15 +472,15 @@
 
   .select-wrap select:focus {
     outline: none;
-    border-color: #0e7c7b;
-    box-shadow: 0 0 0 3px rgba(14, 124, 123, 0.14);
+    border-color: #0a7f9d;
+    box-shadow: 0 0 0 3px rgba(10, 127, 157, 0.14);
   }
 
   .state-toggle {
     display: inline-flex;
     align-items: center;
     background: #eef2f6;
-    border: 1px solid #dce3ea;
+    border: 1px solid #dce7ec;
     border-radius: 9px;
     padding: 3px;
     gap: 2px;
@@ -497,13 +497,13 @@
   }
 
   .state-toggle button:hover {
-    color: #1f2933;
+    color: #0f172a;
   }
 
   .state-toggle button.active {
     background: #ffffff;
-    color: #0e7c7b;
-    box-shadow: 0 1px 2px rgba(31, 41, 51, 0.1);
+    color: #0a7f9d;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.1);
   }
 
   .banner {
@@ -524,7 +524,7 @@
   }
 
   .banner.danger {
-    background: #fdecea;
+    background: #fef2f2;
     border: 1px solid #f5c6cb;
     color: #c62828;
   }
@@ -563,10 +563,10 @@
 
   .table-card {
     background: #ffffff;
-    border: 1px solid #e4e9ef;
+    border: 1px solid #e2ecf0;
     border-radius: 14px;
     overflow: hidden;
-    box-shadow: 0 1px 3px rgba(31, 41, 51, 0.03);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
   }
 
   .table-scroll {
@@ -587,7 +587,7 @@
     text-transform: uppercase;
     letter-spacing: 0.03em;
     padding: 0.85rem 1.15rem;
-    border-bottom: 1px solid #e4e9ef;
+    border-bottom: 1px solid #e2ecf0;
     white-space: nowrap;
   }
 
@@ -595,7 +595,7 @@
     padding: 0.95rem 1.15rem;
     border-bottom: 1px solid #eef2f6;
     vertical-align: middle;
-    color: #1f2933;
+    color: #0f172a;
   }
 
   .summary-table tbody tr:last-child td {
@@ -608,15 +608,15 @@
   }
 
   .clickable-row:hover td {
-    background: #f7fbfb;
+    background: #f0fafc;
   }
 
   .clickable-row.selected td {
-    background: #e6f4f3;
+    background: #e6f5f9;
   }
 
   .clickable-row.selected td:first-child {
-    box-shadow: inset 4px 0 0 #0e7c7b;
+    box-shadow: inset 4px 0 0 #0a7f9d;
   }
 
   .clickable-row.expired td {
@@ -629,7 +629,7 @@
   }
 
   .clickable-row:focus-visible {
-    outline: 2px solid #0e7c7b;
+    outline: 2px solid #0a7f9d;
     outline-offset: -2px;
   }
 
@@ -653,7 +653,7 @@
   }
 
   .sort-btn:hover {
-    color: #0e7c7b;
+    color: #0a7f9d;
   }
 
   .sort-icon {
@@ -670,12 +670,12 @@
 
   .age-value {
     font-weight: 700;
-    color: #1f2933;
+    color: #0f172a;
   }
 
   .age-sub {
     font-size: 0.8rem;
-    color: #616e7c;
+    color: #475569;
     max-width: 34ch;
     white-space: nowrap;
     overflow: hidden;
@@ -706,7 +706,7 @@
   }
 
   .triage-badge.t1 {
-    background: #fdecea;
+    background: #fef2f2;
     color: #c62828;
     border: 1px solid #f5c6cb;
   }
@@ -748,7 +748,7 @@
   .access-active {
     font-size: 0.83rem;
     font-weight: 600;
-    color: #0e7c7b;
+    color: #0a7f9d;
     font-variant-numeric: tabular-nums;
   }
 
@@ -757,7 +757,7 @@
     align-items: center;
     padding: 0.2rem 0.58rem;
     border-radius: 999px;
-    background: #fdecea;
+    background: #fef2f2;
     color: #c62828;
     font-size: 0.75rem;
     font-weight: 700;
@@ -780,7 +780,7 @@
     height: 44px;
     border-radius: 12px;
     background: #f1f5f9;
-    color: #616e7c;
+    color: #475569;
     display: grid;
     place-items: center;
   }
@@ -793,22 +793,22 @@
   .empty-state h3 {
     margin: 0;
     font-size: 1rem;
-    color: #1f2933;
+    color: #0f172a;
     font-family: var(--screna-font, 'Inter', 'Poppins', sans-serif);
   }
 
   .empty-state p {
     margin: 0;
     font-size: 0.86rem;
-    color: #616e7c;
+    color: #475569;
     max-width: 46ch;
   }
 
   .reset-btn {
     margin-top: 0.45rem;
-    border: 1.5px solid #c9e2e1;
+    border: 1.5px solid #c2e4ed;
     background: #ffffff;
-    color: #0e7c7b;
+    color: #0a7f9d;
     border-radius: 8px;
     padding: 0.46rem 0.92rem;
     font: 600 0.82rem var(--screna-font, 'Inter', 'Poppins', sans-serif);
@@ -816,8 +816,8 @@
   }
 
   .reset-btn:hover {
-    background: #e6f4f3;
-    border-color: #0e7c7b;
+    background: #e6f5f9;
+    border-color: #0a7f9d;
   }
 
   .table-footer {
@@ -828,12 +828,12 @@
     flex-wrap: wrap;
     padding: 0.85rem 1.15rem;
     border-top: 1px solid #eef2f6;
-    background: #fafcfd;
+    background: #f0fafc;
   }
 
   .table-count {
     font-size: 0.82rem;
-    color: #616e7c;
+    color: #475569;
     font-weight: 500;
   }
 
@@ -848,7 +848,7 @@
     min-height: 34px;
     padding: 0.35rem 0.75rem;
     border-radius: 8px;
-    border: 1px solid #dce3ea;
+    border: 1px solid #dce7ec;
     background: #ffffff;
     color: #334e68;
     font: 600 0.8rem/1 var(--screna-font, 'Inter', 'Poppins', sans-serif);
@@ -862,14 +862,14 @@
 
   .page-btn:hover:not(:disabled),
   .page-num:hover:not(:disabled) {
-    background: #e6f4f3;
-    border-color: #0e7c7b;
-    color: #0e7c7b;
+    background: #e6f5f9;
+    border-color: #0a7f9d;
+    color: #0a7f9d;
   }
 
   .page-num.active {
-    background: #0e7c7b;
-    border-color: #0e7c7b;
+    background: #0a7f9d;
+    border-color: #0a7f9d;
     color: #ffffff;
   }
 

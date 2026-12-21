@@ -10,6 +10,7 @@
     validatePakarPassword,
   } from '../lib/pakarAuth';
   import { go } from '../lib/router.svelte';
+  import BrandLogo from '../components/BrandLogo.svelte';
 
   let step = $state<1 | 2>(1);
   let email = $state('');
@@ -91,11 +92,7 @@
       <header class="brand-header">
         <div class="brand-row">
           <div class="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <rect width="32" height="32" rx="9" fill="#0E7C7B" />
-              <path d="M16 7.5V24.5M7.5 16H24.5" stroke="#FFFFFF" stroke-width="2.75" stroke-linecap="round" />
-              <circle cx="23" cy="9" r="2.25" fill="#9CE3DF" />
-            </svg>
+            <BrandLogo size={40} />
           </div>
           <div class="brand-text">
             <span class="brand-name">Screna</span>
@@ -244,22 +241,22 @@
 
 <style>
   .pakar-shell {
-    --screna-primary: #0e7c7b;
-    --screna-primary-hover: #0b6362;
-    --screna-accent-bg: #e6f4f3;
-    --screna-page-bg: #f5f7fa;
+    --screna-primary: #0a7f9d;
+    --screna-primary-hover: #086982;
+    --screna-accent-bg: #e6f5f9;
+    --screna-page-bg: #f5f9fa;
     --screna-surface: #ffffff;
-    --screna-text: #1f2933;
-    --screna-text-secondary: #616e7c;
-    --screna-border: #dce3ea;
+    --screna-text: #0f172a;
+    --screna-text-secondary: #475569;
+    --screna-border: #dce7ec;
     --screna-error: #c62828;
-    --screna-error-bg: #fdecea;
+    --screna-error-bg: #fef2f2;
     --screna-font: 'Inter', 'Poppins', var(--font);
 
     min-height: 100vh;
     width: 100%;
     background:
-      radial-gradient(circle at 50% 0%, rgba(230, 244, 243, 0.85) 0%, rgba(245, 247, 250, 0) 48%),
+      radial-gradient(circle at 50% 0%, rgba(230, 245, 249, 0.9) 0%, rgba(245, 249, 250, 0) 48%),
       var(--screna-page-bg);
     color: var(--screna-text);
     font-family: var(--screna-font);
@@ -279,12 +276,12 @@
 
   .reset-card {
     background: var(--screna-surface);
-    border: 1px solid #e4e9ef;
+    border: 1px solid #e2ecf0;
     border-radius: 16px;
     padding: 2.15rem 2rem;
     box-shadow:
-      0 1px 2px rgba(31, 41, 51, 0.04),
-      0 12px 32px rgba(31, 41, 51, 0.06);
+      0 1px 2px rgba(15, 23, 42, 0.04),
+      0 12px 32px rgba(15, 23, 42, 0.06);
   }
 
   .brand-header {
@@ -301,19 +298,13 @@
   }
 
   .brand-mark {
-    width: 38px;
-    height: 38px;
-    border-radius: 10px;
-    background: var(--screna-accent-bg);
+    width: 40px;
+    height: 40px;
+    border-radius: 11px;
     display: grid;
     place-items: center;
-    padding: 3px;
-  }
-
-  .brand-mark svg {
-    width: 32px;
-    height: 32px;
-    display: block;
+    flex-shrink: 0;
+    box-shadow: 0 6px 16px rgba(10, 127, 157, 0.2);
   }
 
   .brand-text {
@@ -352,7 +343,7 @@
     padding: 0.22rem 0.6rem;
     border-radius: 999px;
     background: #f1f5f9;
-    color: #616e7c;
+    color: #475569;
   }
 
   .step-pill.active {
@@ -398,7 +389,7 @@
 
   .otp-info {
     background: var(--screna-accent-bg);
-    border: 1px solid #c5e6e4;
+    border: 1px solid #bce1eb;
     border-radius: 11px;
     padding: 0.85rem 0.95rem;
     margin-bottom: 1rem;
@@ -423,7 +414,7 @@
     color: var(--screna-primary);
     padding: 0.14rem 0.45rem;
     border-radius: 6px;
-    border: 1px solid #b8dfdd;
+    border: 1px solid #a8d8e5;
     font-size: 0.95rem;
     letter-spacing: 0.08em;
   }
@@ -466,7 +457,7 @@
   .field-input:focus {
     outline: none;
     border-color: var(--screna-primary);
-    box-shadow: 0 0 0 3px rgba(14, 124, 123, 0.14);
+    box-shadow: 0 0 0 3px rgba(10, 127, 157, 0.14);
   }
 
   .password-wrap {
@@ -507,7 +498,7 @@
   }
 
   .submit-btn:disabled {
-    background: #6da8a7;
+    background: #6fafc0;
     cursor: not-allowed;
   }
 
@@ -523,7 +514,7 @@
   }
 
   .secondary-btn:hover:not(:disabled) {
-    background: #f5f7fa;
+    background: #f5f9fa;
   }
 
   .switch-row {
