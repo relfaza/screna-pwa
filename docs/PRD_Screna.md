@@ -1,24 +1,24 @@
-# PRD Healio
+# PRD Screna
 
-Dec 20, 2026 · @Rizky · Revisi 2.1 (disesuaikan dengan diagram alur sistem, Basis Aturan Klinis v1.0, keputusan tim 20 Des 2026, dan nama teknis di repo screna-mobile-app & screna-pwa)
+Dec 21, 2026 · @Rizky · Revisi 3 (nama produk Screna; jalur pertanyaan per keluhan, faktor pemicu makanan/aktivitas, dan alergi sesuai masukan dosen; design system mengikuti kode)
 
 ## Ringkasan produk
 
-Healio adalah sistem skrining awal lima gangguan pencernaan (GERD, gastritis, diare akut, konstipasi, apendisitis akut) yang mengarahkan pasien ke salah satu dari tiga tingkat triase. Sistem terdiri atas tiga bagian:
+Screna adalah sistem skrining awal lima gangguan pencernaan (GERD, gastritis, diare akut, konstipasi, apendisitis akut) yang mengarahkan pasien ke salah satu dari tiga tingkat triase. Sistem terdiri atas tiga bagian:
 
 1. **Aplikasi Android untuk pasien** (satu-satunya kanal pasien): akun, skrining, hasil, riwayat, edukasi, dan berbagi ringkasan ke ahli pakar.
 2. **Backend API** (REST `/api`, Elysia.js di Bun/Node + PostgreSQL 16 dengan fallback PGlite, satu repo dengan portal web): autentikasi, riwayat skrining, berbagi berbasis token, notifikasi, dan basis pengetahuan berversi.
 3. **Portal web khusus Admin dan Ahli Pakar (dokter)**: tanpa fitur pendaftaran dan tanpa fitur pasien.
 
-Mesin inferensi berjalan di perangkat (on-device) dengan model **hybrid**: aturan red flag dan triase bersifat deterministik, sedangkan peringkat dugaan kondisi memakai **Certainty Factor (CF)**. Pasien menjawab seluruh pertanyaan skrining sampai selesai. Setelah itu sistem menampilkan rekomendasi beserta daftar jawaban yang mendasarinya, sehingga alasan diarahkan ke IGD, dokter, atau perawatan mandiri terlihat jelas. Healio adalah alat skrining dan edukasi, bukan alat diagnosis. Healio tidak meresepkan obat dan tidak memiliki fitur rehabilitasi.
+Mesin inferensi berjalan di perangkat (on-device) dengan model **hybrid**: aturan red flag dan triase bersifat deterministik, sedangkan peringkat dugaan kondisi memakai **Certainty Factor (CF)**. Pertanyaan disusun per keluhan utama, dan selain gejala juga menanyakan faktor pemicu seperti makanan, aktivitas terakhir, dan alergi. Pasien menjawab seluruh pertanyaan skrining sampai selesai. Setelah itu sistem menampilkan rekomendasi beserta daftar jawaban yang mendasarinya, sehingga alasan diarahkan ke IGD, dokter, atau perawatan mandiri terlihat jelas. Screna adalah alat skrining dan edukasi, bukan alat diagnosis. Screna tidak meresepkan obat dan tidak memiliki fitur rehabilitasi.
 
-PRD ini menyatukan laporan Final Project PAIM, Project Preparation PAB, enam diagram alur sistem (Login, Beranda, Core Screening, Riwayat & Berbagi, Profil & Edukasi, Login Admin), Basis Aturan Klinis Healio v1.0, dan dokumen Saran Perbaikan. Bila sumber-sumber ini saling bertentangan, urutan acuannya adalah: keputusan tim 20 Des 2026, lalu diagram alur sistem, lalu Basis Aturan v1.0, lalu dokumen lain.
+PRD ini menyatukan laporan Final Project PAIM, Project Preparation PAB, enam diagram alur sistem (Login, Beranda, Core Screening, Riwayat & Berbagi, Profil & Edukasi, Login Admin), Basis Aturan Klinis Screna v1.0, dan dokumen Saran Perbaikan. Bila sumber-sumber ini saling bertentangan, urutan acuannya adalah: keputusan tim 20 Des 2026, lalu diagram alur sistem, lalu Basis Aturan v1.0, lalu dokumen lain.
 
 | Atribut | Nilai |
 | --- | --- |
-| Nama aplikasi | Healio |
+| Nama aplikasi | Screna |
 | Tagline | Skrining awal gangguan pencernaan untuk mengenali tanda bahaya dan menentukan tindakan yang tepat. |
-| Aplikasi pasien | Android (Kotlin, Jetpack Compose), package com.example.healio |
+| Aplikasi pasien | Android (Kotlin, Jetpack Compose), package com.example.screna |
 | Portal web | Admin dan Ahli Pakar, desktop 1440 × 1024 px |
 | Backend + portal web | Svelte 5 + Vite, Elysia.js (Bun/Node), PostgreSQL 16 (fallback PGlite), REST API `/api` |
 | Repositori Android | [github.com/relfaza/screna-mobile-app](https://github.com/relfaza/screna-mobile-app) |
@@ -26,7 +26,7 @@ PRD ini menyatukan laporan Final Project PAIM, Project Preparation PAB, enam dia
 | Tim | Kelompok Pitipiwpiw, 5 anggota |
 | Mata kuliah | Pengembangan Aplikasi Informatika Medis (PAIM) dan Mobile Application Development (PAB) |
 
-### Keputusan tim 20 Des 2026
+### Keputusan tim (20–21 Des 2026)
 
 | No | Keputusan | Dampak |
 | --- | --- | --- |
@@ -38,28 +38,32 @@ PRD ini menyatukan laporan Final Project PAIM, Project Preparation PAB, enam dia
 | K6 | Pasien menjawab semua pertanyaan sampai habis, baru diberi hasil, termasuk bila ada red flag. | Diagram Core Screening perlu diubah (cabang *early exit*). Risiko keselamatan dicatat dan dimitigasi. |
 | K7 | Layar Darurat S5 menampilkan dugaan beserta skor keyakinan (mis. "Curiga Apendisitis, keyakinan 90%") dan daftar jawaban pasien. | S5 dan S6 sama-sama punya bagian "Jawaban Anda". |
 | K8 | Nama teknis yang sudah ada di kode (peran `dokter`, tabel `profil_dokter`, `kode_otp`, `sesi_refresh`, endpoint `/api/...`) dipertahankan. Dokumen menyesuaikan kode; label antarmuka tetap "Ahli Pakar". | Tidak ada penggantian nama di kode hanya demi menyamakan istilah dokumen. |
-| K9 | Fitur yang sudah ada di kode dan sejalan dengan dokumen dipertahankan: validasi empat mata versi KB, kode berbagi `HLO-…`, penilaian ulang hasil di server dengan KB terbit, cek keselamatan sebelum memakai KB unduhan. | Dicatat di PRD agar tidak dihapus oleh agen atau anggota tim. |
+| K9 | Fitur yang sudah ada di kode dan sejalan dengan dokumen dipertahankan: validasi empat mata versi KB, kode berbagi `SCR-…`, penilaian ulang hasil di server dengan KB terbit, cek keselamatan sebelum memakai KB unduhan. | Dicatat di PRD agar tidak dihapus oleh agen atau anggota tim. |
+| K10 | Skrining memakai jalur pertanyaan per keluhan utama (A dada/ulu hati, B BAB cair, C sulit BAB, D nyeri perut), faktor pemicu makanan/aktivitas (E01–E09), dan alergi/intoleransi (red flag G23, E10, E11, R21). Gejala ditanyakan mulai dari gejala kunci; turunannya dilewati bila gejala kunci tidak ada. Pemicu hanya boleh menaikkan skor atau triase, tidak pernah menurunkan. | Basis aturan menjadi 25 aturan; kasus uji TC25–TC30; diagram Core Screening digambar ulang. |
+| K11 | Nama produk adalah **Screna** untuk dokumen, antarmuka, dan kode. Dokumen sudah memakai nama Screna, termasuk nama teknis (paket `com.example.screna`, `ScrenaApi`, `ScrenaDatabase`, `ScrenaApp`, email demo `@screna.id`, variabel `SCRENA_*`, kode berbagi `SCR-`). Penggantian nama di kode dikerjakan lewat T45. | Semua dokumen dan nama file memakai Screna. |
+| K12 | Design system mengikuti kode: Deep Medical Cyan (`#08829F` terang, `#22D3EE` gelap), font Plus Jakarta Sans, tema gelap adaptif. Acuan rinci: `app/src/main/java/com/example/screna/ui/theme/DESIGN_SYSTEM.md`. | Tabel design system di PRD dan PAIM diperbarui. |
 
 ### Latar belakang masalah
 
 1. Keluhan ringan dan berbahaya sulit dibedakan. Nyeri maag dapat terasa mirip nyeri awal apendisitis, sehingga orang terlambat ke IGD atau sebaliknya datang ke IGD untuk keluhan ringan.
-2. Tanda bahaya sering terlewat. Muntah darah, BAB hitam, dan dehidrasi berat tidak dikenali orang awam sebagai kondisi gawat darurat. Nyeri dada akibat serangan jantung juga dapat disangka heartburn.
-3. Informasi daring tidak terstruktur. Hasil pencarian tidak menimbang kombinasi gejala, durasi, dan faktor risiko.
-4. Swamedikasi keliru. Contohnya obat pencahar pada nyeri perut kanan bawah yang justru memperburuk kondisi.
-5. Riwayat keluhan tidak terdokumentasi, sehingga anamnesis di dokter kurang efisien.
+2. Tanda bahaya sering terlewat. Muntah darah, BAB hitam, dan dehidrasi berat tidak dikenali orang awam sebagai kondisi gawat darurat. Nyeri dada akibat serangan jantung dapat disangka heartburn, dan mulas atau muntah setelah makan yang disertai bengkak bibir atau sesak bisa merupakan reaksi alergi berat (anafilaksis).
+3. Pemicu keluhan jarang ditelusuri. Keluhan pencernaan sering dipicu makanan, air, kebiasaan makan, aktivitas, obat, atau alergi, padahal riwayat paparan ini dianjurkan ditanyakan pada setiap pasien diare (Shane dkk., 2017).
+4. Informasi daring tidak terstruktur. Hasil pencarian tidak menimbang kombinasi gejala, durasi, dan faktor risiko.
+5. Swamedikasi keliru. Contohnya obat pencahar pada nyeri perut kanan bawah yang justru memperburuk kondisi.
+6. Riwayat keluhan tidak terdokumentasi, sehingga anamnesis di dokter kurang efisien.
 
 GERD dialami sekitar 14% populasi dunia (Nirwan dkk., 2020). Diare adalah penyebab kematian ketiga terbanyak pada anak usia 1 sampai 59 bulan (WHO, 2024). Apendisitis akut adalah kegawatdaruratan bedah yang harus segera ditangani (Di Saverio dkk., 2020).
 
 ## Tujuan dan metrik keberhasilan
 
-Tujuan utama Healio adalah tidak ada satu pun kasus gawat darurat yang terlewat (sensitivitas red flag 100%), sambil mengarahkan keluhan ringan ke perawatan mandiri.
+Tujuan utama Screna adalah tidak ada satu pun kasus gawat darurat yang terlewat (sensitivitas red flag 100%), sambil mengarahkan keluhan ringan ke perawatan mandiri.
 
 ### Tujuan produk
 
 1. Menyediakan skrining awal mandiri untuk lima gangguan pencernaan berbasis aturan yang divalidasi dokter.
-2. Mendeteksi tanda bahaya (G17–G22) di tahap paling awal, menampilkan tombol 119 yang selalu terlihat begitu tanda bahaya dilaporkan, dan menetapkan triase Gawat Darurat pada hasil.
+2. Mendeteksi tanda bahaya (G17–G23) di tahap paling awal, menampilkan tombol 119 yang selalu terlihat begitu tanda bahaya dilaporkan, dan menetapkan triase Gawat Darurat pada hasil.
 3. Menentukan urgensi dalam tiga tingkat triase: Gawat Darurat (T1), Perlu Konsultasi Dokter (T2), Perawatan Mandiri & Pemantauan (T3).
-4. Memeringkat dugaan kondisi dengan skor keyakinan (CF) dan menjelaskan alasannya lewat daftar jawaban dan aturan yang terpicu.
+4. Memeringkat dugaan kondisi dengan skor keyakinan (CF), mengenali faktor pemicu (makanan, aktivitas, obat, alergi), dan menjelaskan alasannya lewat daftar jawaban dan aturan yang terpicu.
 5. Memberikan edukasi perawatan mandiri non-farmakologis dan informasi kapan harus mencari pertolongan medis.
 6. Menyimpan riwayat skrining (lokal dan server) dan memungkinkan berbagi ringkasan ke ahli pakar atas persetujuan eksplisit, dengan masa berlaku dan dapat dicabut.
 7. Menyediakan portal web bagi Ahli Pakar dan Admin untuk meninjau ringkasan, memvalidasi aturan dan bobot CF, serta menerbitkan versi basis pengetahuan secara terkendali.
@@ -71,9 +75,9 @@ Tujuan utama Healio adalah tidak ada satu pun kasus gawat darurat yang terlewat 
 | Sensitivitas red flag | 100% | Semua vignette gawat darurat menghasilkan T1 |
 | Akurasi triase | ≥ 90% | Keluaran sistem dibanding kesimpulan pakar pada minimal 30 vignette klinis (6 per penyakit) |
 | Akurasi dugaan kondisi | Dilaporkan terpisah | Vignette yang sama; dugaan peringkat 1 dibanding kesimpulan pakar |
-| Waktu skrining | ≤ 4 menit, 15–22 layar | Log durasi sesi (semua pertanyaan dijawab sampai habis, K6) |
+| Waktu skrining | ≤ 4 menit; satu keluhan 16–19 layar, dua keluhan ≤ 25 layar | Log durasi sesi (semua pertanyaan dijawab sampai habis, K6) |
 | Kegunaan (SUS) | Skor ≥ 68 | 10 sampai 20 responden masyarakat umum |
-| Kasus uji TC01 sampai TC24 | Semua lulus | ForwardChainingEngineTest, CertaintyFactorTest, AuthViewModelTest, uji API |
+| Kasus uji TC01 sampai TC30 | Semua lulus | ForwardChainingEngineTest, CertaintyFactorTest, AuthViewModelTest, uji API |
 
 Rumus akurasi:
 
@@ -105,13 +109,13 @@ Pengguna utama adalah masyarakat umum berusia 17 tahun ke atas yang memakai apli
 Hak akses mengikuti Role-Based Access Control dengan prinsip least privilege. Nilai peran di basis data: `pasien`, `dokter`, `admin`. Label di antarmuka untuk peran `dokter` adalah "Ahli Pakar". Guard peran diterapkan di dua sisi:
 
 - API mobile hanya menerima akun berperan pasien. Akun pakar/admin ditolak dengan HTTP 403 dan diarahkan ke portal web.
-- Portal web hanya menerima akun pakar/admin. Akun pasien ditolak dengan pesan "Portal ini khusus Admin dan Ahli Pakar. Pasien silakan memakai aplikasi Android Healio."
+- Portal web hanya menerima akun pakar/admin. Akun pasien ditolak dengan pesan "Portal ini khusus Admin dan Ahli Pakar. Pasien silakan memakai aplikasi Android Screna."
 
 ### Persona (ilustratif)
 
 **Dina, 20 tahun, mahasiswa perantau.** Tinggal sendiri di kos dan sering telat makan. Malam hari ulu hatinya perih dan mual. Dina ingin tahu apakah ini maag biasa atau harus ke IGD, tanpa harus membaca puluhan artikel yang saling bertentangan.
 
-**Pak Budi, 62 tahun, penderita diabetes.** Diare sejak kemarin. Karena termasuk kelompok rentan, Healio harus mengarahkannya minimal ke konsultasi dokter walaupun gejalanya terlihat ringan. Anaknya melakukan skrining lewat menu "Skrining untuk anggota keluarga".
+**Pak Budi, 62 tahun, penderita diabetes.** Diare sejak kemarin. Karena termasuk kelompok rentan, Screna harus mengarahkannya minimal ke konsultasi dokter walaupun gejalanya terlihat ringan. Anaknya melakukan skrining lewat menu "Skrining untuk anggota keluarga".
 
 **dr. Sari, ahli pakar (dokter umum puskesmas).** Akunnya dibuatkan admin setelah STR-nya dicek. Ia menerima ringkasan skrining dari pasien di portal web sebelum kunjungan, memberi catatan tindak lanjut, dan memvalidasi bobot CF aturan.
 
@@ -121,8 +125,8 @@ Semua fitur pada tabel berikut masuk rilis utama (K1). Urutan pengerjaan ada di 
 
 | Aspek | Aplikasi Android (pasien) | Backend dan portal web (admin & ahli pakar) | Di luar cakupan |
 | --- | --- | --- | --- |
-| Penyakit | P01 GERD, P02 Gastritis/Dispepsia, P03 Diare akut, P04 Konstipasi, P05 Apendisitis akut | Pembaruan aturan, gejala, bobot CF, dan edukasi lewat siklus draf → validasi pakar → uji regresi → terbit | Tukak peptik berdarah, hepatitis, kanker kolorektal, IBD, serangan jantung, kehamilan ektopik (tidak didiagnosis, tetapi tertangkap lewat red flag) |
-| Fungsi klinis | Skrining semua pertanyaan, red flag, triase 3 tingkat, dugaan + skor CF, edukasi non-farmakologis | Catatan tindak lanjut ahli pakar | Diagnosis pasti, resep atau dosis obat, rehabilitasi |
+| Penyakit | P01 GERD, P02 Gastritis/Dispepsia, P03 Diare akut, P04 Konstipasi, P05 Apendisitis akut | Pembaruan aturan, gejala, bobot CF, dan edukasi lewat siklus draf → validasi pakar → uji regresi → terbit | Tukak peptik berdarah, hepatitis, kanker kolorektal, IBD, serangan jantung, kehamilan ektopik, anafilaksis, alergi/intoleransi makanan (tidak didiagnosis; kondisi gawat tertangkap lewat red flag, alergi/intoleransi lewat E10, E11, R21) |
+| Fungsi klinis | Skrining per jalur keluhan, red flag (termasuk reaksi alergi berat), faktor pemicu makanan/aktivitas/alergi, triase 3 tingkat, dugaan + skor CF, edukasi non-farmakologis yang dipersonalisasi | Catatan tindak lanjut ahli pakar | Diagnosis pasti, resep atau dosis obat, rehabilitasi |
 | Akun | Registrasi + OTP, login (lockout 15 menit), lupa sandi, token di Secure Storage, ubah sandi, hapus akun, logout | Login web admin/pakar tanpa registrasi; admin dibuat lewat seeder; akun pakar dibuat admin | Login sosial, registrasi di web |
 | Data | Room sebagai cache dan penyimpanan cepat (stale-while-revalidate), draf skrining, antrean pending sync | Basis data server, log audit | Integrasi RME, hasil lab, pencitraan |
 | Berbagi | Wizard 3 langkah: pilih ahli pakar terverifikasi, cakupan data dan masa berlaku 1/3/7 hari, persetujuan eksplisit; kelola dan cabut akses | Token acak 256-bit, cek status dan kedaluwarsa (TC15), catatan pakar → push notification | Telemedisin real-time |
@@ -137,11 +141,11 @@ Prioritas: P0 wajib untuk rilis, P1 penting, P2 opsional. Kode layar mengikuti d
 
 ### F-1 Splash, onboarding, dan disclaimer (P0)
 
-Sebagai pengguna baru, saya ingin memahami bahwa Healio bukan alat diagnosis sebelum memakainya.
+Sebagai pengguna baru, saya ingin memahami bahwa Screna bukan alat diagnosis sebelum memakainya.
 
 - S1 Splash 2 detik. Splash memeriksa koneksi dan membaca Secure Storage.
 - Bila ada token sesi: cek access token. Bila kedaluwarsa, coba refresh token. Bila berhasil, buka Beranda. Bila gagal, hapus token lokal dan buka halaman Autentikasi (force re-login).
-- Bila tidak ada token dan ini pertama kali membuka aplikasi: 3 slide onboarding (skrining ±4 menit, deteksi tanda bahaya, hasil bukan diagnosis) dengan tombol Lewati/Lanjut, lalu Disclaimer Awal dengan centang wajib "Saya memahami bahwa Healio bukan pengganti dokter".
+- Bila tidak ada token dan ini pertama kali membuka aplikasi: 3 slide onboarding (skrining ±4 menit, deteksi tanda bahaya, hasil bukan diagnosis) dengan tombol Lewati/Lanjut, lalu Disclaimer Awal dengan centang wajib "Saya memahami bahwa Screna bukan pengganti dokter".
 - Kriteria terima: tombol Lanjut nonaktif sebelum centang; onboarding tidak muncul lagi setelah disetujui.
 
 ### F-2 Autentikasi pasien (P0)
@@ -157,7 +161,7 @@ Sebagai pasien, saya ingin akun yang aman supaya riwayat saya bisa disinkronkan 
 - **Login** (`auth/login`): email/no. HP + kata sandi.
   - Bila melebihi batas percobaan: akun diblokir sementara 15 menit dengan pesan tunggu.
   - Bila kredensial salah: pesan generik "Email/HP atau kata sandi salah" (anti account enumeration).
-  - Bila role bukan pasien: HTTP 403 dan arahan ke Portal Web Healio.
+  - Bila role bukan pasien: HTTP 403 dan arahan ke Portal Web Screna.
   - Bila berhasil: access token dan refresh token diterbitkan, disimpan di Secure Storage (Android Keystore), dan log_audit dicatat.
 - **Lupa kata sandi**: input email/HP, OTP atau tautan reset berlaku 10 menit dan sekali pakai. Bila OTP dan sandi baru valid: hash baru disimpan dan semua sesi lama dicabut. Bila salah: pesan error dan opsi kirim ulang dengan cooldown.
 - Kriteria terima: TC20 (akun pakar/admin ditolak di mobile) dan TC22 (lockout setelah batas percobaan) lulus.
@@ -182,33 +186,29 @@ Sebagai pasien, saya ingin akun yang aman supaya riwayat saya bisa disinkronkan 
 - Daftar notifikasi (catatan ahli pakar, pengingat). Ketuk notifikasi untuk menandai dibaca dan membuka deep link ke detail sesi atau skrining ulang.
 - Mulai Skrining: bila ada draf di Room, tanya "Lanjutkan draf atau Mulai baru?". Mulai baru menghapus draf lokal.
 
-### F-4 Skrining interaktif (P0)
+### F-4 Skrining interaktif per keluhan (P0)
 
-Sebagai pengguna yang sedang mengeluh, saya ingin menjawab pertanyaan yang relevan dengan bentuk jawaban yang masuk akal, lalu melihat hasil beserta alasannya.
+Sebagai pengguna yang sedang mengeluh, saya ingin pertanyaan yang sesuai keluhan saya, dengan bentuk jawaban yang masuk akal, lalu melihat hasil beserta alasannya.
 
-- **Informed consent** (UU PDP) setiap sesi. Bila menolak, kembali ke Beranda.
-- **Skrining untuk siapa** (sesuai Tabel 1.1 dan 2.2 laporan PAIM):
-  - Diri sendiri: memakai usia dan jenis kelamin dari profil akun.
-  - Anggota keluarga/anak: input cepat usia dan jenis kelamin subjek.
-- Muat basis pengetahuan lokal (versi_kb), buat id_sesi (UUID) dan working memory. Jawaban tersimpan otomatis sebagai draf di Room.
-- Satu pertanyaan per layar, progress bar 3 tahap: 1 Tanda Bahaya, 2 Informasi Umum, 3 Gejala. Bentuk jawaban mengikuti tipe pertanyaan (lihat bagian Sistem pakar, K5).
-- **Tahap 1 (red flag)**: G17–G21 selalu ditanyakan. G22 hanya bila subjek perempuan usia reproduktif.
-  - Jawaban Ya dicatat sebagai fakta red flag. Skrining **tetap berlanjut** sampai semua pertanyaan dijawab (K6).
-  - Sejak red flag pertama dilaporkan, setiap layar berikutnya menampilkan banner merah menetap "Anda melaporkan tanda bahaya. Jangan menunda: Hubungi 119" dengan tombol 119 dan tombol "Lewati sisa pertanyaan dan lihat hasil".
-- **Tahap 2 (fakta kontekstual)**:
-  - F01 durasi gejala: chip < 3 hari, 3–6, 7–13, 14–20, ≥ 21 hari, atau isian 0–365.
-  - F02 kelompok rentan: otomatis dari usia subjek, ditambah centang hamil (hanya perempuan), penyakit kronis, atau imunokompromais.
-  - F03 tanda waspada: daftar centang sulit/nyeri menelan, BB turun tanpa sebab, muntah berulang, pucat ekstrem, perubahan pola BAB mendadak.
-  - F04 faktor risiko obat: rutin minum antinyeri NSAID, atau nyeri ulu hati menjalar ke punggung.
-- **Pilih keluhan utama** (multi-select): dada/ulu hati, BAB cair, sulit BAB, nyeri perut.
-- **Tahap 3 (gejala adaptif)**: G01–G16 dipilih sesuai keluhan. G15–G16 wajib ditanyakan bila ada nyeri atau kram perut.
-- Bantuan: tautan "Apa maksudnya?", ilustrasi lokasi nyeri, dan gambar Bristol Stool Chart.
-- Navigasi:
-  - Kembali: hapus fakta soal sebelumnya di working memory dan perbarui draf.
-  - Batal: konfirmasi Simpan draf atau Buang.
-  - Selesai: jalankan inferensi.
-- **Inferensi**: forward chaining hybrid + CF (lihat bagian Sistem pakar), lalu transaksi atomik ke Room (< 20 ms): sesi_skrining, jawaban_skrining, dugaan_sesi, jejak_inferensi, waktu_consent, versi_kb. Setelah itu Background Sync Worker idempoten (POST /screenings bila online; antrean pending sync bila offline).
-- Kriteria terima: rotasi layar tidak menghilangkan jawaban; draf dapat dilanjutkan; TC01, TC02, TC16, TC17 menghasilkan T1 setelah semua pertanyaan selesai; tombol "Lewati sisa pertanyaan" langsung membuka S5.
+Alur (K10):
+
+1. **Pembuka.** Bila ada draf: "Lanjutkan atau mulai baru?". Lalu informed consent (UU PDP) dan **Skrining untuk siapa** (diri sendiri memakai profil akun; anggota keluarga/anak mengisi usia dan jenis kelamin subjek). Muat basis pengetahuan lokal (versi_kb), buat id_sesi (UUID), simpan draf otomatis.
+2. **Pilih satu keluhan utama** (yang paling mengganggu): A dada/ulu hati, B BAB cair, C sulit BAB, D nyeri perut.
+3. **Tahap 1, tanda bahaya.** G17–G21 dan G23 selalu ditanyakan; G22 hanya untuk subjek perempuan usia reproduktif. Urutan disesuaikan keluhan (A: G21 dulu; B: G19, G18 dulu; C: G20, G18 dulu; D: G20, G22 dulu), tetapi daftarnya tidak pernah dikurangi.
+   - Jawaban Ya dicatat sebagai red flag dan skrining **tetap berlanjut** (K6).
+   - Sejak red flag pertama, setiap layar menampilkan banner merah "Anda melaporkan tanda bahaya. Jangan menunda: Hubungi 119" dengan tombol 119 dan "Lewati sisa pertanyaan dan lihat hasil".
+4. **Tahap 2, informasi umum (3 layar, sama untuk semua jalur).**
+   - F01 durasi: chip < 3 hari, 3–6, 7–13, 14–20, ≥ 21 hari, atau isian 0–365.
+   - Kondisi Anda (centang; sebagian terisi dari profil): hamil (perempuan), penyakit kronis, imunokompromais (F02, usia dihitung otomatis), rutin minum NSAID atau nyeri ulu hati menjalar ke punggung (F04), pernah didiagnosis alergi makanan/intoleransi laktosa (E11).
+   - Tanda waspada (F03): sulit/nyeri menelan, BB turun tanpa sebab, muntah berulang, pucat ekstrem, pola BAB berubah mendadak.
+5. **Tahap 3, jalur keluhan.** Satu layar pemicu (centang, "dalam 3 hari terakhir") lalu pertanyaan gejala sesuai jalur, dimulai dari gejala kunci (Tabel jalur di bagian Sistem pakar). Pertanyaan turunan dilewati bila gejala kuncinya tidak ada dan dicatat sebagai "tidak ditanyakan", bukan "Tidak". Setiap jalur memuat pertanyaan silang keselamatan (G16, dan G15 bila G16 Ya) kecuali jalur C.
+6. **"Ada keluhan lain juga?"** Bila ya, pilih keluhan kedua; jalurnya ditambahkan tanpa mengulang pertanyaan yang sudah dijawab.
+7. **Inferensi**: forward chaining hybrid + CF (lihat bagian Sistem pakar), lalu transaksi atomik ke Room (< 20 ms): sesi, jawaban (termasuk pemicu), dugaan, jejak aturan, waktu consent, versi KB. Setelah itu sinkronisasi idempoten ke server (antrean pending sync bila offline).
+
+- Satu pertanyaan per layar untuk gejala dan red flag; layar centang untuk kondisi, tanda waspada, dan pemicu. Bentuk jawaban mengikuti tipe pertanyaan (K5).
+- Bantuan: tautan "Apa maksudnya?", gambar lokasi nyeri (jalur D), dan gambar Bristol Stool Chart.
+- Navigasi: Kembali (hapus fakta soal sebelumnya di working memory, perbarui draf); Batal (Simpan draf atau Buang).
+- Kriteria terima: rotasi layar tidak menghilangkan jawaban; draf dapat dilanjutkan; TC01, TC02, TC16, TC17, TC25 menghasilkan T1 setelah semua pertanyaan selesai; tombol "Lewati sisa pertanyaan" langsung membuka S5; TC30 (gerbang jalur A dan pertanyaan silang G16) lulus.
 
 ### F-5 Layar Darurat S5 (P0)
 
@@ -219,12 +219,12 @@ Ditampilkan bila triase akhir T1 (ada red flag atau dugaan P05).
   - Red flag yang dijawab Ya (mis. "Anda menjawab Ya pada: BAB berwarna hitam seperti aspal").
   - Dugaan + skor keyakinan bila ada (mis. "Curiga Apendisitis, keyakinan 90%", dengan gejala penyerta "Diare Akut 85%") (K7).
 - Bagian "Jawaban Anda": daftar pertanyaan dan jawaban. Jawaban yang memicu rekomendasi disorot beserta aturannya (mis. "Nyeri pindah dari pusar ke kanan bawah: Ya → R11 → Curiga Apendisitis → T1").
-- Larangan (tanpa perawatan mandiri): jangan menunda, jangan makan/minum bila curiga apendisitis, jangan minum obat pencahar atau antinyeri tanpa arahan tenaga medis.
+- Larangan (tanpa perawatan mandiri): jangan menunda, jangan makan/minum bila curiga apendisitis, jangan minum obat pencahar atau antinyeri tanpa arahan tenaga medis. Bila G23 (reaksi alergi berat): jangan makan atau minum lagi makanan yang dicurigai; bila sudah punya rencana tindakan alergi dari dokter, ikuti rencana tersebut.
 - Aksi cepat:
   - Hubungi 119 (ACTION_DIAL, 100% lokal).
   - Cari IGD Terdekat (lokasi kasar). Bila izin lokasi ditolak, Maps tetap dibuka dengan pencarian "IGD terdekat".
   - Hubungi Keluarga (nomor dari Pengaturan › Kontak Darurat; bila belum diisi, arahkan ke pengisian).
-  - Ringkasan Cepat / PDF untuk petugas IGD.
+  - Ringkasan Cepat / PDF untuk petugas IGD, memuat jawaban, pemicu, riwayat alergi, dan jam terakhir makan/minum (E09).
 - Kriteria terima: TC10, TC11, TC13 menampilkan dugaan P05 beserta skor; TC01 menampilkan alasan red flag.
 
 ### F-6 Hasil triase dan edukasi S6 (P0)
@@ -235,10 +235,10 @@ Ditampilkan untuk T2, T3, dan R20.
 - Peringkat dugaan + skor keyakinan CF (mis. "Diare Akut, keyakinan 96%") dengan label "Ini bukan diagnosis". Dugaan dengan skor < 20% tidak ditampilkan.
 - Panel "Mengapa hasil ini?" berisi aturan yang terpicu dalam bahasa awam, dan bagian "Jawaban Anda" dengan sorotan jawaban penentu.
 - Langkah selanjutnya dengan batas waktu (mis. konsultasi dokter dalam 24–72 jam).
-- Tab edukasi non-farmakologis Lakukan, Hindari, Segera ke dokter bila (Tabel 4.8 PAIM). Untuk R20 ditampilkan edukasi pemantauan umum.
+- Tab edukasi non-farmakologis Lakukan, Hindari, Segera ke dokter bila (Tabel 4.10 PAIM). Saran yang sesuai dengan pemicu yang dicentang ditampilkan paling atas (Tabel 4.11 PAIM), misalnya "beri jarak 2–3 jam antara makan malam dan tidur" bila E06 dicentang. Untuk R20 ditampilkan edukasi pemantauan umum.
 - Aksi: Bagikan ke Dokter, Unduh PDF, Skrining Ulang, Kembali ke Beranda.
-- FollowUpReminderWorker dijadwalkan otomatis: 12 jam untuk T2, 24 jam untuk T3 dan R20.
-- Kriteria terima: TC03–TC09, TC12, TC18, TC19, TC21, TC23 sesuai tabel uji.
+- ReminderWorker dijadwalkan otomatis: 12 jam untuk T2, 24 jam untuk T3 dan R20.
+- Kriteria terima: TC03–TC09, TC12, TC18, TC19, TC21, TC23, TC26–TC29 sesuai tabel uji.
 
 ### F-7 Riwayat skrining S7 (P0)
 
@@ -256,7 +256,7 @@ Ditampilkan untuk T2, T3, dan R20.
 - Langkah 1: cari ahli pakar terverifikasi (status_verifikasi = VERIFIED; cari nama/faskes).
 - Langkah 2: data minimization dan TTL, yaitu pilih cakupan data dan masa berlaku 1/3/7 hari.
 - Langkah 3: konfirmasi persetujuan eksplisit (UU PDP). Setelah Setuju: server menerbitkan token acak 256-bit di berbagi_hasil (status ACTIVE, waktu_persetujuan, kedaluwarsa), mencatat log_audit, dan mengirim notifikasi ke portal ahli pakar.
-- Alternatif langkah 1: pasien dapat membagikan kode `HLO-…` yang dibuka ahli pakar di portal web.
+- Alternatif langkah 1: pasien dapat membagikan kode `SCR-…` yang dibuka ahli pakar di portal web.
 - Status berbagi di detail sesi: "Aktif hingga [tanggal]", jumlah dan waktu terakhir ahli pakar membuka ringkasan.
 - Cabut Akses berlaku seketika (PATCH /shares/{id}/revoke, status REVOKED, log_audit).
 - Catatan tindak lanjut dari ahli pakar dikirim sebagai push notification. Ketuk notifikasi untuk membuka detail sesi.
@@ -270,7 +270,7 @@ Ditampilkan untuk T2, T3, dan R20.
 
 ### F-10 Profil, pengaturan, dan privasi (P1)
 
-- Profil: nama, email, no. HP, tanggal lahir, jenis kelamin.
+- Profil: nama, email, no. HP, tanggal lahir, jenis kelamin, riwayat alergi makanan/obat (opsional; mengisi E11 dan ikut ringkasan dokter/IGD; data kesehatan sensitif).
 - Edit profil dengan validasi (tanggal lahir tidak di masa depan), lalu PATCH /users/me. Cache Room diperbarui, dan perubahan otomatis memengaruhi aturan F02 (usia) dan syarat tampil G22 (jenis kelamin).
 - Pengaturan:
   - Notifikasi: pengingat follow-up T2/T3 dan catatan ahli pakar.
@@ -286,7 +286,7 @@ Ditampilkan untuk T2, T3, dan R20.
 
 ### F-11 Pengingat pemantauan dan push notification (P1)
 
-- FollowUpReminderWorker menampilkan notifikasi "Bagaimana kondisi Anda?" yang membuka skrining ulang.
+- ReminderWorker menampilkan notifikasi "Bagaimana kondisi Anda?" yang membuka skrining ulang.
 - Push notification (FCM) untuk catatan ahli pakar.
 - Izin POST_NOTIFICATIONS diminta di Android 13+; notifikasi dapat dimatikan di Pengaturan.
 
@@ -340,7 +340,7 @@ Web tidak memiliki halaman pendaftaran dan tidak melayani pasien (K2, K3).
 
 ## Sistem pakar dan basis pengetahuan
 
-Mesin inferensi menjalankan 22 aturan IF-THEN (R01, R02, R02b, R02c, R03–R20) dengan forward chaining (match, select, act), berjalan di perangkat. Aturan red flag berprioritas tertinggi. Sesuai K6, red flag tidak menghentikan pertanyaan. Inferensi dijalankan setelah semua jawaban terkumpul, dan red flag memastikan triase akhir T1. Basis aturan, bobot CF_pakar, dan ambang konversi jawaban masih draf berbasis literatur. Semuanya wajib divalidasi dokter sebelum rilis publik.
+Mesin inferensi menjalankan 25 aturan IF-THEN (R01, R02, R02b, R02c, R02d, R03–R08, R08b, R09–R21) dengan forward chaining (match, select, act), berjalan di perangkat. Aturan red flag berprioritas tertinggi. Sesuai K6, red flag tidak menghentikan pertanyaan. Inferensi dijalankan setelah semua jawaban terkumpul, dan red flag memastikan triase akhir T1. Basis aturan, bobot CF_pakar, dan ambang konversi jawaban masih draf berbasis literatur. Semuanya wajib divalidasi dokter sebelum rilis publik.
 
 ### Tingkat triase
 
@@ -388,8 +388,9 @@ Setiap jawaban diubah menjadi nilai CF_user 0–1. Untuk aturan deterministik (r
 | G20 | Nyeri perut hebat terus-menerus, perut keras seperti papan, tidak bisa kentut/BAB | Ya/Tidak | Ya 1,0 / Tidak 0 | Red flag | Semua |
 | G21 | Nyeri dada berat seperti ditekan, menjalar ke lengan/bahu/leher/rahang/punggung, atau disertai sesak dan keringat dingin | Ya/Tidak | Ya 1,0 / Tidak 0 | Red flag kardiak (ACG 2022) | Semua |
 | G22 | Nyeri perut bawah hebat disertai telat haid/curiga hamil atau perdarahan jalan lahir (hanya subjek perempuan usia reproduktif) | Ya/Tidak | Ya 1,0 / Tidak 0 | Red flag obstetri (WSES 2020) | Semua |
+| G23 | Reaksi alergi berat: setelah makan, minum, atau minum obat muncul bengkak bibir/lidah/wajah, biduran atau gatal di banyak bagian tubuh, sesak atau napas berbunyi, suara serak, atau pusing seperti mau pingsan | Ya/Tidak | Ya 1,0 / Tidak 0 | Red flag anafilaksis (kriteria NIAID/FAAN; Sampson dkk., 2006) | Semua |
 
-Red flag sengaja dibuat biner (Ya/Tidak) demi keselamatan. Batas usia reproduktif untuk menampilkan G22 diusulkan 12–50 tahun dan menunggu konfirmasi dokter.
+Red flag sengaja dibuat biner (Ya/Tidak) demi keselamatan. Gejala saluran cerna yang muncul cepat setelah paparan alergen disertai keterlibatan kulit, napas, atau sirkulasi memenuhi kriteria anafilaksis, sehingga G23 ditempatkan sebagai red flag. Batas usia reproduktif untuk menampilkan G22 diusulkan 12–50 tahun dan menunggu konfirmasi dokter.
 
 ### Fakta kontekstual
 
@@ -399,6 +400,35 @@ Red flag sengaja dibuat biner (Ya/Tidak) demi keselamatan. Batas usia reprodukti
 | F02 | Kelompok rentan | Otomatis dari usia subjek (< 5 atau ≥ 60 tahun; ≥ 50 tahun untuk dispepsia/konstipasi onset baru) + centang hamil, penyakit kronis, imunokompromais | Mendorong triase minimal ke T2 |
 | F03 | Tanda waspada (alarm features) | Centang: disfagia, BB turun tanpa sebab, muntah berulang, pucat ekstrem, perubahan pola BAB mendadak | Mendorong triase minimal ke T2 |
 | F04 | Faktor risiko obat/spesifik | Centang: rutin minum NSAID (ibuprofen, asam mefenamat, diklofenak, aspirin), nyeri ulu hati menjalar ke punggung | Mendorong P01/P02 ke T2 |
+
+### Faktor pemicu dan riwayat alergi (K10)
+
+Pemicu ditanyakan dalam satu layar centang sesuai jalur ("dalam 3 hari terakhir", kecuali disebut lain). Pemicu hanya boleh menaikkan skor dugaan atau triase, tidak pernah menurunkannya, dan tidak pernah membentuk dugaan tanpa gejala kunci.
+
+| Kode | Pemicu | Jalur | Dipakai untuk |
+| --- | --- | --- | --- |
+| E01 | Makan makanan mentah/setengah matang, basi atau disimpan lama di suhu ruang, jajanan kurang bersih, seafood, susu/jus tidak dipasteurisasi | B | Premis R08b (menambah CF diare) |
+| E02 | Orang lain yang makan makanan sama juga sakit | B | R16: triase minimal T2 (kemungkinan keracunan makanan massal) |
+| E03 | Minum air yang tidak dimasak atau air tidak bersih | B | Premis R08b |
+| E04 | Baru bepergian ke luar kota/luar negeri | B | Ringkasan dokter, edukasi |
+| E05 | Minum antibiotik dalam 3 bulan terakhir | B | R16: triase minimal T2 (diare setelah antibiotik perlu dievaluasi dokter) |
+| E06 | Makan ≤ 2–3 jam sebelum tidur, porsi besar/berlemak, kopi/alkohol/cokelat/pedas, merokok | A | Edukasi GERD dipersonalisasi (ACG 2022) |
+| E07 | Telat atau tidak teratur makan, stres berat | A | Edukasi gastritis/dispepsia (bukti lemah; hanya edukasi) |
+| E08 | Kurang sayur/buah, kurang minum, jarang bergerak/duduk lama, sering menahan BAB, perubahan rutinitas/perjalanan, obat baru (zat besi, kalsium, antasida) | C | Edukasi konstipasi dipersonalisasi, ringkasan dokter |
+| E09 | Jam terakhir makan dan minum | D | Hanya ringkasan IGD (persiapan bila perlu puasa); tidak memengaruhi dugaan apendisitis |
+| E10 | Keluhan muncul setelah makan makanan yang biasanya membuat alergi atau "tidak cocok" (susu, seafood, kacang, telur, gandum, lainnya) | Semua | R21; edukasi menghindari pemicu |
+| E11 | Pernah didiagnosis dokter alergi makanan atau intoleransi laktosa (dari profil) | Semua (layar Kondisi Anda) | Membedakan reaksi baru (R21) dan yang sudah diketahui |
+
+### Jalur pertanyaan per keluhan (K10)
+
+| Jalur | Pertanyaan pembuka (hanya pengarah) | Urutan gejala: kunci → turunan | Gerbang (turunan dilewati bila…) | Pertanyaan silang keselamatan |
+| --- | --- | --- | --- | --- |
+| A Dada/ulu hati | "Rasanya paling seperti apa?" (panas terbakar di dada / perih di ulu hati / keduanya), menentukan G01 atau G05 yang ditanyakan dulu | G01 → G02 → G03 → G04; G05 → G06 → G07 → G08 | G01 = 0 hari → lewati G02–G04; G05 = tidak ada → lewati G07, G08 (G06 tetap) | G16 (+ G15 bila Ya): nyeri apendisitis sering dimulai di ulu hati |
+| B BAB cair | – | G09 → G10 → G06 → G11 | G09 = 0–2 kali → lewati G10 | G16 (+ G15): apendisitis bisa disertai diare |
+| C Sulit BAB | – | G13 → G12 → G14 → G07 | Bristol 3–7 → lewati G12, G14, G07 | Sudah tercakup G20 dan F03 |
+| D Nyeri perut | "Tunjuk lokasi nyeri" di gambar perut (ulu hati / sekitar pusar / kanan bawah / kiri bawah / menyebar), mengatur urutan dan mengisi ringkasan | G16 → G15 → G11 → G06 → G08; bila lokasi ulu hati, pertanyaan inti jalur A ikut ditanyakan | G16 = Tidak → lewati G15 | Lokasi nyeri tidak pernah dipakai untuk melewati G16 |
+
+Gerbang aman karena hanya melewati gejala yang tidak bisa mengaktifkan aturan tanpa gejala kuncinya (mis. R03 dan R04 sama-sama mensyaratkan G01). Red flag tidak pernah dilewati. Gejala yang sudah dijawab di jalur lain tidak ditanyakan ulang. Kalimat pertanyaan boleh berbeda per jalur dengan kode yang sama (mis. G06 "Apakah perihnya disertai mual?" di jalur A dan "Apakah diarenya disertai mual?" di jalur B).
 
 ### Rumus Certainty Factor
 
@@ -420,12 +450,14 @@ Prioritas lebih kecil dieksekusi lebih dulu. ∧ = DAN, ∨ = ATAU, ¬ = TIDAK.
 | R02 | G19 ∨ G20 | Red flag dehidrasi/abdomen akut; T1 | Red flag | – | 1 |
 | R02b | G21 | Red flag kardiak; T1 | Red flag | – | 1 |
 | R02c | G22 | Red flag obstetri/ektopik; T1 | Red flag | – | 1 |
+| R02d | G23 | Red flag reaksi alergi berat; T1 | Red flag | – | 1 |
 | R03 | G01 ∧ G02 | Dugaan P01 | Dugaan | 0,85 | 3 |
 | R04 | G01 ∧ (G03 ∨ G04) | Dugaan P01 | Dugaan | 0,75 | 3 |
 | R05 | G05 ∧ G06 ∧ (G07 ∨ G08) | Dugaan P02 | Dugaan | 0,75 | 3 |
 | R06 | G05 ∧ G07 ∧ G08 | Dugaan P02 | Dugaan | 0,70 | 3 |
 | R07 | G09 ∧ G10 | Dugaan P03 | Dugaan | 0,85 | 3 |
 | R08 | G09 ∧ (G06 ∨ G11) | Dugaan P03 | Dugaan | 0,75 | 3 |
+| R08b | G09 ∧ (E01 ∨ E03) | Dugaan P03 (pemicu makanan/air) | Dugaan | 0,60 | 3 |
 | R09 | G12 ∧ G13 | Dugaan P04 | Dugaan | 0,85 | 3 |
 | R10 | G13 ∧ G14 ∧ G07 | Dugaan P04 | Dugaan | 0,75 | 3 |
 | R11 | G15 ∧ G16 | Dugaan P05 | Dugaan | 0,90 | 2 |
@@ -433,15 +465,16 @@ Prioritas lebih kecil dieksekusi lebih dulu. ∧ = DAN, ∨ = ATAU, ¬ = TIDAK.
 | R13 | Dugaan P05 | T1 (curiga apendisitis) | Triase | – | 2 |
 | R14 | (P01 ∨ P02) ∧ (F01 ≥ 14 ∨ F02 ∨ F03 ∨ F04) | T2 | Triase | – | 4 |
 | R15 | (P01 ∨ P02) ∧ F01 < 14 ∧ ¬F02 ∧ ¬F03 ∧ ¬F04 | T3 | Triase | – | 5 |
-| R16 | P03 ∧ (F01 ≥ 3 ∨ G11 ∨ F02 ∨ F03) | T2 | Triase | – | 4 |
-| R17 | P03 ∧ F01 < 3 ∧ ¬G11 ∧ ¬F02 ∧ ¬F03 | T3 | Triase | – | 5 |
+| R16 | P03 ∧ (F01 ≥ 3 ∨ G11 ∨ F02 ∨ F03 ∨ E02 ∨ E05) | T2 | Triase | – | 4 |
+| R17 | P03 ∧ F01 < 3 ∧ ¬G11 ∧ ¬F02 ∧ ¬F03 ∧ ¬E02 ∧ ¬E05 | T3 | Triase | – | 5 |
 | R18 | P04 ∧ (F01 ≥ 21 ∨ F02 ∨ F03) | T2 | Triase | – | 4 |
 | R19 | P04 ∧ F01 < 21 ∧ ¬F02 ∧ ¬F03 | T3 | Triase | – | 5 |
 | R20 | Tidak ada dugaan ∧ tidak ada red flag | Tidak teridentifikasi; T2 bila F02 ∨ F03, selain itu T3 | Default | – | 6 |
+| R21 | E10 ∧ ¬E11 | Dugaan reaksi makanan baru (alergi/intoleransi) perlu dipastikan dokter; T2 | Triase | – | 4 |
 
 ### Mekanisme inferensi
 
-1. Kumpulkan semua jawaban (K6) dan ubah ke fakta: CF_user per gejala, nilai boolean G11 dan F01–F04, serta usia dan jenis kelamin subjek.
+1. Kumpulkan semua jawaban (K6) dan ubah ke fakta: CF_user per gejala, nilai boolean G11, F01–F04, dan E01–E11, serta usia dan jenis kelamin subjek. Pertanyaan yang dilewati gerbang bernilai "tidak ditanyakan" (CF 0 untuk aturan).
 2. Match: aturan yang premisnya terpenuhi oleh working memory dan belum pernah dieksekusi masuk agenda (aturan dugaan: CF_premis ≥ 0,2).
 3. Select: pilih aturan dengan prioritas terkecil (conflict resolution). Refraksi mencegah aturan dieksekusi dua kali.
 4. Act: konklusi ditambahkan ke working memory (bersama CF_aturan untuk aturan dugaan, digabung dengan CF_combine bila penyakit sudah ada) dan dicatat sebagai jejak (fired_rule, cf_hasil).
@@ -457,7 +490,9 @@ Contoh 1 (CF): dewasa 30 tahun, BAB cair 5 kali sejak 2 hari, mulas mengganggu a
 
 Bila mulasnya "ada, tidak mengganggu" (0,6), R07 = 0,6 × 0,85 = 0,51 dan gabungannya 0,51 + 0,75 × 0,49 = 0,8775 (88%). Triase tetap T3.
 
-Contoh 2 (red flag, K6): pasien yang sama menjawab G19 = Ya di Tahap 1. Skrining tetap berlanjut dengan banner 119 di setiap layar. Di akhir, R02 menghasilkan T1 dan R07/R08 tetap menghasilkan dugaan P03 96%. S5 menampilkan "Anda menjawab Ya pada: Dehidrasi berat" beserta dugaan Diare Akut 96% dan daftar jawaban.
+Contoh 2 (pemicu): pasien yang sama mencentang E01 (makan seafood setengah matang). R08b: min(1,0; 1,0) × 0,60 = 0,60, sehingga CF gabungan naik dari 0,9625 menjadi 0,9625 + 0,60 × 0,0375 = 0,985 (99%). Triase tetap T3 karena E01 bukan pemicu triase. Bila E02 (orang lain ikut sakit) dicentang, R16 menjadi aktif dan triase naik ke T2.
+
+Contoh 3 (red flag, K6): pasien yang sama menjawab G19 = Ya di Tahap 1. Skrining tetap berlanjut dengan banner 119 di setiap layar. Di akhir, R02 menghasilkan T1 dan R07/R08 tetap menghasilkan dugaan P03 96%. S5 menampilkan "Anda menjawab Ya pada: Dehidrasi berat" beserta dugaan Diare Akut 96% dan daftar jawaban.
 
 Di kode, InferenceRule (abstract) diturunkan menjadi RedFlagRule, DiagnosisRule (memiliki cfPakar), dan TriageRule yang meng-override fire(). CertaintyFactor menghitung premis dan kombinasi. AnswerType (sealed interface) mengubah jawaban mentah ke CF_user. ForwardChainingEngine.infer() mengembalikan ScreeningResult.
 
@@ -471,13 +506,26 @@ Di kode, InferenceRule (abstract) diturunkan menjadi RedFlagRule, DiagnosisRule 
 | P04 Konstipasi | Serat 25–30 g/hari; minum cukup; aktif bergerak; jangan menahan BAB; biasakan jadwal BAB | BAB berdarah, nyeri hebat, perut keras, tidak bisa buang angin, keluhan > 3 minggu, BB turun |
 | P05 Apendisitis | Tidak ada perawatan mandiri. Jangan makan/minum, jangan minum pencahar, jangan kompres perut dengan air panas, jangan menunda | Segera ke IGD atau hubungi 119 |
 
+### Edukasi tambahan berdasarkan pemicu (ditampilkan paling atas)
+
+| Pemicu | Saran tambahan (non-farmakologis) |
+| --- | --- |
+| E01, E03 | Masak makanan hingga matang, jangan makan makanan basi atau yang lama di suhu ruang, minum air matang atau kemasan, cuci tangan dengan sabun sebelum makan |
+| E02 | Beri tahu orang lain yang makan makanan sama untuk memantau gejala; laporkan ke puskesmas bila banyak yang sakit |
+| E04 | Sampaikan riwayat perjalanan kepada dokter |
+| E05 | Sampaikan riwayat minum antibiotik kepada dokter; jangan menghentikan atau memulai obat sendiri |
+| E06 | Beri jarak 2–3 jam antara makan dan tidur, makan porsi kecil, kurangi makanan berlemak/pedas, kopi, alkohol, dan rokok |
+| E07 | Makan teratur dan kelola stres |
+| E08 | Serat 25–30 g/hari, minum cukup, aktif bergerak, jangan menahan BAB; tanyakan ke dokter atau apoteker bila keluhan muncul setelah obat baru |
+| E10, E11 | Catat makanan yang dicurigai dan hindari dulu, baca label kemasan; pastikan ke dokter bila reaksi baru pertama kali (R21) |
+
 ## Kebutuhan non-fungsional
 
 Keselamatan pengguna dan privasi data kesehatan adalah batasan yang tidak boleh dikompromikan. Kinerja dan kegunaan mengikuti setelahnya.
 
 | Kategori | Kebutuhan |
 | --- | --- |
-| Keselamatan | Red flag selalu ditanyakan pertama dan memiliki prioritas aturan tertinggi. Setelah red flag dilaporkan, banner 119 dan tombol "Lewati sisa pertanyaan" tampil di setiap layar. Red flag dan triase tidak memakai CF. Setiap hasil berlabel "bukan diagnosis". Disclaimer: "Healio adalah alat bantu skrining awal dan edukasi, bukan pengganti pemeriksaan oleh tenaga medis. Hasil skrining bukan diagnosis. Bila Anda merasa kondisi memburuk atau ragu, segera hubungi fasilitas kesehatan terdekat atau layanan darurat 119." |
+| Keselamatan | Red flag selalu ditanyakan pertama dan memiliki prioritas aturan tertinggi. Setelah red flag dilaporkan, banner 119 dan tombol "Lewati sisa pertanyaan" tampil di setiap layar. Red flag dan triase tidak memakai CF. Setiap hasil berlabel "bukan diagnosis". Disclaimer: "Screna adalah alat bantu skrining awal dan edukasi, bukan pengganti pemeriksaan oleh tenaga medis. Hasil skrining bukan diagnosis. Bila Anda merasa kondisi memburuk atau ragu, segera hubungi fasilitas kesehatan terdekat atau layanan darurat 119." |
 | Keterjelasan | Setiap hasil dapat dijelaskan lewat jejak aturan, skor CF, dan daftar "Jawaban Anda" (explanation facility). |
 | Offline-first | Skrining, hasil, riwayat, edukasi, unduh PDF, dan tombol 119 berjalan tanpa internet. Sesi disimpan dulu di Room, lalu disinkronkan idempoten lewat antrean pending sync. Login pertama, registrasi, dan berbagi membutuhkan internet. |
 | Privasi | Persetujuan eksplisit sebelum skrining dan sebelum berbagi, dengan waktu consent dicatat. Data minimization saat berbagi. Mengikuti UU No. 27 Tahun 2022 tentang Pelindungan Data Pribadi: kata sandi di-hash (bcrypt/argon2), token berbagi acak 256-bit dan kedaluwarsa, hak hapus akun, log audit. Admin tidak membaca jawaban pasien yang teridentifikasi. |
@@ -503,14 +551,15 @@ Tombol 119 dan Hubungi Keluarga memakai Intent.ACTION_DIAL sehingga tidak membut
 
 | Elemen | Spesifikasi |
 | --- | --- |
-| Warna primer | Teal #0E7C7B, latar #E6F4F3 |
-| Warna triase | T1 #C62828 / #FDECEA, T2 #E08E0B / #FFF4E0, T3 #2E7D32 / #E8F5E9 |
-| Netral | Teks #1F2933, sekunder #616E7C, latar #F5F7FA |
-| Tipografi | Inter/Poppins; H1 24 sp Bold, H2 20 sp SemiBold, Body 16 sp, Caption 12 sp |
-| Grid | Mobile 4 kolom, margin 16, gutter 8; web 12 kolom, margin 80 |
-| Navigasi | Bottom navigation: Beranda, Riwayat, Edukasi, Profil |
-| Komponen jawaban | Tombol Ya/Tidak besar, chip frekuensi, kartu intensitas 3 tingkat, grid gambar Bristol 1–7, chip suhu |
-| Tema | Material 3 (HealioTheme), dark theme, SplashScreen API, ikon adaptif |
+| Gaya | Apple-inspired minimalism, warna dominan Deep Medical Cyan (K12). Acuan rinci di kode: `ui/theme/DESIGN_SYSTEM.md` |
+| Warna primer | Terang `#08829F` (kontras 4,52:1 terhadap putih), gelap `#22D3EE`; aksen `#22D3EE`/`#67E8F9`; gradien hero `#0E7490` → `#0891B2` |
+| Warna triase | Token semantik `triageSurfaceColors(code)` dan `triageBadgeColor(code)`; T1 danger `#C62828`, T2 warn (`#B45309` / latar `#FFFBEB`), T3 success (`#047857` / latar `#ECFDF5`); jangan hardcode warna di layar |
+| Netral | Terang: latar `#F5F9FA`, permukaan `#FFFFFF`, teks `#0F172A` / `#475569`; gelap: latar `#0B1319`, permukaan `#111C24`, teks `#F1F5F9` / `#94A3B8` |
+| Tipografi | Plus Jakarta Sans (lokal, 4 weight): largeTitle 30 sp, title1 24 sp, title2 20 sp, headline/body 16 sp, footnote 13 sp, caption 12/11 sp |
+| Spasi dan bentuk | Grid 4/8 dp, margin layar 20 dp, tinggi tombol 52 dp, target sentuh ≥ 48 dp; radius kartu 18 dp, tombol 14 dp; web 12 kolom |
+| Navigasi | Bottom navigation: Beranda, Riwayat, Edukasi, Profil; tata letak tablet 640 dp |
+| Komponen jawaban | Tombol Ya/Tidak besar, chip frekuensi, kartu intensitas 3 tingkat, grid gambar Bristol 1–7, chip suhu, gambar lokasi nyeri, layar centang pemicu |
+| Tema | Material 3 (`ScrenaTheme`), tema gelap adaptif, SplashScreen API, ikon adaptif monokrom |
 
 ## Alur pengguna, arsitektur, dan data
 
@@ -534,10 +583,11 @@ Alur mengikuti enam diagram alur sistem: Login (mobile), Beranda, Core Screening
 | screening/consent | ConsentScreen | S4 | - |
 | screening/subject | SubjectScreen | S4 | - |
 | screening/subject_profile | SubjectProfileScreen | S4 | - |
-| screening/red_flag/{sessionId} | RedFlagScreen | S4 | sessionId: String (UUID) |
-| screening/context/{sessionId} | ContextScreen | S4 | sessionId: String |
-| screening/complaint/{sessionId} | ComplaintScreen | S4 | sessionId: String |
-| screening/symptoms/{sessionId} | SymptomQuestionScreen | S4 | sessionId: String |
+| screening/complaint/{sessionId} | ComplaintScreen (pilih 1 keluhan utama; dipanggil lagi untuk keluhan tambahan) | S4 | sessionId: String (UUID) |
+| screening/red_flag/{sessionId} | RedFlagScreen | S4 | sessionId: String |
+| screening/context/{sessionId} | ContextScreen (durasi, kondisi Anda, tanda waspada) | S4 | sessionId: String |
+| screening/triggers/{sessionId} | TriggerScreen (centang pemicu per jalur) | S4 | sessionId: String |
+| screening/symptoms/{sessionId} | SymptomQuestionScreen (jalur A–D, gerbang, pertanyaan silang) | S4 | sessionId: String |
 | emergency/{sessionId} | EmergencyScreen | S5 | sessionId: String |
 | result/{sessionId} | ResultScreen | S6 | sessionId: String |
 | history | HistoryScreen | S7 | - |
@@ -569,22 +619,22 @@ Rute screening/\* berada dalam nested graph "screening" yang berbagi satu Screen
 
 | Lapisan | Kelas | Tanggung jawab |
 | --- | --- | --- |
-| UI | HealioNavHost dan seluruh Screen (Composable) | Menampilkan state, meneruskan event; tanpa logika bisnis |
+| UI | ScrenaApp dan seluruh Screen (Composable) | Menampilkan state, meneruskan event; tanpa logika bisnis |
 | ViewModel | AuthViewModel, HomeViewModel, ScreeningViewModel, HistoryViewModel, ShareViewModel, ProfileViewModel | Menyimpan UiState sebagai StateFlow read-only, memproses event (sealed interface) |
 | Domain | ForwardChainingEngine, InferenceRule, RedFlagRule, DiagnosisRule, TriageRule, CertaintyFactor, AnswerType | Forward chaining, CF, conflict resolution, urgensi tertinggi, konversi jawaban |
 | Repository | ScreeningRepository dan AuthRepository (interface); OfflineFirstScreeningRepository, RemoteAuthRepository; FakeScreeningRepository, FakeAuthRepository | Kontrak data; implementasi produksi dan implementasi untuk test/preview |
-| Data source | HealioDatabase (ScreeningDao, KnowledgeBaseDao, SyncDao), HealioApi (Retrofit), TokenAuthenticator, SecureCipher, SettingsRepository (DataStore) | Penyimpanan lokal, API backend, token, preferensi |
-| Background | SyncWorker, FollowUpReminderWorker (CoroutineWorker), HealioMessagingService (FCM), NotificationHelper | Sinkronisasi pending, pengingat 12/24 jam, push catatan ahli pakar |
+| Data source | ScrenaDatabase (ScreeningDao, KnowledgeBaseDao, SyncDao), ScrenaApi (Retrofit), TokenAuthenticator, SecureCipher, SettingsRepository (DataStore) | Penyimpanan lokal, API backend, token, preferensi |
+| Background | ScreeningSyncWorker, ReminderWorker (CoroutineWorker), ScrenaMessagingService (FCM), NotificationHelper | Sinkronisasi pending, pengingat 12/24 jam, push catatan ahli pakar |
 
-Nama kelas di tabel ini adalah target dokumen PAB. Kelas yang sudah ada di repo `screna-mobile-app` saat ini: `ForwardChainingEngine`, `AuthRepository`, `KnowledgeBaseRepository`, `KbSync`, `ScreeningRepository`, `SecureCipher`, `SettingsRepository`, `HealioApi`/`HealioClient`, `Reminders`, `ScreeningViewModel`. Selisihnya (mis. interface + implementasi Fake, Room, SyncWorker, FCM) ada di `docs/TUGAS.md`.
+Nama kelas di tabel ini adalah target dokumen PAB. Per 21 Des 2026, kelas yang sudah ada di repo `screna-mobile-app` antara lain: `ScrenaApp` (navigasi), `ForwardChainingEngine` dan `HybridScreeningEvaluator` (CF, G21/G22), `AuthViewModel`, `HomeViewModel`, `ScreeningViewModel`, `HistoryListViewModel`, `HistoryDetailViewModel`, `ShareWizardViewModel`, `ProfileViewModel`, `NotificationViewModel`, `EducationViewModel`, `AuthRepository`, `KnowledgeBaseRepository`, `ScreeningRepository`, `OfflineFirstHistoryRepository`, `OfflineFirstHomeRepository`, `RemoteProfileRepository` beserta versi Fake-nya, `ScrenaDatabase` (Room v2, kolom terenkripsi), `ScreeningSyncWorker`, `ReminderWorker`, `KbSyncWorker`, `SecureCipher`, `SettingsRepository`, `ScrenaApi`, dan komponen UI `Screna*`. Kelas baru memakai awalan `Screna`. Selisih yang tersisa ada di `docs/TUGAS.md`.
 
 ### Data lokal (Room)
 
 | Tabel | Isi |
 | --- | --- |
 | disease, symptom, rule, rule_premise | Basis pengetahuan versi aktif: P01–P05, G01–G22 dengan tipe jawaban dan opsi konversi, R01–R20 dengan cf_expert |
-| screening_session | Satu sesi: UUID, subjek (untuk siapa, usia, jenis kelamin), keluhan, F01–F04, red flag, dugaan utama + CF, triase, versi KB, waktu consent, status DRAFT/FINAL, sync_status |
-| screening_answer | Jawaban mentah dan cf_user per gejala |
+| screening_session | Satu sesi: UUID, subjek (untuk siapa, usia, jenis kelamin), keluhan utama dan tambahan (jalur), lokasi nyeri, jam makan terakhir, F01–F04, red flag, dugaan utama + CF, triase, versi KB, waktu consent, status DRAFT/FINAL, sync_status |
+| screening_answer | Jawaban mentah dan cf_user per gejala dan pemicu (E01–E11); status "tidak ditanyakan" untuk pertanyaan yang dilewati gerbang |
 | suspected_condition | Peringkat dugaan dan CF gabungan per sesi |
 | fired_rule | Jejak aturan terpicu, urutan, cf_result |
 | share_cache | Status berbagi (ahli pakar, kedaluwarsa, status, waktu dibuka) |
@@ -597,7 +647,7 @@ Secure Storage menyimpan access dan refresh token. DataStore menyimpan onboardin
 
 Nama tabel mengikuti skema yang sudah berjalan di `screna-pwa/server/db/schema.pg.sql` (sumber nama teknis). Tabel yang sudah ada: users (peran pasien/dokter/admin, tanggal_lahir, jenis_kelamin, disclaimer_waktu, kebijakan_privasi_waktu, aktif, token_versi), profil_dokter (nomor_str, spesialisasi, instansi, status_verifikasi, verified_by), kode_otp, sesi_refresh, percobaan_login, tingkat_triase, penyakit, gejala, versi_kb (status DRAFT/VALIDATED/PUBLISHED/ARCHIVED, hasil uji regresi), aturan, detail_aturan, triase_versi, penyakit_versi, gejala_versi, kontributor_versi, sesi_skrining, jawaban_skrining, jejak_inferensi, berbagi_hasil (token_akses, opsi_data, durasi_hari, kedaluwarsa, dicabut_pada, jumlah_dibuka, catatan_dokter), log_audit.
 
-Kolom dan tabel yang masih harus ditambahkan untuk dokumen ini: aturan.cf_pakar; gejala.tipe_jawaban dan opsi_jawaban; jawaban_skrining.jawaban_mentah dan nilai_cf_user; jejak_inferensi.cf_hasil; sesi_skrining (client_uuid, untuk_siapa, usia_subjek, jenis_kelamin_subjek, faktor_risiko_obat, cf_dugaan_akhir, waktu_consent); dugaan_sesi (atau tetap di kolom JSON daftar_dugaan dengan CF); notifikasi dan token perangkat FCM; users.wajib_ganti_sandi dan users.dibuat_oleh. Rincian konseptual ada di Tabel 4.10 laporan PAIM.
+Kolom dan tabel yang masih harus ditambahkan untuk dokumen ini: aturan.cf_pakar; gejala.tipe_jawaban dan opsi_jawaban; jawaban_skrining.jawaban_mentah dan nilai_cf_user; jejak_inferensi.cf_hasil; sesi_skrining (client_uuid, untuk_siapa, usia_subjek, jenis_kelamin_subjek, faktor_risiko_obat, cf_dugaan_akhir, waktu_consent); dugaan_sesi (atau tetap di kolom JSON daftar_dugaan dengan CF); notifikasi dan token perangkat FCM; users.wajib_ganti_sandi, users.dibuat_oleh, dan users.riwayat_alergi; gejala.kategori (gejala/red_flag/pemicu), gejala.jalur, dan gejala.pertanyaan_per_jalur; sesi_skrining.keluhan_utama, keluhan_tambahan, lokasi_nyeri, jam_makan_terakhir. Rincian konseptual ada di Tabel 4.13 laporan PAIM.
 
 ### API
 
@@ -627,7 +677,7 @@ Base path `/api` di server `screna-pwa` (port 3000; emulator memakai `http://10.
 
 ## Rencana rilis, pengujian, dan risiko
 
-Rilis publik baru boleh dilakukan setelah basis aturan, bobot CF, dan ambang konversi jawaban divalidasi dokter, dan sensitivitas red flag terbukti 100% pada vignette uji. Sebelum itu, Healio hanya untuk demo dan expo kelas.
+Rilis publik baru boleh dilakukan setelah basis aturan, bobot CF, dan ambang konversi jawaban divalidasi dokter, dan sensitivitas red flag terbukti 100% pada vignette uji. Sebelum itu, Screna hanya untuk demo dan expo kelas.
 
 ### Urutan pengerjaan (semua masuk rilis utama)
 
@@ -641,7 +691,8 @@ Rilis publik baru boleh dilakukan setelah basis aturan, bobot CF, dan ambang kon
 
 | Jenis | Cakupan | Kelas / alat |
 | --- | --- | --- |
-| Unit test mesin inferensi | TC01–TC13, TC16–TC19, TC21, TC23 | ForwardChainingEngineTest |
+| Unit test mesin inferensi | TC01–TC13, TC16–TC19, TC21, TC23, TC25–TC29 | ForwardChainingEngineTest / HybridScreeningEvaluatorTest |
+| Unit test alur jalur | Urutan jalur A–D, gerbang, pertanyaan silang G16, tidak mengulang pertanyaan (TC30) | ScreeningViewModelTest |
 | Unit test CF dan konversi jawaban | min/max, CF_combine, ambang 0,2, AnswerType → CF_user | CertaintyFactorTest, AnswerTypeTest |
 | Unit test ViewModel | Alur state skrining, banner red flag, lewati sisa pertanyaan, error repository, lockout login, role guard | ScreeningViewModelTest, AuthViewModelTest + FakeRepository |
 | Compose UI test | Jawab Ya pada red flag menampilkan banner 119; menyelesaikan skrining membuka EmergencyScreen | RedFlagFlowTest |
@@ -677,6 +728,12 @@ Daftar kasus uji (masukan memakai nilai CF_user; "Ya" = 1,0):
 | TC22 | 5 kali login gagal berturut-turut (batas usulan) | Rate limit | Lockout 15 menit |
 | TC23 | G09 (3–5 kali), G10 ringan (0,6), G06 = Tidak, G11 = Tidak; F01 = 1 | R07 → R17 | P03 51%, T3 |
 | TC24 | Akun pasien login di portal web | Role guard web | Ditolak, pesan arahan ke aplikasi Android |
+| TC25 | G23 = Ya (bibir bengkak dan sesak setelah makan udang) | R02d | T1, S5 dengan larangan makan/minum makanan yang dicurigai |
+| TC26 | Jalur B: G09 (3–5 kali), G10 (mengganggu), E01; F01 = 1 | R07, R08b → R17 | P03 94%, T3, edukasi kebersihan makanan di urutan atas |
+| TC27 | Jalur B: G09, G10; E02 = Ya; F01 = 1 | R07 → R16 | P03 85%, T2 |
+| TC28 | Jalur B: G09, G10; E05 = Ya; F01 = 1 | R07 → R16 | P03 85%, T2 |
+| TC29 | Semua gejala = Tidak; E10 = Ya; E11 = Tidak | R20, R21 | Tidak teridentifikasi, T2 (reaksi makanan baru) |
+| TC30 | Jalur A, G01 = 0 hari, G05 = tidak ada | Gerbang | G02–G04, G07, G08 tidak ditanyakan; G06 dan G16 tetap ditanyakan |
 
 Uji regresi dijalankan ulang setiap kali basis pengetahuan berubah, sebelum versi baru diterbitkan.
 
@@ -697,6 +754,8 @@ Uji regresi dijalankan ulang setiap kali basis pengetahuan berubah, sebelum vers
 | Red flag tidak menghentikan skrining (K6) | Pasien dengan tanda bahaya tertunda ± 2–3 menit sebelum melihat layar darurat | Banner merah dan tombol 119 menetap di setiap layar setelah red flag; tombol "Lewati sisa pertanyaan"; triase tetap T1 apa pun jawaban berikutnya; keputusan ini dibawa ke validasi dokter |
 | Aturan, CF, dan ambang jawaban belum divalidasi dokter | Arahan triase atau peringkat dugaan bisa keliru | Label "bukan diagnosis", disclaimer, rilis publik ditahan sampai validasi |
 | Kasus gawat darurat lolos sebagai T2/T3 | Keterlambatan penanganan | Red flag ditanyakan pertama dengan prioritas tertinggi, red flag dan triase tanpa CF, target sensitivitas 100%, urgensi tertinggi selalu dipakai |
+| Pemicu dianggap penyebab pasti ("cuma salah makan") | Kondisi serius diremehkan | Pemicu hanya menaikkan skor/triase, tidak pernah menurunkan; red flag dan G16 tetap ditanyakan di semua jalur; label "bukan diagnosis" |
+| Gerbang melewati pertanyaan yang ternyata penting | Dugaan tidak muncul | Gerbang hanya untuk gejala yang tidak bisa mengaktifkan aturan tanpa gejala kunci; diuji TC30 dan uji regresi |
 | Jawaban "ringan" menurunkan CF di bawah ambang | Dugaan yang relevan tidak muncul | Ambang 0,2 dan nilai 0,6 divalidasi pakar; TC23 menguji kasus ringan |
 | Pengguna menganggap hasil sebagai diagnosis | Swamedikasi atau menunda berobat | Bahasa hati-hati, tidak ada rekomendasi obat, daftar "Segera ke dokter bila" di setiap hasil |
 | Kebocoran data kesehatan | Pelanggaran privasi dan UU PDP | Token di Keystore, berbagi hanya dengan persetujuan dan masa berlaku, token dapat dicabut, log audit, hak hapus akun |
@@ -718,7 +777,7 @@ Uji regresi dijalankan ulang setiap kali basis pengetahuan berubah, sebelum vers
 2. Dashboard Admin (S10) setelah login: buat akun ahli pakar (cek STR, serahkan kredensial), ubah/nonaktif/reset sandi, akun pasien, siklus basis pengetahuan, log audit, statistik.
 3. Diagram Login Admin perlu diubah menjadi login web bersama admin + ahli pakar: pengalihan peran, tolak akun pasien, lockout, logout, batas waktu sesi, wajib ganti sandi sementara.
 4. Prosedur akun admin pertama (seeder dengan hash). Cukup prosedur tertulis bila tidak dibuat diagram.
-5. Diagram Core Screening perlu diubah sesuai K6 (red flag dicatat lalu lanjut, banner 119, tombol "Lewati sisa pertanyaan") dan K5 (tipe jawaban per soal).
+5. Diagram Core Screening perlu digambar ulang sesuai K6 (red flag dicatat lalu lanjut, banner 119, tombol "Lewati sisa pertanyaan"), K5 (tipe jawaban per soal), dan K10 (pilih keluhan dulu, jalur A–D, layar pemicu, gerbang, keluhan tambahan, G23). Diagram Login sudah memakai nama Screna (K11).
 6. Splash saat offline dengan token kedaluwarsa (saat ini memaksa login ulang).
 7. S5: tombol Hubungi Keluarga belum digambar, begitu juga cabang izin lokasi ditolak.
 8. Hapus sesi di Riwayat (lokal dan server).
@@ -732,12 +791,14 @@ Uji regresi dijalankan ulang setiap kali basis pengetahuan berubah, sebelum vers
 - [ ] Untuk anak di bawah 17 tahun yang didampingi orang tua, apakah pertanyaan perlu disesuaikan?
 - [ ] Berapa batas percobaan login sebelum lockout (usulan: 5 kali), dan berapa batas waktu sesi web?
 - [ ] Batas usia reproduktif untuk G22 (usulan 12–50 tahun)?
+- [ ] Validasi dokter untuk CF_pakar R08b (0,60), jendela waktu pemicu (3 hari; antibiotik 3 bulan), dan apakah alergi/intoleransi perlu menjadi kondisi tersendiri (P06) di versi berikutnya?
+- [ ] Halaman `/pakar/daftar` di web bertentangan dengan K3. Dihapus, atau K3 diubah?
 - [ ] Siapa dosen pengampu dan kelas, untuk melengkapi identitas dokumen?
 
 ## Sumber
 
-- Final\_Project\_PAIM\_Healio (Lembar Kerja Asesmen F-SM-E-07, kelompok Pitipiwpiw).
-- Project\_Preparation\_Kelompok\_Pitipiwpiw\_Healio (Mobile Application Development Final Project Worksheet).
+- Final\_Project\_PAIM\_Screna (Lembar Kerja Asesmen F-SM-E-07, kelompok Pitipiwpiw).
+- Project\_Preparation\_Kelompok\_Pitipiwpiw\_Screna (Mobile Application Development Final Project Worksheet).
 - Enam diagram alur sistem: login-sistem, beranda-sistem, core-screening-sistem, riwayat-sistem, profiledll-sistem, Login - Sistem Admin.
-- Spesifikasi Basis Aturan Klinis & Certainty Factor Healio v1.0 dan Saran Perbaikan & Validasi Dokumen Final Project PAIM Healio.
-- Rujukan klinis dan metode: Di Saverio dkk. (2020), Katz dkk. (2022), Kusumadewi (2003), Lewis & Heaton (1997), Mearin dkk. (2016), Moayyedi dkk. (2017), Nirwan dkk. (2020), PGI (2013), Shane dkk. (2017), Shortliffe & Buchanan (1975), Stanghellini dkk. (2016), U.S. DHHS (2017) CTCAE v5.0, UU No. 27 Tahun 2022, Vakil dkk. (2006), WHO (2024).
+- Spesifikasi Basis Aturan Klinis & Certainty Factor Screna v1.0 dan Saran Perbaikan & Validasi Dokumen Final Project PAIM Screna.
+- Rujukan klinis dan metode: Di Saverio dkk. (2020), Sampson dkk. (2006), Katz dkk. (2022), Kusumadewi (2003), Lewis & Heaton (1997), Mearin dkk. (2016), Moayyedi dkk. (2017), Nirwan dkk. (2020), PGI (2013), Shane dkk. (2017), Shortliffe & Buchanan (1975), Stanghellini dkk. (2016), U.S. DHHS (2017) CTCAE v5.0, UU No. 27 Tahun 2022, Vakil dkk. (2006), WHO (2024).

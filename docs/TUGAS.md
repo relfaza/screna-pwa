@@ -1,6 +1,6 @@
-# Daftar Tugas Healio
+# Daftar Tugas Screna
 
-Daftar ini berisi selisih antara dokumen (`PRD_Healio.md`, `KEPUTUSAN.md`, diagram) dan kode di kedua repo per **2026-12-20**. Daftar ini disusun dari pemeriksaan kode, bukan dari ingatan.
+Daftar ini berisi selisih antara dokumen (`PRD_Screna.md`, `KEPUTUSAN.md`, diagram) dan kode di kedua repo per **2026-12-20**, dengan pembaruan status per **2026-12-21** (screna-mobile-app@f00d1bd, screna-pwa@6722cec). Daftar ini disusun dari pemeriksaan kode, bukan dari ingatan.
 
 **Aturan pakai:**
 - Sebelum mulai, ganti Status menjadi "Dikerjakan" dan tulis nama kamu.
@@ -22,15 +22,29 @@ Daftar ini berisi selisih antara dokumen (`PRD_Healio.md`, `KEPUTUSAN.md`, diagr
 - Dzaki = Documentation
 - Galuh = UI/Compose
 
+## Catatan pemeriksaan kode 2026-12-21
+
+Status "Cek" di bawah berarti kode sudah memuat sebagian tugas, tetapi belum dibandingkan baris per baris dengan PRD. PJ memastikan, lalu mengganti status menjadi Review/Selesai atau menulis sisa pekerjaannya.
+
+- T01: kode Android sudah menangani G21 dan G22 (G22 untuk perempuan 12–50 tahun), tetapi `kb/knowledge_base.json` di kedua repo masih versi 1 dengan 20 gejala dan aturan R01–R20.
+- T03: Android sudah punya `HybridScreeningEvaluator` dengan CF; mesin TS `shared/` belum memakai CF dan belum mengenal G21/G22, jadi tes paritas belum mungkin.
+- T05: `ScreeningViewModel` sudah punya banner 119 dan `SkipRemainingAfterRedFlag`; sisi TS belum dicek.
+- T08: `ScrenaDatabase` (Room v2, terenkripsi) sudah ada.
+- T09, T10, T13, T14, T15: ada kode untuk "Skrining untuk siapa"/anggota keluarga, draf, `PdfDocument`, kontak darurat, dan Firebase; kelengkapan belum dicek.
+- T12: interface + Fake sudah ada (`FakeHistoryRepository`, `FakeHomeRepository`, `FakeProfileRepository`).
+- T18: **bertentangan dengan K3.** `screna-pwa` masih punya `PakarRegister.svelte` di rute `/pakar/daftar` dan tautan "Daftar" di `PakarLogin.svelte`; `Register.svelte` juga masih ada.
+- T19: admin baru bisa melihat dan memverifikasi dokter (`GET /api/admin/doctors`, `POST /api/admin/doctors/:id/verify`); membuat akun dokter belum ada.
+- Desain UI sudah berganti ke Deep Medical Cyan (PR #9); dokumen menyesuaikan lewat K12.
+
 ## A. Mesin inferensi dan basis pengetahuan (kedua repo)
 
 | ID | Tugas | Repo | PJ | Status | PR/commit |
 | --- | --- | --- | --- | --- | --- |
-| T01 | Tambah G21 (nyeri dada kardiak), G22 (obstetri, hanya perempuan usia reproduktif), F04 (faktor risiko obat), aturan R02b dan R02c ke `kb/knowledge_base.json`, lalu naikkan versi KB | keduanya | Farrel | Belum | |
+| T01 | Tambah G21 (nyeri dada kardiak), G22 (obstetri, hanya perempuan usia reproduktif), F04 (faktor risiko obat), aturan R02b dan R02c ke `kb/knowledge_base.json`, lalu naikkan versi KB | keduanya | Farrel | Cek | |
 | T02 | Ubah R14/R15 agar memakai F04, dan R20 menjadi T2 bila F02 ∨ F03 (Basis Aturan v1.0) | keduanya | Farel | Belum | |
-| T03 | Ganti persentase kecocokan (`matchPercentage`) dengan certainty factor: `cfPakar` per aturan dugaan, CF_user, min/max, CF_combine, ambang 0,2. Mesin TS (`shared/forwardChainingEngine.ts`) dan Kotlin harus identik, dibuktikan dengan tes paritas | keduanya | Farel | Belum | |
+| T03 | Ganti persentase kecocokan (`matchPercentage`) dengan certainty factor: `cfPakar` per aturan dugaan, CF_user, min/max, CF_combine, ambang 0,2. Mesin TS (`shared/forwardChainingEngine.ts`) dan Kotlin harus identik, dibuktikan dengan tes paritas | keduanya | Farel | Cek | |
 | T04 | Tipe jawaban per gejala (`answerType` + opsi → CF_user) di KB, mesin, komponen UI Android (chip frekuensi, kartu 3 tingkat, grid Bristol, chip suhu), dan editor KB di web | keduanya | Farel, Galuh | Belum | |
-| T05 | K6: hapus *early stop* red flag. Red flag dicatat, pertanyaan berlanjut, banner 119 + tombol "Lewati sisa pertanyaan", inferensi di akhir. Perbarui tes `redFlagStopsEarly` dan tes TS terkait | keduanya | Farel | Belum | |
+| T05 | K6: hapus *early stop* red flag. Red flag dicatat, pertanyaan berlanjut, banner 119 + tombol "Lewati sisa pertanyaan", inferensi di akhir. Perbarui tes `redFlagStopsEarly` dan tes TS terkait | keduanya | Farel | Cek | |
 | T06 | Ekspor ulang `kb/regression_cases.json` (`npm run export:cases`) setelah T01–T05, salin ke repo Android, tambah kasus TC16–TC24 | keduanya | Rizky | Belum | |
 | T07 | Kolom DB baru: `aturan.cf_pakar`, `gejala.tipe_jawaban` dan `opsi_jawaban`, `jawaban_skrining.jawaban_mentah` dan `nilai_cf_user`, `jejak_inferensi.cf_hasil`, subjek skrining, F04, `cf_dugaan_akhir`, `waktu_consent`, `client_uuid` | screna-pwa | Farrel | Belum | |
 
@@ -38,14 +52,14 @@ Daftar ini berisi selisih antara dokumen (`PRD_Healio.md`, `KEPUTUSAN.md`, diagr
 
 | ID | Tugas | PJ | Status | PR/commit |
 | --- | --- | --- | --- | --- |
-| T08 | Room sebagai cache (riwayat, draf, antrean `pending_sync`) sesuai diagram dan syarat PAB. Versi 3.0.0 menghapus Room, sehingga baris "Room" di PAB belum terpenuhi | Farrel | Belum | |
-| T09 | "Skrining untuk siapa" (diri sendiri / anggota keluarga + usia & jenis kelamin subjek) | Galuh | Belum | |
-| T10 | Draf skrining: simpan otomatis, "Lanjutkan draf atau Mulai baru", Batal → Simpan draf/Buang | Farel | Belum | |
-| T11 | S5 dan S6: tampilkan skor CF dan bagian "Jawaban Anda" dengan sorotan jawaban penentu; S5 punya tombol Hubungi Keluarga | Galuh | Belum | |
+| T08 | Room sebagai cache (riwayat, draf, antrean `pending_sync`) sesuai diagram dan syarat PAB. Versi 3.0.0 menghapus Room, sehingga baris "Room" di PAB belum terpenuhi | Farrel | Cek | |
+| T09 | "Skrining untuk siapa" (diri sendiri / anggota keluarga + usia & jenis kelamin subjek) | Galuh | Cek | |
+| T10 | Draf skrining: simpan otomatis, "Lanjutkan draf atau Mulai baru", Batal → Simpan draf/Buang | Farel | Cek | |
+| T11 | S5 dan S6: tampilkan skor CF dan bagian "Jawaban Anda" dengan sorotan jawaban penentu; S5 punya tombol Hubungi Keluarga | Galuh | Cek | |
 | T12 | Interface repository + implementasi Fake (`ScreeningRepository` → produksi + Fake, `AuthRepository` → Remote + Fake) dan unit test ViewModel (syarat OOP PAB) | Farel, Rizky | Cek | |
-| T13 | Unduh ringkasan PDF di perangkat (PdfDocument + FileProvider) | Galuh | Belum | |
-| T14 | Profil: ubah kata sandi, hapus akun, kontak darurat keluarga, daftar izin berbagi aktif + cabut semua | Galuh, Farrel | Belum | |
-| T15 | Daftar notifikasi dan push FCM untuk catatan dokter (`HealioMessagingService`) | Farrel | Belum | |
+| T13 | Unduh ringkasan PDF di perangkat (PdfDocument + FileProvider) | Galuh | Cek | |
+| T14 | Profil: ubah kata sandi, hapus akun, kontak darurat keluarga, daftar izin berbagi aktif + cabut semua | Galuh, Farrel | Cek | |
+| T15 | Daftar notifikasi dan push FCM untuk catatan dokter (`ScrenaMessagingService`) | Farrel | Cek | |
 | T16 | Beranda: pakai `GET /api/home` (setelah T23) dengan cache stale-while-revalidate | Farrel | Belum | |
 | T17 | Splash saat offline dengan token kedaluwarsa: tetap izinkan skrining offline. README menyebut sudah, tetapi perlu dicek terhadap diagram Login | Rizky | Cek | |
 
@@ -74,3 +88,20 @@ Daftar ini berisi selisih antara dokumen (`PRD_Healio.md`, `KEPUTUSAN.md`, diagr
 | T31 | Isi identitas laporan PAIM (kelas, dosen pengampu) dan kolom "Hasil Aktual" TC01–TC24 setelah uji | Dzaki, Rizky | Belum | |
 | T32 | Validasi dokter atas aturan, bobot CF, tipe jawaban dan ambangnya; 30 vignette; uji SUS 10–20 responden | Rizky | Belum | |
 | T33 | Putuskan batas percobaan login (usulan 5 kali, sudah di kode), batas waktu sesi web, dan batas usia reproduktif G22 (usulan 12–50 tahun); catat di KEPUTUSAN.md | Tim | Belum | |
+
+## E. Jalur pertanyaan per keluhan, faktor pemicu, dan alergi (K10)
+
+| ID | Tugas | Repo | PJ | Status | PR/commit |
+| --- | --- | --- | --- | --- | --- |
+| T34 | KB baru: G23 (reaksi alergi berat), pemicu E01–E11, `jalur` dan `pertanyaan_per_jalur` per gejala, `gerbang`, aturan R02d, R08b (CF_pakar 0,60), R16/R17 diperluas (E02, E05), R21; naikkan `version` dan salin `kb/*.json` ke kedua repo | keduanya | Farrel | Belum | |
+| T35 | Mesin Kotlin dan TS: fakta E01–E11, status "tidak ditanyakan" = CF 0, aturan baru T34; pemicu tidak pernah menurunkan triase; tes paritas | keduanya | Farel | Belum | |
+| T36 | Android: layar Keluhan Utama dipindah sebelum red flag (pilih 1 dari 4 kartu), red flag urut sesuai jalur, layar Pemicu (`screening/triggers/{sessionId}`), gambar lokasi nyeri (jalur D), jam terakhir makan/minum (E09), gerbang, pertanyaan silang G16, "Ada keluhan lain?" | screna-mobile-app | Galuh, Farel | Belum | |
+| T37 | S5: larangan makan/minum makanan yang dicurigai untuk G23; Ringkasan IGD memuat pemicu, riwayat alergi, dan jam terakhir makan/minum. S6: edukasi sesuai pemicu di urutan atas | screna-mobile-app | Galuh | Belum | |
+| T38 | Profil: kolom riwayat alergi makanan/obat (opsional) → E11; kolom server `users.riwayat_alergi` | keduanya | Galuh, Farrel | Belum | |
+| T39 | Kolom DB baru: `gejala.kategori`, `gejala.jalur`, `gejala.pertanyaan_per_jalur`, `gejala.gerbang`, `sesi_skrining.keluhan_utama`, `keluhan_tambahan`, `lokasi_nyeri`, `jam_makan_terakhir`, `jawaban_skrining.status` | screna-pwa | Farrel | Belum | |
+| T40 | Editor KB di dashboard ahli pakar: kelola jalur, gerbang, pemicu, dan G23 | screna-pwa | Farrel | Belum | |
+| T41 | Tambah TC25–TC30 ke `kb/regression_cases.json` dan uji Android/TS | keduanya | Rizky | Belum | |
+| T42 | Gambar ulang diagram Core Screening sesuai K10 (keluhan → red flag → informasi umum → pemicu → gejala jalur → keluhan tambahan) | - | Dzaki | Belum | |
+| T43 | Validasi dokter: jalur dan gerbang, pemicu beserta jendela waktunya, G23, CF_pakar R08b; putuskan perlu tidaknya P06 alergi/intoleransi makanan | - | Rizky | Belum | |
+| T44 | Figma: (a) perbarui mockup yang sudah ada (login, beranda, skrining, hasil, riwayat & berbagi) ke nama Screna dan warna K12; (b) layar skrining mengikuti K10: Keluhan Utama pilih 1 dari 4 kartu sebelum tanda bahaya, progress "3 Pemicu & Gejala", layar Pemicu, Lokasi Nyeri, Keluhan Tambahan, G23 dan larangan makanan di S5, Hubungi Keluarga di S5; (c) skor di S5/S6 berupa CF (mis. "keyakinan 96%"), bukan "3 dari 4 gejala khas"; (d) bottom navigation Riwayat 4 tab seperti Beranda; (e) layar yang belum ada: Edukasi, Profil, Pengaturan, Privasi & Data, portal web admin dan ahli pakar. Setelah diperbarui, ganti Gambar 5.8–5.12 di laporan PAIM | - | Galuh | Belum | |
+| T45 | K11: ganti nama produk lama di kode menjadi Screna. Android: paket `com.example.screna` (namespace, applicationId, folder sumber), `ScrenaApplication`, `ScrenaApp`, `ScrenaApi`, `ScrenaDatabase`, `ScrenaDaos`, `ScrenaEntities`, teks `strings.xml`. Web/server: variabel `SCRENA_*` di `.env.example` dan server, email demo `@screna.id` + sandi `Screna123!` di seed, awalan kode berbagi `SCR-` (kode lama tetap diterima atau diterbitkan ulang), judul `index.html`, `package.json`. Hapus nilai default rahasia JWT yang tertulis di kode; di produksi server wajib menolak jalan tanpa `SCRENA_JWT_SECRET`. Kerjakan dalam PR berpasangan di kedua repo, lalu hapus catatan pemetaan nama di K11 dan AGENTS.md | keduanya | Farrel, Farel | Belum | |

@@ -1,12 +1,14 @@
-**Spesifikasi Basis Aturan Klinis & Certainty Factor --- Healio (v1.0)**
+> Catatan: nama produk disesuaikan menjadi Screna (K11). Selain nama, isi dokumen asli tidak diubah; perubahan aturan sesudahnya ada di `../PRD_Screna.md` dan `../KEPUTUSAN.md`.
+
+**Spesifikasi Basis Aturan Klinis & Certainty Factor --- Screna (v1.0)**
 
 Model Sistem Pakar Hybrid (Deterministik Safety-First + Certainty Factor) Berbasis Pedoman Klinis & Jurnal
 
-Tim Pengembang Healio --- Informatika UII \| Desember 2026
+Tim Pengembang Screna --- Informatika UII \| Desember 2026
 
 **1. Ringkasan & Prinsip Keselamatan Klinis**
 
-Dokumen **Versi 1.0 (v1.0)** ini merupakan spesifikasi resmi basis pengetahuan sistem pakar **Healio** untuk lima gangguan saluran cerna utama: **GERD (P01)**, **Gastritis/Dispepsia (P02)**, **Diare Akut (P03)**, **Konstipasi (P04)**, dan **Apendisitis Akut (P05)**.
+Dokumen **Versi 1.0 (v1.0)** ini merupakan spesifikasi resmi basis pengetahuan sistem pakar **Screna** untuk lima gangguan saluran cerna utama: **GERD (P01)**, **Gastritis/Dispepsia (P02)**, **Diare Akut (P03)**, **Konstipasi (P04)**, dan **Apendisitis Akut (P05)**.
 
 Model penalaran menggunakan pendekatan **Hybrid (Opsi B)** yang menggabungkan penalaran *forward chaining* deterministik dengan *Certainty Factor* (CF):
 
@@ -14,7 +16,7 @@ Model penalaran menggunakan pendekatan **Hybrid (Opsi B)** yang menggabungkan pe
 
 -   **Certainty Factor Khusus Peringkat Dugaan:** Bobot CF_pakar diterapkan pada aturan dugaan kondisi (R03--R12) untuk membedakan bobot klinis gejala spesifik dibanding gejala umum, mengacu pada materi **Pertemuan 17&18 (Sistem Berbasis Aturan)**.
 
--   **Status Dokumen:** Seluruh nilai CF_pakar dalam dokumen v1.0 ini adalah **draf awal berbasis literatur medis** yang **wajib divalidasi oleh dokter** sebelum dipublikasikan ke lingkungan produksi. Healio berperan sebagai alat bantu skrining awal dan edukasi, bukan pengganti diagnosis tenaga medis.
+-   **Status Dokumen:** Seluruh nilai CF_pakar dalam dokumen v1.0 ini adalah **draf awal berbasis literatur medis** yang **wajib divalidasi oleh dokter** sebelum dipublikasikan ke lingkungan produksi. Screna berperan sebagai alat bantu skrining awal dan edukasi, bukan pengganti diagnosis tenaga medis.
 
 **2. Skema Input Pasien & Rumus Certainty Factor**
 
@@ -166,7 +168,7 @@ Aturan triase berjalan setelah aturan dugaan selesai dieksekusi, menggunakan res
 
 **9. Lembar Validasi Pakar (Dokter)**
 
-Mohon dokter validator meninjau draf aturan dan bobot CF_pakar versi 1.0 di bawah ini sebelum dipublikasikan ke basis pengetahuan Healio.
+Mohon dokter validator meninjau draf aturan dan bobot CF_pakar versi 1.0 di bawah ini sebelum dipublikasikan ke basis pengetahuan Screna.
 
   ----------------------------------------------------------------------------------------------------------------------------------------------------------
   **Kode Aturan**   **Ringkasan Aturan**                                   **Draf CF_pakar**   **Status Validasi**         **Saran Revisi Bobot / Premis**

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Healio: cek apakah docs/ dan kb/ sama dengan repo saudara, dan apakah repo tertinggal dari remote.
+# Screna: cek apakah docs/ dan kb/ sama dengan repo saudara, dan apakah repo tertinggal dari remote.
 # Pakai: bash scripts/cek-dokumen.sh   (Windows: jalankan di Git Bash)
-# Bila repo saudara tidak bersebelahan: HEALIO_SIBLING=/jalur/ke/repo-lain bash scripts/cek-dokumen.sh
+# Bila repo saudara tidak bersebelahan: SCRENA_SIBLING=/jalur/ke/repo-lain bash scripts/cek-dokumen.sh
 set -u
 here="$(cd "$(dirname "$0")/.." && pwd)"
 name="$(basename "$here")"
@@ -10,7 +10,7 @@ case "$name" in
   *pwa*)    other="screna-mobile-app" ;;
   *)        other="" ;;
 esac
-sib="${HEALIO_SIBLING:-$(dirname "$here")/$other}"
+sib="${SCRENA_SIBLING:-$(dirname "$here")/$other}"
 ver() { grep -m1 -oE 'Versi dokumen: [0-9.-]+' "$1/docs/PERUBAHAN.md" 2>/dev/null | sed 's/Versi dokumen: //'; }
 status=0
 
@@ -26,7 +26,7 @@ echo "Repo ini    : $name  (versi dokumen: $(ver "$here"))"
 behind "$here"
 if [ -z "$other" ] || [ ! -d "$sib/docs" ]; then
   echo "  ! Repo saudara tidak ditemukan di: $sib"
-  echo "    Clone screna-mobile-app dan screna-pwa bersebelahan, atau set HEALIO_SIBLING."
+  echo "    Clone screna-mobile-app dan screna-pwa bersebelahan, atau set SCRENA_SIBLING."
   exit 2
 fi
 echo "Repo saudara: $(basename "$sib")  (versi dokumen: $(ver "$sib"))"

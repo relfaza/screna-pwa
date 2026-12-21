@@ -1,12 +1,14 @@
-**Saran Perbaikan & Validasi Dokumen Final Project PAIM --- Healio**
+> Catatan: nama produk disesuaikan menjadi Screna (K11). Selain nama, isi dokumen asli tidak diubah; perubahan aturan sesudahnya ada di `../PRD_Screna.md` dan `../KEPUTUSAN.md`.
+
+**Saran Perbaikan & Validasi Dokumen Final Project PAIM --- Screna**
 
 Usulan Penyempurnaan Model Sistem Pakar (Hybrid + Certainty Factor), Arsitektur Mobile--Web, dan Alur Skrining
 
-Tim Pengembang Healio --- Informatika UII \| Desember 2026
+Tim Pengembang Screna --- Informatika UII \| Desember 2026
 
 **1. Ringkasan Eksekutif & Tujuan Validasi**
 
-Dokumen ini disusun sebagai bahan tinjauan dan validasi bersama tim sebelum memperbarui draf utama **Final_Project_PAIM_Healio.pdf** (26 halaman). Secara umum, draf utama sudah memiliki fondasi yang kuat pada latar belakang, basis aturan R01--R20, desain basis data relasional, dan spesifikasi antarmuka.
+Dokumen ini disusun sebagai bahan tinjauan dan validasi bersama tim sebelum memperbarui draf utama **Final_Project_PAIM_Screna.pdf** (26 halaman). Secara umum, draf utama sudah memiliki fondasi yang kuat pada latar belakang, basis aturan R01--R20, desain basis data relasional, dan spesifikasi antarmuka.
 
 Berdasarkan keselarasan dengan materi kuliah **Pertemuan 17&18 (Sistem Berbasis Aturan)**, hasil analisis flowchart revisi tim, serta penerapan standar *system design* industri, terdapat **6 area perbaikan utama** yang direkomendasikan agar dokumen dan rancangan aplikasi semakin matang dan konsisten.
 
@@ -28,9 +30,9 @@ Berdasarkan keselarasan dengan materi kuliah **Pertemuan 17&18 (Sistem Berbasis 
 
 **2. Perbaikan Model Sistem Pakar (Opsi B: Hybrid + Certainty Factor)**
 
-Pada draf saat ini (Tabel 1.1, Hal. 3), Healio menyatakan tidak menggunakan *Certainty Factor* (CF) dan hanya menampilkan persentase kecocokan gejala sederhana (misalnya 3/4 = 75%). Kelemahannya, semua gejala dianggap berbobot sama---padahal secara medis gejala spesifik seperti nyeri pindah ke perut kanan bawah (G15) jauh lebih bermakna dibanding gejala umum seperti mual (G06).
+Pada draf saat ini (Tabel 1.1, Hal. 3), Screna menyatakan tidak menggunakan *Certainty Factor* (CF) dan hanya menampilkan persentase kecocokan gejala sederhana (misalnya 3/4 = 75%). Kelemahannya, semua gejala dianggap berbobot sama---padahal secara medis gejala spesifik seperti nyeri pindah ke perut kanan bawah (G15) jauh lebih bermakna dibanding gejala umum seperti mual (G06).
 
-Dengan mengadopsi **Opsi B (Hybrid)**, Healio menggabungkan keamanan deterministik dan ketepatan peringkat berbasis CF sesuai materi **Pertemuan 17&18 (Slide 15--16)**:
+Dengan mengadopsi **Opsi B (Hybrid)**, Screna menggabungkan keamanan deterministik dan ketepatan peringkat berbasis CF sesuai materi **Pertemuan 17&18 (Slide 15--16)**:
 
 -   **Tetap 100% Deterministik (Safety-First):** Aturan *red flag* (R01--R02) dan aturan penentuan triase (R13--R19) tidak menggunakan CF agar tidak ada kompromi probabilitas pada kondisi gawat darurat.
 
@@ -44,11 +46,11 @@ Selain itu, terdapat dua penyempurnaan pada **Bab 4 (Hal. 10--17)** agar sepenuh
 
 -   **Tambahkan Graf Rantai Forward Chaining (Slide 13):** Lengkapi Tabel 4.9 dengan diagram graf node-panah (G09, G10 → R07 → Dugaan P03 → R17 → Triase T3) untuk memperlihatkan proses *multi-step chaining* secara visual.
 
--   **Pemetaan Istilah Slide 5:** Tambahkan keterangan singkat pada Tabel 4.1 yang menyetarakan komponen *Inference Engine* Healio dengan istilah *Interpreter*, *Scheduler*, *Consistency Enforcer*, serta *Working Memory* sebagai *Blackboard*.
+-   **Pemetaan Istilah Slide 5:** Tambahkan keterangan singkat pada Tabel 4.1 yang menyetarakan komponen *Inference Engine* Screna dengan istilah *Interpreter*, *Scheduler*, *Consistency Enforcer*, serta *Working Memory* sebagai *Blackboard*.
 
 **3. Perbaikan Logika Alur Skrining (S4--S6) & Flowchart Tim**
 
-Berdasarkan perbandingan draf PDF dengan *Flowchart Alur Skrining Healio (Revisi)* buatan tim, penyesuaian berikut perlu disepakati sebelum masuk tahap prototipe dan implementasi:
+Berdasarkan perbandingan draf PDF dengan *Flowchart Alur Skrining Screna (Revisi)* buatan tim, penyesuaian berikut perlu disepakati sebelum masuk tahap prototipe dan implementasi:
 
   ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
   **Aspek Alur**                    **Kondisi Sebelumnya**                                                                                                 **Saran Perbaikan (Best Practice & Sesuai PDF)**
@@ -70,7 +72,7 @@ Berdasarkan perbandingan draf PDF dengan *Flowchart Alur Skrining Healio (Revisi
 
 Keputusan tim untuk memisahkan **Aplikasi Mobile khusus Pasien (S1--S8)** dan **Portal Web khusus Dokter & Admin (S9--S10)** perlu dipertegas di dokumen agar konsisten dari Bab 2 hingga Bab 5:
 
--   **Revisi Logika Login Mobile (Tabel 2.3 & Subbab 5.3.1, Hal. 6 & 22):** Ubah kalimat yang menyebut login mobile mengarahkan dokter/admin ke dashboard menjadi **Strict Role Guard**: API mobile hanya menerima akun role = pasien; jika akun dokter/admin mencoba masuk di mobile, sistem menolak (HTTP 403) dan mengarahkan mereka ke Portal Web Healio.
+-   **Revisi Logika Login Mobile (Tabel 2.3 & Subbab 5.3.1, Hal. 6 & 22):** Ubah kalimat yang menyebut login mobile mengarahkan dokter/admin ke dashboard menjadi **Strict Role Guard**: API mobile hanya menerima akun role = pasien; jika akun dokter/admin mencoba masuk di mobile, sistem menolak (HTTP 403) dan mengarahkan mereka ke Portal Web Screna.
 
 -   **Standar Keamanan Autentikasi Mobile:** Tambahkan penjelasan penggunaan *Access Token* & *Refresh Token* di *Secure Storage* (Android Keystore/iOS Keychain), *rate limiting*, pesan error generik (anti *account enumeration*), verifikasi OTP saat registrasi/reset sandi, serta pencatatan waktu persetujuan (*disclaimer* & privasi) sesuai **UU PDP No. 27 Tahun 2022**.
 
@@ -78,7 +80,7 @@ Keputusan tim untuk memisahkan **Aplikasi Mobile khusus Pasien (S1--S8)** dan **
 
 **5. Penyesuaian Desain Basis Data (Tabel 4.10 & ERD)**
 
-Untuk mendukung penerapan **Opsi B (Hybrid + CF)** dan pencatatan *consent* UU PDP, berikut penambahan atribut minimal pada skema relasional Healio (Hal. 17--19):
+Untuk mendukung penerapan **Opsi B (Hybrid + CF)** dan pencatatan *consent* UU PDP, berikut penambahan atribut minimal pada skema relasional Screna (Hal. 17--19):
 
   -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
   **Tabel Terdampak**   **Atribut Baru**                         **Tipe Data**            **Fungsi**
@@ -106,7 +108,7 @@ Sebelum pengumpulan akhir, pastikan seluruh bagian kosong dan komponen penilaian
 
 -   **Desain Antarmuka (20%):** Lampirkan tangkapan layar *mockup* Figma aktual (S1--S8 mobile 360 × 800 px dan S9--S10 web 1440 × 1024 px).
 
--   **Presentasi (15%) & Poster (10%):** Siapkan dek presentasi sistematis (memuat graf *Forward Chaining* + contoh perhitungan CF) dan poster proyek yang merepresentasikan keseluruhan sistem Healio.
+-   **Presentasi (15%) & Poster (10%):** Siapkan dek presentasi sistematis (memuat graf *Forward Chaining* + contoh perhitungan CF) dan poster proyek yang merepresentasikan keseluruhan sistem Screna.
 
 **7. Lembar Validasi & Persetujuan Tim**
 
