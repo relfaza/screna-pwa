@@ -60,6 +60,43 @@ export interface SaveScreeningRequest extends InferRequest {
   complaintCategory: string;
   durationSeconds?: number;
   consent: boolean;
+  clientUuid?: string;
+  painLocation?: string;
+  lastMealTime?: string;
+  secondaryComplaintCategory?: string;
+}
+
+export interface NotificationItem {
+  id: number;
+  tipe: 'DOCTOR_NOTE' | 'REMINDER' | 'SYSTEM';
+  judul: string;
+  pesan: string;
+  sessionId: number | null;
+  dibaca: boolean;
+  createdAt: string;
+}
+
+export interface HomeNotifications {
+  unreadCount: number;
+  items: NotificationItem[];
+}
+
+export interface HomeEducationItem {
+  code: string;
+  judul: string;
+  ringkasan: string;
+  triageRange: string;
+  doList: string[];
+  avoidList: string[];
+  seeDoctorList: string[];
+}
+
+export interface HomeResponse {
+  profil: UserProfile;
+  notifikasi: HomeNotifications;
+  sesiTerakhir: SessionSummary | null;
+  edukasi: HomeEducationItem[];
+  versiKb: number;
 }
 
 export interface SessionSummary {

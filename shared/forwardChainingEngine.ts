@@ -315,7 +315,11 @@ export class ForwardChainingEngine {
       return b.matchPercentage - a.matchPercentage;
     });
 
-    const triggeredRedFlagSymptoms = ['G17', 'G18', 'G19', 'G20']
+    const redFlagCodes = Array.from(this.symptoms.values())
+      .filter((s) => s.isRedFlag)
+      .map((s) => s.code);
+    const activeRedFlagCodes = redFlagCodes.length > 0 ? redFlagCodes : ['G17', 'G18', 'G19', 'G20'];
+    const triggeredRedFlagSymptoms = activeRedFlagCodes
       .filter((code) => Boolean(wm.answers[code]))
       .map((code) => ({
         code,

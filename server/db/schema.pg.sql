@@ -302,3 +302,30 @@ WHERE NOT EXISTS (SELECT 1 FROM gejala_versi x WHERE x.versi_kb = v.versi);
 
 CREATE INDEX IF NOT EXISTS idx_aturan_versi ON aturan(versi_kb);
 CREATE INDEX IF NOT EXISTS idx_detail_aturan ON detail_aturan(aturan_id);
+
+-- ---------------------------------------------------------------------------
+-- Sinkronisasi Mobile <-> Web (T19, T22, T23, T24, T38, T39)
+-- ---------------------------------------------------------------------------
+ALTER TABLE users ADD COLUMN IF NOT EXISTS riwayat_alergi TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS wajib_ganti_sandi BOOLEAN NOT NULL DEFAULT FALSE;
+
+ALTER TABLE sesi_skrining ADD COLUMN IF NOT EXISTS client_uuid TEXT;
+ALTER TABLE sesi_skrining ADD COLUMN IF NOT EXISTS lokasi_nyeri TEXT;
+ALTER TABLE sesi_skrining ADD COLUMN IF NOT EXISTS jam_makan_terakhir TEXT;
+ALTER TABLE sesi_skrining ADD COLUMN IF NOT EXISTS keluhan_tambahan TEXT;
+ALTER TABLE sesi_skrining ADD COLUMN IF NOT EXISTS cf_dugaan_akhir REAL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_sesi_user_client_uuid
+  ON sesi_skrining(user_id, client_uuid)
+  WHERE client_uuid IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS notifikasi (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  tipe TEXT NOT NULL DEFAULT 'SYSTEM' CHECK (tipe IN ('DOCTOR_NOTE', 'REMINDER', 'SYSTEM')),
+  judul TEXT NOT NULL,
+  pesan TEXT NOT NULL,
+  session_id INTEGER REFERENCES sesi_skrining(id) ON DELETE SET NULL,
+  dibaca BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_notifikasi_user ON notifikasi(user_id, created_at DESC);

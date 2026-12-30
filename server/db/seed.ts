@@ -53,6 +53,10 @@ export async function saveScreeningSessionWithResult(
     hasAlarmSigns: boolean;
     durationSeconds?: number;
     answers: Record<string, boolean>;
+    clientUuid?: string | null;
+    painLocation?: string | null;
+    lastMealTime?: string | null;
+    secondaryComplaint?: string | null;
   }
 ): Promise<{ sessionId: number; result: ScreeningResult }> {
   const result = engine.infer({
@@ -71,8 +75,9 @@ export async function saveScreeningSessionWithResult(
     `INSERT INTO sesi_skrining (
       user_id, keluhan_utama, durasi_hari, kelompok_rentan, tanda_waspada,
       is_red_flag, alasan_red_flag, dugaan_utama, daftar_dugaan,
-      kode_triase, versi_kb, durasi_detik, persetujuan_data
-    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12, TRUE)
+      kode_triase, versi_kb, durasi_detik, persetujuan_data,
+      client_uuid, lokasi_nyeri, jam_makan_terakhir, keluhan_tambahan
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12, TRUE, $13, $14, $15, $16)
     RETURNING id`,
     [
       payload.userId,
@@ -87,6 +92,10 @@ export async function saveScreeningSessionWithResult(
       result.triageCode,
       result.kbVersion,
       Number(payload.durationSeconds) || 60,
+      payload.clientUuid?.trim() || null,
+      payload.painLocation?.trim() || null,
+      payload.lastMealTime?.trim() || null,
+      payload.secondaryComplaint?.trim() || null,
     ]
   );
 

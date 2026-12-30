@@ -162,6 +162,8 @@ export interface UserProfile {
   /** YYYY-MM-DD (akun pasien yang mendaftar lewat Android). */
   tanggalLahir?: string | null;
   jenisKelamin?: 'L' | 'P' | null;
+  riwayatAlergi?: string | null;
+  wajibGantiSandi?: boolean;
   nomorStr?: string | null;
   spesialisasi?: string | null;
   instansi?: string | null;
