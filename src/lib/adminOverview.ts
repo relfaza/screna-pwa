@@ -7,6 +7,7 @@ export interface AdminOperationalOverview {
     pakar: number;
     admin: number;
     anonim: number;
+    pendingPakar?: number;
   };
   screenings: {
     today: number;
@@ -23,6 +24,11 @@ export interface AdminOperationalOverview {
     T1: { count: number; percentage: number };
     T2: { count: number; percentage: number };
     T3: { count: number; percentage: number };
+  };
+  kb?: {
+    publishedVersion: number;
+    rulesCount: number;
+    symptomsCount: number;
   };
   updatedAt: string;
 }

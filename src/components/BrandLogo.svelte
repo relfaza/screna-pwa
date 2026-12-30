@@ -23,9 +23,9 @@
 >
   <defs>
     <linearGradient id={gradId} x1="0" y1="0" x2="48" y2="48" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#0D7591" />
-      <stop offset="55%" stop-color="#0A84A3" />
-      <stop offset="100%" stop-color="#0890B1" />
+      <stop offset="0%" stop-color="#38BDF8" />
+      <stop offset="52%" stop-color="#0EA5E9" />
+      <stop offset="100%" stop-color="#0284C7" />
     </linearGradient>
   </defs>
   <rect width="48" height="48" rx="13" fill="url(#{gradId})" />
@@ -34,22 +34,22 @@
     y="18.25"
     width="23"
     height="16.5"
-    rx="3"
+    rx="3.2"
     stroke="#FFFFFF"
-    stroke-width="2.85"
+    stroke-width="2.8"
     stroke-linejoin="round"
   />
   <path
     d="M19.25 18.25V15.5C19.25 14.4 20.15 13.5 21.25 13.5H26.75C27.85 13.5 28.75 14.4 28.75 15.5V18.25"
     stroke="#FFFFFF"
-    stroke-width="2.85"
+    stroke-width="2.8"
     stroke-linecap="round"
     stroke-linejoin="round"
   />
   <path
     d="M24 22.6V30.4M20.1 26.5H27.9"
     stroke="#FFFFFF"
-    stroke-width="2.85"
+    stroke-width="2.8"
     stroke-linecap="round"
   />
 </svg>

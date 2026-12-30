@@ -4,18 +4,13 @@
   import { bootstrapSession } from './lib/api';
   import { clearAuth, homeFor, session } from './lib/session.svelte';
   import { go, matchRoute, router } from './lib/router.svelte';
-  import Home from './pages/Home.svelte';
-  import Login from './pages/Login.svelte';
-  import Register from './pages/Register.svelte';
+  import { webTheme } from './lib/theme.svelte';
   import Profile from './pages/Profile.svelte';
-  import DoctorInbox from './pages/DoctorInbox.svelte';
   import DoctorShare from './pages/DoctorShare.svelte';
   import KbVersions from './pages/KbVersions.svelte';
   import KbVersion from './pages/KbVersion.svelte';
-  import Admin from './pages/Admin.svelte';
   import AdminLogin from './pages/AdminLogin.svelte';
   import AdminDashboard from './pages/AdminDashboard.svelte';
-  import PakarRegister from './pages/PakarRegister.svelte';
   import PakarForgotPassword from './pages/PakarForgotPassword.svelte';
   import PakarDashboard from './pages/PakarDashboard.svelte';
   import BrandLogo from './components/BrandLogo.svelte';
@@ -30,25 +25,24 @@
     loginPath?: string;
   }
 
+  // Portal web Screna khusus Admin & Ahli Pakar (K3: tanpa pendaftaran publik).
   const routes: RouteDef[] = [
     { pattern: '/', component: AdminLogin, standalone: true },
-    { pattern: '/beranda', component: Home },
-    { pattern: '/masuk', component: Login, guestOnly: true },
-    { pattern: '/daftar', component: Register, guestOnly: true },
-    { pattern: '/profil', component: Profile, roles: ['admin', 'dokter'] },
-    { pattern: '/dokter', component: DoctorInbox, roles: ['dokter'] },
-    { pattern: '/dokter/berbagi/:token', component: DoctorShare, roles: ['dokter'] },
-    { pattern: '/kb', component: KbVersions, roles: ['admin', 'dokter'] },
-    { pattern: '/kb/:v', component: KbVersion, roles: ['admin', 'dokter'] },
-    { pattern: '/admin', component: Admin, roles: ['admin'] },
+    { pattern: '/masuk', component: AdminLogin, standalone: true },
     { pattern: '/admin/login', component: AdminLogin, standalone: true },
-    { pattern: '/admin/dasbor', component: AdminDashboard, roles: ['admin'], standalone: true, loginPath: '/' },
     { pattern: '/pakar/login', component: AdminLogin, standalone: true },
-    { pattern: '/pakar/daftar', component: PakarRegister, standalone: true },
     { pattern: '/pakar/lupa-sandi', component: PakarForgotPassword, standalone: true },
+    { pattern: '/admin/dasbor', component: AdminDashboard, roles: ['admin'], standalone: true, loginPath: '/' },
+    { pattern: '/admin', component: AdminDashboard, roles: ['admin'], standalone: true, loginPath: '/' },
     { pattern: '/pakar/dasbor', component: PakarDashboard, roles: ['dokter'], standalone: true, loginPath: '/' },
+    { pattern: '/dokter', component: PakarDashboard, roles: ['dokter'], standalone: true, loginPath: '/' },
+    { pattern: '/dokter/berbagi/:token', component: DoctorShare, roles: ['dokter'], loginPath: '/' },
+    { pattern: '/kb', component: KbVersions, roles: ['admin', 'dokter'], loginPath: '/' },
+    { pattern: '/kb/:v', component: KbVersion, roles: ['admin', 'dokter'], loginPath: '/' },
+    { pattern: '/profil', component: Profile, roles: ['admin', 'dokter'], loginPath: '/' },
   ];
 
+  webTheme.init();
   void bootstrapSession();
 
   const current = $derived.by(() => {
@@ -74,22 +68,22 @@
 
   $effect(() => {
     if (!session.ready) return;
-    if (access === 'login') go(current?.route.loginPath ?? '/masuk');
+    if (access === 'login') go(current?.route.loginPath ?? '/');
     else if (access === 'redirect-home') go(homeFor(session.user));
   });
 
   const nav = $derived.by(() => {
     const u = session.user;
-    if (!u) return [{ href: '/masuk', label: 'Masuk staf' }];
-    if (u.peran === 'dokter') return [
-      { href: '/kb', label: 'Basis pengetahuan' },
-      { href: '/dokter', label: 'Kiriman pasien' },
-      { href: '/profil', label: 'Profil' },
-    ];
+    if (!u) return [{ href: '/', label: 'Masuk staf' }];
+    if (u.peran === 'dokter') {
+      return [
+        { href: '/pakar/dasbor', label: 'Dashboard Pakar' },
+        { href: '/kb', label: 'Versi KB' },
+      ];
+    }
     return [
-      { href: '/admin', label: 'Dasbor' },
-      { href: '/kb', label: 'Basis pengetahuan' },
-      { href: '/profil', label: 'Profil' },
+      { href: '/admin/dasbor', label: 'Dashboard Admin' },
+      { href: '/kb', label: 'Versi KB' },
     ];
   });
 
@@ -103,26 +97,47 @@
   }
 </script>
 
-
 {#if !isStandalone}
-  <a class="skip" href="#konten" onclick={(e) => { e.preventDefault(); document.getElementById('konten')?.focus(); }}>Lewati ke konten</a>
+  <a
+    class="skip"
+    href="#konten"
+    onclick={(e) => {
+      e.preventDefault();
+      document.getElementById('konten')?.focus();
+    }}
+  >
+    Lewati ke konten
+  </a>
 
   <header class="topbar">
     <div class="bar-inner">
-      <a href="#/" class="brand" aria-label="Screna, ke beranda">
+      <a href="#{homeFor(session.user)}" class="brand" aria-label="Screna, ke dashboard">
         <BrandLogo size={28} />
-        Screna
+        <span>Screna</span>
       </a>
       <nav aria-label="Navigasi utama">
         {#each nav as item (item.href)}
-          <a href="#{item.href}" class={{ active: isActive(item.href) }} aria-current={isActive(item.href) ? 'page' : undefined}
-            >{item.label}</a
+          <a
+            href="#{item.href}"
+            class={{ active: isActive(item.href) }}
+            aria-current={isActive(item.href) ? 'page' : undefined}
           >
+            {item.label}
+          </a>
         {/each}
+        <button
+          type="button"
+          class="theme-pill"
+          onclick={() => webTheme.toggle()}
+          aria-label="Ubah tema tampilan"
+          title={webTheme.isDark ? 'Beralih ke Mode Terang' : 'Beralih ke Mode Gelap'}
+        >
+          {webTheme.isDark ? 'Terang' : 'Gelap'}
+        </button>
         {#if session.user}
           <span class="who" title={session.user.email}>
             <span class="who-name">{session.user.nama}</span>
-            <span class="who-role">{session.user.peran === 'admin' ? 'Admin' : 'Pakar'}</span>
+            <span class="who-role">{session.user.peran === 'admin' ? 'Admin' : 'Ahli Pakar'}</span>
           </span>
           <button class="linkish" onclick={logout}>Keluar</button>
         {/if}
@@ -137,12 +152,17 @@
   {:else if !current}
     <div class="container narrow stack">
       <h1>Halaman tidak ditemukan</h1>
-      <p class="muted">Alamat ini tidak ada di Healio. Mungkin tautannya salah ketik atau halamannya sudah dipindah.</p>
-      <div><a class="btn" href="#/">Ke beranda</a></div>
+      <p class="muted">
+        Alamat ini tidak tersedia di portal web Screna. Pendaftaran akun pasien tersedia di aplikasi Android Screna,
+        sedangkan akun Pakar dibuat langsung oleh Admin.
+      </p>
+      <div><a class="btn" href="#{homeFor(session.user)}">Kembali ke Halaman Utama</a></div>
     </div>
   {:else if access === 'forbidden'}
     <div class="container narrow">
-      <div class="alert warn">Halaman ini hanya untuk peran lain. Gunakan menu di atas untuk halaman yang tersedia bagi Anda.</div>
+      <div class="alert warn">
+        Halaman ini hanya untuk peran lain. Gunakan menu navigasi sesuai peran akun Anda.
+      </div>
     </div>
   {:else if access === 'ok'}
     {@const Page = current.route.component}
@@ -156,7 +176,7 @@
   <footer class="footer">
     <div class="foot-inner">
       <p class="small">
-        Healio membantu skrining awal dan edukasi. Hasilnya bukan diagnosis dan tidak menggantikan pemeriksaan tenaga medis.
+        Screna adalah alat skrining awal dan edukasi pencernaan. Hasil skrining bukan diagnosis medis.
       </p>
       <a class="sos" href="tel:119">Darurat? Hubungi 119</a>
     </div>
@@ -169,10 +189,10 @@
     left: 1rem;
     top: -4rem;
     z-index: 100;
-    background: var(--nila);
+    background: var(--screna-primary);
     color: #fff;
     padding: 0.6rem 1rem;
-    border-radius: var(--r-ctrl);
+    border-radius: 999px;
     font-weight: 700;
   }
   .skip:focus {
@@ -180,17 +200,17 @@
     color: #fff;
   }
   .topbar {
-    background: rgba(255, 255, 255, 0.94);
-    backdrop-filter: saturate(1.4) blur(8px);
-    border-bottom: 1px solid var(--garis);
+    background: var(--screna-glass);
+    backdrop-filter: saturate(1.6) blur(14px);
+    border-bottom: 1px solid var(--screna-glass-border);
     position: sticky;
     top: 0;
     z-index: 20;
   }
   .bar-inner {
-    max-width: 1040px;
+    max-width: 1060px;
     margin: 0 auto;
-    padding: 0.5rem 1.25rem;
+    padding: 0.55rem 1.25rem;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -200,16 +220,16 @@
   .brand {
     display: inline-flex;
     align-items: center;
-    gap: 0.5rem;
-    font: 800 1.3rem var(--font-head);
-    letter-spacing: -0.02em;
+    gap: 0.55rem;
+    font: 800 1.25rem var(--font-head);
+    letter-spacing: -0.025em;
     color: var(--tinta);
     text-decoration: none;
     min-height: 44px;
   }
   nav {
     display: flex;
-    gap: 0.15rem;
+    gap: 0.2rem;
     flex-wrap: wrap;
     align-items: center;
   }
@@ -218,63 +238,63 @@
     position: relative;
     display: inline-flex;
     align-items: center;
-    min-height: 44px;
-    padding: 0 0.8rem;
-    border-radius: var(--r-kecil);
+    min-height: 40px;
+    padding: 0 0.85rem;
+    border-radius: 999px;
     color: var(--abu);
-    font: 700 0.97rem var(--font);
+    font: 600 0.9rem var(--font);
     text-decoration: none;
     background: none;
     border: none;
     cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
   }
   nav a:hover,
   .linkish:hover {
     color: var(--tinta);
-    background: var(--kertas);
+    background: var(--screna-accent-soft);
   }
   nav a.active {
-    color: var(--nila-tua);
+    background: var(--screna-accent-bg);
+    color: var(--nila-gelap);
   }
-  /* Siapa yang sedang masuk selalu terlihat: penting untuk validasi empat mata. */
+  .theme-pill {
+    min-height: 34px;
+    padding: 0.25rem 0.75rem;
+    border-radius: 999px;
+    border: 1px solid var(--garis);
+    background: var(--putih);
+    color: var(--tinta);
+    font: 600 0.8rem var(--font);
+    cursor: pointer;
+  }
+  .theme-pill:hover {
+    border-color: var(--screna-primary);
+    color: var(--screna-primary);
+  }
   .who {
     display: inline-flex;
     flex-direction: column;
     line-height: 1.15;
-    padding: 0 0.6rem 0 0.9rem;
-    margin-left: 0.4rem;
+    padding: 0 0.6rem 0 0.85rem;
+    margin-left: 0.35rem;
     border-left: 1px solid var(--garis);
     max-width: 14rem;
   }
   .who-name {
     font-weight: 700;
-    font-size: 0.9rem;
+    font-size: 0.86rem;
     color: var(--tinta);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .who-role {
-    font-size: 0.8rem;
+    font-size: 0.76rem;
     color: var(--abu);
   }
-  @media (max-width: 520px) {
-    .who {
-      display: none;
-    }
-  }
-  nav a.active::after {
-    content: '';
-    position: absolute;
-    left: 0.8rem;
-    right: 0.8rem;
-    bottom: 4px;
-    height: 3px;
-    border-radius: 3px;
-    background: var(--nila);
-  }
   main {
-    min-height: calc(100vh - 150px);
+    min-height: calc(100vh - 140px);
   }
   main:focus {
     outline: none;
@@ -284,9 +304,9 @@
     background: var(--putih);
   }
   .foot-inner {
-    max-width: 1040px;
+    max-width: 1060px;
     margin: 0 auto;
-    padding: 1.1rem 1.25rem;
+    padding: 1rem 1.25rem;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -303,17 +323,9 @@
     color: var(--t1-teks);
     white-space: nowrap;
   }
-  .sos:hover {
-    color: var(--t1);
-  }
-  @media (max-width: 600px) {
-    .bar-inner {
-      padding: 0.35rem 0.75rem;
-    }
-    nav a,
-    .linkish {
-      padding: 0 0.6rem;
-      font-size: 0.93rem;
+  @media (max-width: 520px) {
+    .who {
+      display: none;
     }
   }
 </style>

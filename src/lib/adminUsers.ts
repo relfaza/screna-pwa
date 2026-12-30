@@ -36,6 +36,18 @@ export interface AdminStaffActionResponse {
   ok: true;
   message: string;
   item?: AdminStaffItem;
+  temporaryPassword?: string;
+}
+
+export interface CreatePakarStaffPayload {
+  nama: string;
+  email: string;
+  noHp?: string;
+  nomorStr: string;
+  spesialisasi?: string;
+  instansi?: string;
+  passwordSementara?: string;
+  statusVerifikasi?: 'VERIFIED' | 'PENDING';
 }
 
 export interface FetchAdminStaffParams {
@@ -202,4 +214,17 @@ export async function activateStaffAccount(userId: number, nama: string): Promis
 
 export async function deleteStaffAccount(userId: number): Promise<AdminStaffActionResponse> {
   return api.del<AdminStaffActionResponse>(`/api/admin/staff/${userId}`);
+}
+
+export async function createPakarStaff(payload: CreatePakarStaffPayload): Promise<AdminStaffActionResponse> {
+  return api.post<AdminStaffActionResponse>('/api/admin/staff', payload);
+}
+
+export async function resetStaffPassword(
+  userId: number,
+  passwordSementara?: string
+): Promise<AdminStaffActionResponse> {
+  return api.post<AdminStaffActionResponse>(`/api/admin/staff/${userId}/reset-password`, {
+    passwordSementara: passwordSementara?.trim() || undefined,
+  });
 }

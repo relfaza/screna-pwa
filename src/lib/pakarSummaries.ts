@@ -1,3 +1,4 @@
+import type { ShareOptions } from '../../shared/api';
 import type { TriageCode } from '../../shared/types';
 import { api } from './api';
 
@@ -22,7 +23,8 @@ export interface PakarRuleTrace {
 export interface PakarSummaryItem {
   id: number;
   kode: string;
-  usiaTahun: number;
+  pasienNama: string;
+  usiaTahun: number | null;
   tanggal: string;
   keluhanUtama: string;
   kodeTriase: TriageCode;
@@ -34,9 +36,14 @@ export interface PakarSummaryItem {
   isExpired: boolean;
   alasanKedaluwarsa: 'expired' | 'revoked' | null;
   kedaluwarsa: string;
+  jumlahDibuka: number;
 }
 
 export interface PakarSummaryDetail extends PakarSummaryItem {
+  opsiData: ShareOptions;
+  riwayatAlergi: string | null;
+  lokasiNyeri: string | null;
+  jamMakanTerakhir: string | null;
   jawabanGejala: PakarSymptomAnswer[];
   faktaKontekstual: {
     durasiHari: number;
@@ -44,7 +51,7 @@ export interface PakarSummaryDetail extends PakarSummaryItem {
     kelompokRentan: string;
     tandaWaspada: string;
     adaTandaWaspada: boolean;
-  };
+  } | null;
   jejakAturan: PakarRuleTrace[];
   catatanDokter: string | null;
   catatanOlehNama: string | null;
@@ -73,13 +80,19 @@ export async function fetchPakarSummaries(params: FetchPakarSummariesParams): Pr
   if (params.q.trim()) qs.set('q', params.q.trim());
   qs.set('sort', params.sort);
   qs.set('page', String(params.page));
-  qs.set('pageSize', String(params.pageSize ?? 3));
+  qs.set('pageSize', String(params.pageSize ?? 6));
 
   return api.get<PakarSummaryListResponse>(`/api/pakar/summaries?${qs}`);
 }
 
 export async function fetchPakarSummaryDetail(id: number): Promise<PakarSummaryDetail> {
   return api.get<PakarSummaryDetail>(`/api/pakar/summaries/${id}`);
+}
+
+export async function openPakarSummaryByCode(
+  kode: string
+): Promise<{ ok: true; detail: PakarSummaryDetail }> {
+  return api.post('/api/pakar/summaries/open-code', { kode: kode.trim() });
 }
 
 export async function savePakarFollowUpNote(

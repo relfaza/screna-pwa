@@ -40,7 +40,7 @@ export function validateAdminIdentity(raw: string): string | null {
 
   const compact = value.replace(/[\s\-().]/g, '');
   if (!PHONE_RE.test(compact)) {
-    return 'Format nomor HP tidak valid (9–15 digit angka, contoh: 0811000001).';
+    return 'Format nomor HP tidak valid (9-15 digit angka, contoh: 0811000001).';
   }
   return null;
 }
@@ -149,6 +149,14 @@ export function clearLastAdminAudit(): void {
   } catch {
     // Abaikan bila storage tidak tersedia.
   }
+}
+
+export async function changeOwnPassword(payload: {
+  passwordLama: string;
+  passwordBaru: string;
+  konfirmasiPassword: string;
+}): Promise<{ ok: true; token: string; user: AuthResponse['user'] }> {
+  return api.patch('/api/users/me/password', payload);
 }
 
 /** Catat aktivitas "Logout Admin" ke log_audit (tetap aman bila server belum di-restart). */
