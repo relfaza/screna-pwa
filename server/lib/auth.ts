@@ -93,38 +93,10 @@ interface UserRow {
   instansi: string | null;
   status_verifikasi: DoctorVerificationStatus | null;
   aktif: boolean;
+  token_versi?: number;
 }
 
-export async function extractUserFromHeader(
-  authHeader: string | null | undefined,
-  db: PgDatabase
-): Promise<UserProfile | null> {
-  if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
-  const rawToken = authHeader.slice(7).trim();
-  const payload = verifyAuthToken(rawToken);
-  if (!payload?.userId) return null;
-  const versi = await db.query<{ token_versi: number }>('SELECT token_versi FROM users WHERE id = $1', [payload.userId]);
-  if (!versi.rows[0] || Number(versi.rows[0].token_versi ?? 0) !== Number(payload.tv ?? 0)) return null;
-  const user = await loadUserProfile(db, payload.userId);
-  // Akun yang dinonaktifkan admin langsung kehilangan akses, termasuk token yang masih berlaku.
-  return user && user.aktif !== false ? user : null;
-}
-
-export async function loadUserProfile(db: PgDatabase, userId: number): Promise<UserProfile | null> {
-  const { rows } = await db.query<UserRow>(
-    `SELECT u.id, u.nama, u.email, u.no_hp, u.peran, u.tahun_lahir,
-            u.kelompok_rentan_manual, u.pengingat_aktif, u.disclaimer_disetujui, u.disclaimer_waktu, u.aktif,
-            to_char(u.tanggal_lahir, 'YYYY-MM-DD') AS tanggal_lahir, u.jenis_kelamin,
-            u.riwayat_alergi, u.wajib_ganti_sandi,
-            pd.nomor_str, pd.spesialisasi, pd.instansi, pd.status_verifikasi
-     FROM users u
-     LEFT JOIN profil_dokter pd ON pd.user_id = u.id
-     WHERE u.id = $1`,
-    [userId]
-  );
-
-  const u = rows[0];
-  if (!u) return null;
+function mapUserRow(u: UserRow): UserProfile {
   return {
     id: u.id,
     nama: u.nama,
@@ -146,6 +118,49 @@ export async function loadUserProfile(db: PgDatabase, userId: number): Promise<U
     statusVerifikasi: u.status_verifikasi,
     aktif: u.aktif !== false,
   };
+}
+
+export async function extractUserFromHeader(
+  authHeader: string | null | undefined,
+  db: PgDatabase
+): Promise<UserProfile | null> {
+  if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
+  const rawToken = authHeader.slice(7).trim();
+  const payload = verifyAuthToken(rawToken);
+  if (!payload?.userId) return null;
+  const { rows } = await db.query<UserRow>(
+    `SELECT u.id, u.nama, u.email, u.no_hp, u.peran, u.tahun_lahir,
+            u.kelompok_rentan_manual, u.pengingat_aktif, u.disclaimer_disetujui, u.disclaimer_waktu, u.aktif,
+            to_char(u.tanggal_lahir, 'YYYY-MM-DD') AS tanggal_lahir, u.jenis_kelamin,
+            u.riwayat_alergi, u.wajib_ganti_sandi, u.token_versi,
+            pd.nomor_str, pd.spesialisasi, pd.instansi, pd.status_verifikasi
+     FROM users u
+     LEFT JOIN profil_dokter pd ON pd.user_id = u.id
+     WHERE u.id = $1`,
+    [payload.userId]
+  );
+  const u = rows[0];
+  if (!u || Number(u.token_versi ?? 0) !== Number(payload.tv ?? 0)) return null;
+  // Akun yang dinonaktifkan admin langsung kehilangan akses, termasuk token yang masih berlaku.
+  return u.aktif !== false ? mapUserRow(u) : null;
+}
+
+export async function loadUserProfile(db: PgDatabase, userId: number): Promise<UserProfile | null> {
+  const { rows } = await db.query<UserRow>(
+    `SELECT u.id, u.nama, u.email, u.no_hp, u.peran, u.tahun_lahir,
+            u.kelompok_rentan_manual, u.pengingat_aktif, u.disclaimer_disetujui, u.disclaimer_waktu, u.aktif,
+            to_char(u.tanggal_lahir, 'YYYY-MM-DD') AS tanggal_lahir, u.jenis_kelamin,
+            u.riwayat_alergi, u.wajib_ganti_sandi,
+            pd.nomor_str, pd.spesialisasi, pd.instansi, pd.status_verifikasi
+     FROM users u
+     LEFT JOIN profil_dokter pd ON pd.user_id = u.id
+     WHERE u.id = $1`,
+    [userId]
+  );
+
+  const u = rows[0];
+  if (!u) return null;
+  return mapUserRow(u);
 }
 
 export async function writeAuditLog(

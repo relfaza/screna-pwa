@@ -77,16 +77,27 @@ export class SlidingWindowRateLimiter {
 
 export const defaultRateLimiter = new SlidingWindowRateLimiter();
 
+const OTP_POST_PATHS = new Set([
+  '/api/auth/register/start',
+  '/api/auth/otp/resend',
+  '/api/auth/password/forgot',
+  '/api/pakar/auth/forgot-password',
+]);
+
 const AUTH_POST_PATHS = new Set([
   '/api/auth/login',
   '/api/auth/register',
-  '/api/auth/register/request-otp',
+  '/api/auth/register/start',
   '/api/auth/register/verify',
-  '/api/auth/password/request-otp',
+  '/api/auth/otp/resend',
+  '/api/auth/password/forgot',
   '/api/auth/password/reset',
   '/api/auth/refresh',
   '/api/admin/auth/login',
   '/api/pakar/auth/login',
+  '/api/pakar/auth/forgot-password',
+  '/api/pakar/auth/reset-password',
+  '/api/pakar/auth/resubmit-str',
 ]);
 
 const INFER_POST_PATHS = new Set([
@@ -109,6 +120,10 @@ export function checkRequestRateLimit(
   if (method.toUpperCase() !== 'POST') return null;
 
   const cleanIp = (ip || 'lokal').trim().slice(0, 80);
+  if (OTP_POST_PATHS.has(pathname)) {
+    const limit = readLimit('SCRENA_OTP_RATE_LIMIT', 15);
+    return limiter.check(`otp:${cleanIp}:${pathname}`, limit, 60_000);
+  }
   if (AUTH_POST_PATHS.has(pathname)) {
     const limit = readLimit('SCRENA_AUTH_RATE_LIMIT', 40);
     return limiter.check(`auth:${cleanIp}:${pathname}`, limit, 60_000);

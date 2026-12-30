@@ -37,7 +37,7 @@ import {
   ruleCf,
 } from '../shared/certaintyFactor';
 import { HybridScreeningEvaluator, type HybridSymptomAnswer } from '../shared/hybridScreeningEvaluator';
-import { SlidingWindowRateLimiter } from '../server/lib/rateLimit';
+import { checkRequestRateLimit, SlidingWindowRateLimiter } from '../server/lib/rateLimit';
 import { assertProductionSecurityConfig, resolveCorsOrigin } from '../server/lib/security';
 import { otpDevMode } from '../server/services/authService';
 
@@ -2443,6 +2443,167 @@ const productionSecuritySuite: Suite = {
         const blocked = limiter.check('ip:1', 2, 60_000, 3000);
         assert.equal(blocked.allowed, false);
         assert.ok(blocked.retryAfterSeconds >= 1);
+      },
+    },
+    {
+      name: 'PATCH /api/users/me/password untuk pasien menerbitkan refreshToken baru dan mencabut sesi lama',
+      fn: async () => {
+        const regStart = await api<OtpChallenge>('POST', '/api/auth/register/start', {
+          body: {
+            nama: 'Pasien Sync Uji',
+            email: 'sync-pw-test@screna.id',
+            noHp: '08198887771',
+            tanggalLahir: '1998-04-12',
+            jenisKelamin: 'P',
+            password: 'Password123',
+            konfirmasiPassword: 'Password123',
+            setujuKebijakanPrivasi: true,
+            disclaimerDisetujui: true,
+          },
+        });
+        assert.equal(regStart.status, 200);
+        assert.ok(regStart.body.kodeUji);
+
+        const regVerify = await api<AuthResponse>('POST', '/api/auth/register/verify', {
+          body: { ref: regStart.body.ref, kode: regStart.body.kodeUji },
+        });
+        assert.equal(regVerify.status, 200);
+        const oldRefresh = regVerify.body.refreshToken;
+        assert.ok(oldRefresh);
+
+        const changed = await api<{
+          ok: boolean;
+          token?: string;
+          refreshToken?: string;
+          accessExpiresIn?: number;
+        }>('PATCH', '/api/users/me/password', {
+          token: regVerify.body.token,
+          body: {
+            passwordLama: 'Password123',
+            passwordBaru: 'PasswordBaru456',
+            konfirmasiPassword: 'PasswordBaru456',
+          },
+        });
+        assert.equal(changed.status, 200);
+        assert.equal(changed.body.ok, true);
+        assert.ok(changed.body.token);
+        assert.ok(changed.body.refreshToken);
+        assert.ok(changed.body.refreshToken !== oldRefresh);
+        assert.ok((changed.body.accessExpiresIn ?? 0) > 0);
+
+        const oldRefreshTry = await api('POST', '/api/auth/refresh', {
+          body: { refreshToken: oldRefresh },
+        });
+        assert.equal(oldRefreshTry.status, 401);
+
+        const newRefreshTry = await api<AuthResponse>('POST', '/api/auth/refresh', {
+          body: { refreshToken: changed.body.refreshToken },
+        });
+        assert.equal(newRefreshTry.status, 200);
+        assert.ok(newRefreshTry.body.token);
+      },
+    },
+    {
+      name: 'Endpoint KB mengembalikan ETag dan merespons 304 Not Modified saat If-None-Match cocok',
+      fn: async () => {
+        const { app } = await fixture();
+        for (const ep of ['/kb/version.json', '/kb/knowledge_base.json', '/api/kb']) {
+          const first = await app.handle(new Request(`http://localhost${ep}`));
+          assert.equal(first.status, 200);
+          const etag = first.headers.get('etag');
+          assert.ok(etag, `ETag wajib ada pada ${ep}`);
+          assert.ok(first.headers.get('cache-control')?.includes('must-revalidate'));
+
+          const second = await app.handle(
+            new Request(`http://localhost${ep}`, { headers: { 'if-none-match': etag } })
+          );
+          assert.equal(second.status, 304, `If-None-Match cocok harus 304 pada ${ep}`);
+        }
+      },
+    },
+    {
+      name: 'GET /api/screenings/:id menyertakan tanda bahaya suplemen G21 dan /api/home menyertakan versiKbUpdatedAt',
+      fn: async () => {
+        const loginRes = await api<AuthResponse>('POST', '/api/auth/login', {
+          body: { identitas: 'dina@healio.id', password: 'Healio123!', aplikasi: 'android' },
+        });
+        assert.equal(loginRes.status, 200);
+        const token = loginRes.body.token;
+
+        const homeRes = await api<{ versiKb: number; versiKbUpdatedAt?: string }>('GET', '/api/home', { token });
+        assert.equal(homeRes.status, 200);
+        assert.ok(homeRes.body.versiKb >= 1);
+        assert.ok(typeof homeRes.body.versiKbUpdatedAt === 'string' && homeRes.body.versiKbUpdatedAt.length > 0);
+
+        const saved = await api<{ id: number }>('POST', '/api/screenings', {
+          token,
+          body: {
+            complaintCategory: 'CHEST_EPIGASTRIC',
+            answers: { G21: true },
+            durationDays: 1,
+            isVulnerable: false,
+            hasAlarmSigns: false,
+            durationSeconds: 30,
+            consent: true,
+            clinicalMetadata: {
+              subjectType: 'SELF',
+              hasDrugRiskFactor: true,
+            },
+          },
+        });
+        assert.equal(saved.status, 200);
+
+        const detail = await api<SessionDetail>('GET', `/api/screenings/${saved.body.id}`, { token });
+        assert.equal(detail.status, 200);
+        assert.equal(detail.body.result.triageCode, 'T1');
+        assert.ok(
+          detail.body.result.triggeredRedFlagSymptoms.some((s) => s.code === 'G21'),
+          'G21 harus muncul di triggeredRedFlagSymptoms saat detail dimuat ulang'
+        );
+      },
+    },
+    {
+      name: 'PATCH /api/users/me menolak nomor HP duplikat milik akun lain dengan 409',
+      fn: async () => {
+        const loginRes = await api<AuthResponse>('POST', '/api/auth/login', {
+          body: { identitas: 'dina@healio.id', password: 'Healio123!', aplikasi: 'android' },
+        });
+        assert.equal(loginRes.status, 200);
+        const dup = await api('PATCH', '/api/users/me', {
+          token: loginRes.body.token,
+          body: { noHp: '0813000005' },
+        });
+        assert.equal(dup.status, 409);
+      },
+    },
+    {
+      name: 'Rate limiter menerapkan bucket OTP ketat pada seluruh endpoint OTP aktif',
+      fn: async () => {
+        const prevDisable = process.env.SCRENA_DISABLE_RATE_LIMIT;
+        const prevLimit = process.env.SCRENA_OTP_RATE_LIMIT;
+        try {
+          delete process.env.SCRENA_DISABLE_RATE_LIMIT;
+          process.env.SCRENA_OTP_RATE_LIMIT = '2';
+          const paths = [
+            '/api/auth/register/start',
+            '/api/auth/otp/resend',
+            '/api/auth/password/forgot',
+            '/api/pakar/auth/forgot-password',
+          ];
+          for (const p of paths) {
+            const limiter = new SlidingWindowRateLimiter();
+            assert.equal(checkRequestRateLimit(p, 'POST', '10.0.0.9', limiter)?.allowed, true);
+            assert.equal(checkRequestRateLimit(p, 'POST', '10.0.0.9', limiter)?.allowed, true);
+            const blocked = checkRequestRateLimit(p, 'POST', '10.0.0.9', limiter);
+            assert.equal(blocked?.allowed, false, `Endpoint OTP ${p} wajib dibatasi`);
+            assert.equal(blocked?.limit, 2);
+          }
+        } finally {
+          if (prevDisable === undefined) delete process.env.SCRENA_DISABLE_RATE_LIMIT;
+          else process.env.SCRENA_DISABLE_RATE_LIMIT = prevDisable;
+          if (prevLimit === undefined) delete process.env.SCRENA_OTP_RATE_LIMIT;
+          else process.env.SCRENA_OTP_RATE_LIMIT = prevLimit;
+        }
       },
     },
   ],

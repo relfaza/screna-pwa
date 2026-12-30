@@ -45,6 +45,7 @@ export const homeRoutes = ({ db, kb }: AppContext) =>
         sesiTerakhir,
         edukasi,
         versiKb: kb.kb.version,
+        versiKbUpdatedAt: kb.kb.updatedAt,
       };
     })
     .get('/notifications', async ({ headers }): Promise<NotificationItem[]> => {

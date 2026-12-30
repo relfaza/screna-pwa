@@ -1,7 +1,9 @@
 import http from 'node:http';
 
+const MAX_BODY_BYTES = 2 * 1024 * 1024;
+
 /**
- * Jembatan minimal Node.js http → Fetch API, agar aplikasi Elysia (app.handle)
+ * Jembatan minimal Node.js http -> Fetch API, agar aplikasi Elysia (app.handle)
  * tetap bisa dijalankan dengan Node/tsx ketika Bun belum terpasang.
  */
 export function serveWithNode(
@@ -22,7 +24,24 @@ export function serveWithNode(
       let body: Uint8Array<ArrayBuffer> | undefined;
       if (method !== 'GET' && method !== 'HEAD') {
         const chunks: Buffer[] = [];
-        for await (const c of req) chunks.push(c as Buffer);
+        let totalBytes = 0;
+        let tooLarge = false;
+        for await (const c of req) {
+          const chunk = c as Buffer;
+          totalBytes += chunk.length;
+          if (totalBytes > MAX_BODY_BYTES) {
+            tooLarge = true;
+            req.destroy();
+            break;
+          }
+          chunks.push(chunk);
+        }
+        if (tooLarge) {
+          res.statusCode = 413;
+          res.setHeader('content-type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ error: 'Ukuran permintaan melebihi batas maksimum server.' }));
+          return;
+        }
         const buf = Buffer.concat(chunks);
         body = new Uint8Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer);
       }

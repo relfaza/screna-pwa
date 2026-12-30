@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import type { PgDatabase } from '../db/client';
 import { buildKnowledgeBaseFromPg } from '../db/seed';
 import { ForwardChainingEngine } from '../../shared/forwardChainingEngine';
@@ -143,12 +144,24 @@ function toMeta(r: VersionRow): KbVersionMeta {
 export class KbService {
   private current!: KnowledgeBase;
   private currentEngine!: ForwardChainingEngine;
+  private currentEtag = '';
+  private currentVersionEtag = '';
 
   constructor(private readonly db: PgDatabase) {}
 
   async reload(): Promise<void> {
     this.current = await buildKnowledgeBaseFromPg(this.db);
     this.currentEngine = new ForwardChainingEngine(this.current);
+    const kbHash = crypto.createHash('sha256').update(JSON.stringify(this.current)).digest('hex').slice(0, 16);
+    this.currentEtag = `"kb-v${this.current.version}-${kbHash}"`;
+    const versionPayload = {
+      version: this.current.version,
+      updatedAt: this.current.updatedAt,
+      status: this.current.status ?? 'PUBLISHED',
+      rulesCount: this.current.rules.length,
+    };
+    const verHash = crypto.createHash('sha256').update(JSON.stringify(versionPayload)).digest('hex').slice(0, 12);
+    this.currentVersionEtag = `"kb-ver-v${this.current.version}-${verHash}"`;
   }
 
   get kb(): KnowledgeBase {
@@ -157,6 +170,14 @@ export class KbService {
 
   get engine(): ForwardChainingEngine {
     return this.currentEngine;
+  }
+
+  get etag(): string {
+    return this.currentEtag;
+  }
+
+  get versionEtag(): string {
+    return this.currentVersionEtag;
   }
 
   async listVersions(): Promise<KbVersionMeta[]> {

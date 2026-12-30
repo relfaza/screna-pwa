@@ -111,8 +111,8 @@ const CONTENT_SECURITY_POLICY = [
   "frame-ancestors 'none'",
   "object-src 'none'",
   "img-src 'self' data: blob:",
-  "font-src 'self' data:",
-  "style-src 'self' 'unsafe-inline'",
+  "font-src 'self' data: https://fonts.gstatic.com",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "script-src 'self'",
   "connect-src 'self'",
 ].join('; ');
@@ -126,6 +126,8 @@ export function applySecurityHeaders(
   setHeaders['referrer-policy'] = 'strict-origin-when-cross-origin';
   setHeaders['permissions-policy'] = 'camera=(), microphone=(), geolocation=(), payment=()';
   setHeaders['content-security-policy'] = CONTENT_SECURITY_POLICY;
+  setHeaders['cross-origin-opener-policy'] = 'same-origin';
+  setHeaders['cross-origin-resource-policy'] = 'same-site';
 
   if (isProductionEnv()) {
     setHeaders['strict-transport-security'] = 'max-age=31536000; includeSubDomains';

@@ -44,6 +44,7 @@ export function createApp(ctx: AppContext) {
         applySecurityHeaders(pathname, set.headers);
         return {
           error: 'Terlalu banyak permintaan dalam waktu singkat. Silakan tunggu sebentar lalu coba lagi.',
+          detail: { retryAfterSeconds: decision.retryAfterSeconds },
         };
       }
     })
@@ -106,7 +107,9 @@ export function createApp(ctx: AppContext) {
       set.status = 404;
       return { error: 'Endpoint tidak ditemukan.' };
     })
-    .get('/*', ({ request }) => serveStatic(ctx.distDir, new URL(request.url).pathname));
+    .get('/*', ({ request }) =>
+      serveStatic(ctx.distDir, new URL(request.url).pathname, request.headers.get('if-none-match'))
+    );
 }
 
 export type HealioApp = ReturnType<typeof createApp>;

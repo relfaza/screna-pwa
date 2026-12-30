@@ -348,3 +348,17 @@ UPDATE users SET nama = 'Admin Sistem Screna' WHERE nama = 'Admin Sistem Healio'
 UPDATE versi_kb
 SET catatan = 'Paket awal pertanyaan skrining dan edukasi pencernaan Screna'
 WHERE catatan LIKE '%PRD Healio%' OR catatan LIKE '%R01-R20%';
+
+-- Kolom dokumen STR dipindah ke skema agar tidak menjalankan DDL saat login Pakar.
+ALTER TABLE profil_dokter ADD COLUMN IF NOT EXISTS dokumen_str TEXT;
+
+-- Indeks performa untuk riwayat, detail sesi, berbagi, analitik, notifikasi, dan audit.
+CREATE INDEX IF NOT EXISTS idx_jawaban_sesi ON jawaban_skrining(sesi_id, urutan);
+CREATE INDEX IF NOT EXISTS idx_jejak_sesi ON jejak_inferensi(sesi_id, urutan);
+CREATE INDEX IF NOT EXISTS idx_berbagi_sesi ON berbagi_hasil(sesi_id);
+CREATE INDEX IF NOT EXISTS idx_berbagi_pasien ON berbagi_hasil(pasien_id);
+CREATE INDEX IF NOT EXISTS idx_sesi_created_at ON sesi_skrining(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_sesi_triase ON sesi_skrining(kode_triase);
+CREATE INDEX IF NOT EXISTS idx_users_peran_aktif ON users(peran, aktif);
+CREATE INDEX IF NOT EXISTS idx_notifikasi_user_unread ON notifikasi(user_id, dibaca) WHERE dibaca = FALSE;
+CREATE INDEX IF NOT EXISTS idx_log_audit_user_waktu ON log_audit(user_id, waktu DESC);

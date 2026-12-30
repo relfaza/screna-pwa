@@ -122,18 +122,20 @@ export async function initPostgresDatabase(options: CreateDbOptions = {}): Promi
     if (dbUrl) {
       const pool = new pg.Pool({
         connectionString: dbUrl,
-        connectionTimeoutMillis: 1500,
+        max: 15,
+        idleTimeoutMillis: 30_000,
+        connectionTimeoutMillis: 3_000,
       });
       try {
         await pool.query('SELECT 1');
         const adapter = new NodePgAdapter(pool);
         await adapter.exec(schemaSql);
-        console.log('[Healio DB] Terhubung ke server PostgreSQL (DATABASE_URL).');
+        console.log('[Screna DB] Terhubung ke server PostgreSQL (DATABASE_URL).');
         return adapter;
       } catch {
         await pool.end().catch(() => {});
         console.log(
-          '[Healio DB] Server PostgreSQL pada DATABASE_URL belum aktif — otomatis menggunakan fallback PGlite (embedded PostgreSQL 16).'
+          '[Screna DB] Server PostgreSQL pada DATABASE_URL belum aktif, otomatis menggunakan fallback PGlite (embedded PostgreSQL 16).'
         );
       }
     }

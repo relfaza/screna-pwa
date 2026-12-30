@@ -72,8 +72,20 @@ export async function findUserByIdentity(db: PgDatabase, identity: Identity): Pr
   return rows[0] ?? null;
 }
 
-export async function phoneTaken(db: PgDatabase, phone: string): Promise<boolean> {
-  const { rows } = await db.query(`SELECT 1 FROM users WHERE no_hp IS NOT NULL AND ${PHONE_SQL} = $1`, [normalizePhone(phone)]);
+export async function phoneTaken(
+  db: PgDatabase,
+  phone: string,
+  excludeUserId?: number
+): Promise<boolean> {
+  const normalized = normalizePhone(phone);
+  if (excludeUserId !== undefined) {
+    const { rows } = await db.query(
+      `SELECT 1 FROM users WHERE no_hp IS NOT NULL AND ${PHONE_SQL} = $1 AND id <> $2`,
+      [normalized, excludeUserId]
+    );
+    return rows.length > 0;
+  }
+  const { rows } = await db.query(`SELECT 1 FROM users WHERE no_hp IS NOT NULL AND ${PHONE_SQL} = $1`, [normalized]);
   return rows.length > 0;
 }
 

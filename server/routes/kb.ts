@@ -148,14 +148,38 @@ const PAKAR_ATAU_ADMIN = { roles: ['admin' as const, 'dokter' as const], verifie
 export const kbRoutes = ({ db, kb }: AppContext) =>
   new Elysia()
     // ---------- Publik: basis pengetahuan aktif (dipakai web & sinkronisasi offline Android) ----------
-    .get('/api/kb', () => kb.kb)
-    .get('/kb/knowledge_base.json', () => kb.kb)
-    .get('/kb/version.json', () => ({
-      version: kb.kb.version,
-      updatedAt: kb.kb.updatedAt,
-      status: kb.kb.status ?? 'PUBLISHED',
-      rulesCount: kb.kb.rules.length,
-    }))
+    .get('/api/kb', ({ headers, set }) => {
+      set.headers['etag'] = kb.etag;
+      set.headers['cache-control'] = 'public, max-age=30, must-revalidate';
+      if (headers['if-none-match'] === kb.etag) {
+        set.status = 304;
+        return '';
+      }
+      return kb.kb;
+    })
+    .get('/kb/knowledge_base.json', ({ headers, set }) => {
+      set.headers['etag'] = kb.etag;
+      set.headers['cache-control'] = 'public, max-age=30, must-revalidate';
+      if (headers['if-none-match'] === kb.etag) {
+        set.status = 304;
+        return '';
+      }
+      return kb.kb;
+    })
+    .get('/kb/version.json', ({ headers, set }) => {
+      set.headers['etag'] = kb.versionEtag;
+      set.headers['cache-control'] = 'public, max-age=30, must-revalidate';
+      if (headers['if-none-match'] === kb.versionEtag) {
+        set.status = 304;
+        return '';
+      }
+      return {
+        version: kb.kb.version,
+        updatedAt: kb.kb.updatedAt,
+        status: kb.kb.status ?? 'PUBLISHED',
+        rulesCount: kb.kb.rules.length,
+      };
+    })
 
     // ---------- Tata kelola versi ----------
     // Pakar: buat & ubah draf, uji regresi, validasi draf yang tidak ia ubah (empat mata).

@@ -5,6 +5,7 @@ import type { PgDatabase } from '../db/client';
 import type { OtpChallenge } from '../../shared/api';
 import type { DoctorVerificationStatus, UserProfile } from '../../shared/types';
 import { hashPassword, loadUserProfile, signAuthToken, verifyPassword, writeAuditLog } from '../lib/auth';
+import { getJwtSecret, isProductionEnv } from '../lib/security';
 import { badRequest, clientIp, conflict, HttpError, requireUser } from '../lib/http';
 import {
   checkOtp,
@@ -27,10 +28,8 @@ import {
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_RE = /^\+?\d{9,15}$/;
 const INVALID_PAKAR_CREDENTIALS = 'Email/No. HP atau kata sandi salah';
-const RESUBMIT_SECRET =
-  (process.env.SCRENA_JWT_SECRET ||
-    process.env.HEALIO_JWT_SECRET ||
-    'screna-paim-pab-pitipiwpiw-uupdp-secret-2026') + ':pakar-resubmit';
+const getResubmitSecret = () => `${getJwtSecret()}:pakar-resubmit`;
+const initializedDbs = new WeakSet<PgDatabase>();
 
 export interface PakarSummary {
   id: number;
@@ -89,7 +88,7 @@ function validateStrNumber(raw: string): string {
 export function signResubmitToken(userId: number): string {
   const exp = Math.floor(Date.now() / 1000) + 30 * 60;
   const payload = Buffer.from(JSON.stringify({ uid: userId, purpose: 'resubmit_str', exp })).toString('base64url');
-  const sig = crypto.createHmac('sha256', RESUBMIT_SECRET).update(payload).digest('base64url');
+  const sig = crypto.createHmac('sha256', getResubmitSecret()).update(payload).digest('base64url');
   return `${payload}.${sig}`;
 }
 
@@ -97,7 +96,7 @@ function verifyResubmitToken(token: string): number | null {
   const parts = token.split('.');
   if (parts.length !== 2) return null;
   const [payload, sig] = parts;
-  const expected = crypto.createHmac('sha256', RESUBMIT_SECRET).update(payload).digest('base64url');
+  const expected = crypto.createHmac('sha256', getResubmitSecret()).update(payload).digest('base64url');
   const sigBuf = Buffer.from(sig);
   const expBuf = Buffer.from(expected);
   if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) return null;
@@ -117,10 +116,21 @@ function verifyResubmitToken(token: string): number | null {
 
 /** Menambahkan kolom dokumen_str secara aditif & memastikan akun uji Pakar status Ditolak tersedia. */
 export async function ensurePakarSetup(db: PgDatabase): Promise<void> {
+  if (initializedDbs.has(db)) return;
   await db.exec('ALTER TABLE profil_dokter ADD COLUMN IF NOT EXISTS dokumen_str TEXT;');
 
+  const allowDemoSeed =
+    !isProductionEnv() || (process.env.SCRENA_ALLOW_DEMO_SEED ?? '').trim().toLowerCase() === 'true';
+  if (!allowDemoSeed) {
+    initializedDbs.add(db);
+    return;
+  }
+
   const existing = await db.query<{ id: number }>('SELECT id FROM users WHERE email = $1', ['ratna@screna.id']);
-  if (existing.rows.length > 0) return;
+  if (existing.rows.length > 0) {
+    initializedDbs.add(db);
+    return;
+  }
 
   const adminRow = await db.query<{ id: number }>("SELECT id FROM users WHERE peran = 'admin' ORDER BY id LIMIT 1");
   const adminId = adminRow.rows[0]?.id ?? null;
@@ -155,6 +165,7 @@ export async function ensurePakarSetup(db: PgDatabase): Promise<void> {
       ]
     );
   });
+  initializedDbs.add(db);
 }
 
 export const pakarAuthRoutes = ({ db }: AppContext) =>

@@ -17,6 +17,7 @@ import type {
   TriageInfo,
 } from '../../shared/types';
 import { RED_FLAG_SYMPTOM_CODES } from '../../shared/complaints';
+import { SUPPLEMENTAL_RED_FLAGS } from '../../shared/forwardChainingEngine';
 import { notFound, toIso, toIsoOrNull } from '../lib/http';
 
 export interface SessionRow {
@@ -156,17 +157,29 @@ export async function rebuildResult(
   row: SessionRow,
   answers: SessionAnswer[]
 ): Promise<ScreeningResult> {
-  const trace = await db.query<{
-    urutan: number;
-    kode_aturan: string;
-    jenis: RuleType;
-    prioritas: number;
-    ekspresi: string;
-    konklusi: string;
-    label_konklusi: string;
-    penjelasan: string;
-    fakta_cocok: string[];
-  }>('SELECT * FROM jejak_inferensi WHERE sesi_id = $1 ORDER BY urutan ASC', [row.id]);
+  const [trace, triageRow] = await Promise.all([
+    db.query<{
+      urutan: number;
+      kode_aturan: string;
+      jenis: RuleType;
+      prioritas: number;
+      ekspresi: string;
+      konklusi: string;
+      label_konklusi: string;
+      penjelasan: string;
+      fakta_cocok: string[];
+    }>('SELECT * FROM jejak_inferensi WHERE sesi_id = $1 ORDER BY urutan ASC', [row.id]),
+    db.query<{
+      kode: TriageCode;
+      nama: string;
+      warna_hex: string;
+      bg_hex: string;
+      batas_waktu: string;
+      rekomendasi: string;
+      pengingat_jam: number | null;
+      daftar_jangan: string[];
+    }>('SELECT * FROM tingkat_triase WHERE kode = $1', [row.kode_triase]),
+  ]);
 
   const firedRules: FiredRuleTrace[] = trace.rows.map((t) => ({
     step: t.urutan,
@@ -180,16 +193,6 @@ export async function rebuildResult(
     matchedFacts: Array.isArray(t.fakta_cocok) ? t.fakta_cocok : [],
   }));
 
-  const triageRow = await db.query<{
-    kode: TriageCode;
-    nama: string;
-    warna_hex: string;
-    bg_hex: string;
-    batas_waktu: string;
-    rekomendasi: string;
-    pengingat_jam: number | null;
-    daftar_jangan: string[];
-  }>('SELECT * FROM tingkat_triase WHERE kode = $1', [row.kode_triase]);
   const t = triageRow.rows[0];
   const triage: TriageInfo = t
     ? {
@@ -206,6 +209,16 @@ export async function rebuildResult(
 
   const suspected = Array.isArray(row.daftar_dugaan) ? row.daftar_dugaan : [];
   const answerMap = new Map(answers.map((a) => [a.code, a]));
+  const dynamicRedFlags = answers
+    .filter((a) => a.answer && (a.isRedFlag || a.code in SUPPLEMENTAL_RED_FLAGS))
+    .map((a) => ({ code: a.code, label: a.label }));
+  const triggeredRedFlagSymptoms =
+    dynamicRedFlags.length > 0
+      ? dynamicRedFlags
+      : RED_FLAG_SYMPTOM_CODES.filter((c) => answerMap.get(c)?.answer).map((c) => ({
+          code: c,
+          label: answerMap.get(c)?.label ?? c,
+        }));
 
   return {
     kbVersion: row.versi_kb,
@@ -223,10 +236,7 @@ export async function rebuildResult(
         explanation: f.explanation,
         triggeredSymptoms: f.matchedFacts,
       })),
-    triggeredRedFlagSymptoms: RED_FLAG_SYMPTOM_CODES.filter((c) => answerMap.get(c)?.answer).map((c) => ({
-      code: c,
-      label: answerMap.get(c)?.label ?? c,
-    })),
+    triggeredRedFlagSymptoms,
     unidentified: suspected.length === 0,
     primarySuspected: suspected[0] ?? null,
     suspectedDiseases: suspected,
@@ -246,10 +256,12 @@ export async function loadSessionDetail(
   sessionId: number,
   pengingatAktif: boolean
 ): Promise<SessionDetail> {
-  const row = await getSessionRow(db, sessionId);
-  const answers = await loadAnswers(db, sessionId);
+  const [row, answers, shares] = await Promise.all([
+    getSessionRow(db, sessionId),
+    loadAnswers(db, sessionId),
+    db.query<ShareRow>(`${SHARE_SELECT} WHERE b.sesi_id = $1 ORDER BY b.id DESC`, [sessionId]),
+  ]);
   const result = await rebuildResult(db, kb, row, answers);
-  const shares = await db.query<ShareRow>(`${SHARE_SELECT} WHERE b.sesi_id = $1 ORDER BY b.id DESC`, [sessionId]);
   return {
     summary: toSummary(row, pengingatAktif),
     result,

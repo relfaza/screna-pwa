@@ -115,6 +115,7 @@ export interface HomeResponse {
   sesiTerakhir: SessionSummary | null;
   edukasi: HomeEducationItem[];
   versiKb: number;
+  versiKbUpdatedAt?: string;
 }
 
 export interface SessionSummary {

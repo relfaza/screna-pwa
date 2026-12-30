@@ -432,9 +432,17 @@ export const authRoutes = ({ db }: AppContext) =>
         const user = await requireUser(db, headers);
         const nama = body.nama !== undefined ? body.nama.trim() : user.nama;
         if (nama.length < 2 || nama.length > 100) throw badRequest('Nama wajib diisi (2-100 karakter).');
-        const noHp = body.noHp !== undefined ? body.noHp?.trim() || null : user.noHp;
-        if (noHp && !/^\+?\d{9,15}$/.test(noHp.replace(/[\s-]/g, ''))) {
-          throw badRequest('Nomor HP tidak valid (9-15 digit).');
+        const rawNoHp = body.noHp !== undefined ? body.noHp?.trim() || null : user.noHp;
+        let noHp = rawNoHp;
+        if (body.noHp !== undefined && rawNoHp) {
+          if (!/^\+?\d{9,15}$/.test(rawNoHp.replace(/[\s-]/g, ''))) {
+            throw badRequest('Nomor HP tidak valid (9-15 digit).');
+          }
+          noHp = normalizePhone(rawNoHp);
+          const currentNormalized = user.noHp ? normalizePhone(user.noHp) : null;
+          if (noHp !== currentNormalized && (await phoneTaken(db, noHp, user.id))) {
+            throw conflict('Nomor HP sudah digunakan akun lain.');
+          }
         }
         let tanggalLahir = user.tanggalLahir ?? null;
         let tahunLahir =
@@ -575,6 +583,14 @@ export const authRoutes = ({ db }: AppContext) =>
           return Number(vRes.rows[0]?.token_versi ?? Number(cur.rows[0].token_versi ?? 0) + 1);
         });
         const updatedUser = (await loadUserProfile(db, user.id))!;
+        if (user.peran === 'pasien') {
+          const mobileTokens = await issueMobileTokens(db, {
+            id: user.id,
+            peran: user.peran,
+            tokenVersi: nextVersion,
+          });
+          return { ok: true, ...mobileTokens, user: updatedUser };
+        }
         const freshToken = signAuthToken({ userId: user.id, peran: user.peran, tv: nextVersion });
         return { ok: true, token: freshToken, user: updatedUser };
       },
