@@ -6,6 +6,7 @@ import { formatExpression, KNOWN_OPERATORS } from '../../shared/expression';
 import type {
   ContextFactUpdateRequest,
   DiseaseUpdateRequest,
+  EducationGuideUpsertRequest,
   KbContributor,
   KbVersionDetail,
   KbVersionMeta,
@@ -13,7 +14,7 @@ import type {
   SymptomUpsertRequest,
   TriageUpdateRequest,
 } from '../../shared/api';
-import type { KbStatus, KnowledgeBase, RegressionReport, RulePremise, UserProfile } from '../../shared/types';
+import type { EducationGuideDef, KbStatus, KnowledgeBase, RegressionReport, RulePremise, UserProfile } from '../../shared/types';
 import { writeAuditLog } from '../lib/auth';
 import { badRequest, conflict, HttpError, notFound, toIso } from '../lib/http';
 
@@ -129,6 +130,8 @@ export class KbService {
       triageLevels: kb.triageLevels,
       contextFacts: kb.contextFacts ?? [],
       disclaimer: kb.disclaimer,
+      educationGuides: kb.educationGuides ?? [],
+      pathways: kb.pathways,
       kontributor: await this.contributors(versi),
       lastRegression: row.laporan_regresi ?? null,
     };
@@ -171,7 +174,9 @@ export class KbService {
         [versi, catatan?.trim() || `Draf turunan dari v${base}`, actor.id]
       );
       await tx.query(
-        `UPDATE versi_kb SET (fakta_konteks, disclaimer) = (SELECT fakta_konteks, disclaimer FROM versi_kb WHERE versi = $2)
+        `UPDATE versi_kb
+         SET (fakta_konteks, disclaimer, panduan_edukasi, jalur_skrining) =
+             (SELECT fakta_konteks, disclaimer, panduan_edukasi, jalur_skrining FROM versi_kb WHERE versi = $2)
          WHERE versi = $1`,
         [versi, base]
       );
@@ -183,9 +188,9 @@ export class KbService {
       );
       await tx.query(
         `INSERT INTO penyakit_versi (versi_kb, kode, nama, deskripsi_singkat, rentang_triase, gejala_terkait,
-                                     edukasi_lakukan, edukasi_hindari, edukasi_ke_dokter)
+                                     edukasi_lakukan, edukasi_hindari, edukasi_ke_dokter, edukasi_lanjutan)
          SELECT $1, kode, nama, deskripsi_singkat, rentang_triase, gejala_terkait,
-                edukasi_lakukan, edukasi_hindari, edukasi_ke_dokter
+                edukasi_lakukan, edukasi_hindari, edukasi_ke_dokter, edukasi_lanjutan
          FROM penyakit_versi WHERE versi_kb = $2`,
         [versi, base]
       );
@@ -199,9 +204,9 @@ export class KbService {
       for (const r of rules.rows) {
         const ins = await tx.query<{ id: number }>(
           `INSERT INTO aturan (versi_kb, kode, jenis, prioritas, ekspresi, konklusi, label_konklusi, penjelasan,
-                               status_validasi, diusulkan_oleh, divalidasi_oleh)
+                               cf_pakar, status_validasi, diusulkan_oleh, divalidasi_oleh)
            SELECT $1, kode, jenis, prioritas, ekspresi, konklusi, label_konklusi, penjelasan,
-                  status_validasi, diusulkan_oleh, divalidasi_oleh
+                  cf_pakar, status_validasi, diusulkan_oleh, divalidasi_oleh
            FROM aturan WHERE id = $2
            RETURNING id`,
           [versi, r.id]
@@ -237,12 +242,12 @@ export class KbService {
   private validateRule(input: RuleUpsertRequest, draft: KnowledgeBase): RulePremise[] {
     if (!RULE_TYPES.includes(input.type)) throw badRequest('Jenis aturan tidak dikenal.');
     if (!Number.isInteger(input.priority) || input.priority < 1 || input.priority > 9) {
-      throw badRequest('Prioritas harus bilangan bulat 1–9 (angka kecil = dieksekusi lebih dulu).');
+      throw badRequest('Prioritas harus bilangan bulat 1-9 (angka kecil = dieksekusi lebih dulu).');
     }
     const diseaseCodes = new Set(draft.diseases.map((d) => d.code));
     const symptomCodes = new Set(draft.symptoms.map((s) => s.code));
     if (input.type === 'DIAGNOSIS') {
-      if (!diseaseCodes.has(input.conclusion)) throw badRequest('Konklusi aturan diagnosis harus kode penyakit (P01–P05).');
+      if (!diseaseCodes.has(input.conclusion)) throw badRequest('Konklusi aturan diagnosis harus kode penyakit (P01-P05).');
     } else if (!['T1', 'T2', 'T3'].includes(input.conclusion)) {
       throw badRequest('Konklusi aturan red flag/triase/default harus kode triase T1, T2, atau T3.');
     }
@@ -272,7 +277,7 @@ export class KbService {
         throw badRequest(`Premis #${i + 1}: operator "${operator}" tidak dikenal.`);
       }
       if (!Number.isInteger(clauseGroup) || clauseGroup < 1 || clauseGroup > 20) {
-        throw badRequest(`Premis #${i + 1}: kelompok klausa harus 1–20.`);
+        throw badRequest(`Premis #${i + 1}: kelompok klausa harus 1-20.`);
       }
       if (factCode === 'F01') {
         if (!Number.isFinite(Number(value))) throw badRequest(`Premis #${i + 1}: F01 (durasi) butuh nilai angka.`);
@@ -305,6 +310,14 @@ export class KbService {
     const generated = formatExpression(premises);
     let expression = generated;
 
+    const cfPakar =
+      input.cfPakar === undefined || input.cfPakar === null
+        ? null
+        : Number(input.cfPakar);
+    if (cfPakar !== null && (!Number.isFinite(cfPakar) || cfPakar < 0 || cfPakar > 1)) {
+      throw badRequest('Bobot CF pakar harus bernilai antara 0.0 sampai 1.0.');
+    }
+
     await this.db.transaction(async (tx) => {
       let ruleId: number;
       let code: string;
@@ -330,9 +343,9 @@ export class KbService {
         if (unchanged) expression = input.expression?.trim() || found.rows[0].ekspresi || generated;
         await tx.query(
           `UPDATE aturan SET jenis = $1, prioritas = $2, ekspresi = $3, konklusi = $4, label_konklusi = $5,
-                  penjelasan = $6, status_validasi = 'DRAFT', diusulkan_oleh = $7, divalidasi_oleh = NULL
-           WHERE id = $8`,
-          [input.type, input.priority, expression, input.conclusion, input.conclusionLabel.trim(), input.explanation.trim(), actor.id, ruleId]
+                  penjelasan = $6, cf_pakar = $7, status_validasi = 'DRAFT', diusulkan_oleh = $8, divalidasi_oleh = NULL
+           WHERE id = $9`,
+          [input.type, input.priority, expression, input.conclusion, input.conclusionLabel.trim(), input.explanation.trim(), cfPakar, actor.id, ruleId]
         );
         await tx.query('DELETE FROM detail_aturan WHERE aturan_id = $1', [ruleId]);
       } else {
@@ -344,9 +357,9 @@ export class KbService {
         code = `R${String(max.rows[0].n + 1).padStart(2, '0')}`;
         const ins = await tx.query<{ id: number }>(
           `INSERT INTO aturan (versi_kb, kode, jenis, prioritas, ekspresi, konklusi, label_konklusi, penjelasan,
-                               status_validasi, diusulkan_oleh)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'DRAFT', $9) RETURNING id`,
-          [versi, code, input.type, input.priority, expression, input.conclusion, input.conclusionLabel.trim(), input.explanation.trim(), actor.id]
+                               cf_pakar, status_validasi, diusulkan_oleh)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'DRAFT', $10) RETURNING id`,
+          [versi, code, input.type, input.priority, expression, input.conclusion, input.conclusionLabel.trim(), input.explanation.trim(), cfPakar, actor.id]
         );
         ruleId = ins.rows[0].id;
       }
@@ -406,7 +419,7 @@ export class KbService {
       aksi: 'KB_UJI_REGRESI',
       entitas: 'versi_kb',
       entitasId: versi,
-      detail: `${report.passed ? 'LULUS' : 'GAGAL'} — sensitivitas red flag ${report.redFlagSensitivity}%, akurasi triase ${report.triageAccuracy}%`,
+      detail: `${report.passed ? 'LULUS' : 'GAGAL'}: sensitivitas red flag ${report.redFlagSensitivity}%, akurasi triase ${report.triageAccuracy}%`,
     });
     return report;
   }
@@ -474,7 +487,7 @@ export class KbService {
   /** Tambah gejala baru (kode Gxx) atau ubah gejala yang ada pada draf. */
   async upsertSymptom(versi: number, actor: UserProfile, rawCode: string, input: SymptomUpsertRequest): Promise<KbVersionDetail> {
     const code = rawCode.trim().toUpperCase();
-    if (!/^G\d{2,3}$/.test(code)) throw badRequest('Kode gejala harus berformat G diikuti 2–3 angka (mis. G21).');
+    if (!/^G\d{2,3}$/.test(code)) throw badRequest('Kode gejala harus berformat G diikuti 2-3 angka (mis. G21).');
     const question = text(input.question, 'Pertanyaan', 300);
     const label = text(input.label, 'Label', 120);
     const explanation = text(input.explanation, 'Penjelasan', 1000);
@@ -532,6 +545,31 @@ export class KbService {
     const educationDo = textList(input.educationDo, 'Yang dapat dilakukan', { min: 1 });
     const educationAvoid = textList(input.educationAvoid, 'Yang perlu dihindari');
     const educationSeeDoctor = textList(input.educationSeeDoctor, 'Segera ke dokter bila', { min: 1 });
+
+    const extended: Record<string, unknown> = {};
+    if (typeof input.overview === 'string' && input.overview.trim()) {
+      extended.overview = input.overview.trim().slice(0, 2000);
+    }
+    if (Array.isArray(input.typicalSymptoms) && input.typicalSymptoms.length > 0) {
+      extended.typicalSymptoms = textList(input.typicalSymptoms, 'Gejala khas');
+    }
+    if (Array.isArray(input.causesAndTriggers) && input.causesAndTriggers.length > 0) {
+      extended.causesAndTriggers = textList(input.causesAndTriggers, 'Penyebab dan pemicu');
+    }
+    if (Array.isArray(input.emergencySigns) && input.emergencySigns.length > 0) {
+      extended.emergencySigns = textList(input.emergencySigns, 'Tanda bahaya IGD');
+    }
+    if (Array.isArray(input.mythsVsFacts) && input.mythsVsFacts.length > 0) {
+      extended.mythsVsFacts = input.mythsVsFacts
+        .filter((m) => m?.myth?.trim() && m?.fact?.trim())
+        .slice(0, 10)
+        .map((m) => ({ myth: m.myth.trim().slice(0, 300), fact: m.fact.trim().slice(0, 400) }));
+    }
+    if (Array.isArray(input.references) && input.references.length > 0) {
+      extended.references = textList(input.references, 'Referensi medis', { max: 12 });
+    }
+    const extendedJson = Object.keys(extended).length > 0 ? JSON.stringify(extended) : null;
+
     return this.editContent(
       versi,
       actor,
@@ -539,7 +577,8 @@ export class KbService {
       async (tx) => {
         await tx.query(
           `UPDATE penyakit_versi SET nama = $3, deskripsi_singkat = $4, rentang_triase = $5, gejala_terkait = $6::jsonb,
-                  edukasi_lakukan = $7::jsonb, edukasi_hindari = $8::jsonb, edukasi_ke_dokter = $9::jsonb
+                  edukasi_lakukan = $7::jsonb, edukasi_hindari = $8::jsonb, edukasi_ke_dokter = $9::jsonb,
+                  edukasi_lanjutan = COALESCE($10::jsonb, edukasi_lanjutan)
            WHERE versi_kb = $1 AND kode = $2`,
           [
             versi,
@@ -551,8 +590,106 @@ export class KbService {
             JSON.stringify(educationDo),
             JSON.stringify(educationAvoid),
             JSON.stringify(educationSeeDoctor),
+            extendedJson,
           ]
         );
+      }
+    );
+  }
+
+  /** Tambah/ubah modul panduan edukasi praktis non-obat (EDU01, ...) yang tersinkron ke Tab Edukasi Android. */
+  async upsertEducationGuide(
+    versi: number,
+    actor: UserProfile,
+    rawCode: string,
+    input: EducationGuideUpsertRequest
+  ): Promise<KbVersionDetail> {
+    const code = rawCode.trim().toUpperCase();
+    if (!/^EDU\d{2,3}$/.test(code)) {
+      throw badRequest('Kode panduan edukasi harus berformat EDU diikuti 2-3 angka (contoh: EDU01).');
+    }
+    const allowedCategories = new Set(['DISEASE', 'SAFETY', 'NUTRITION', 'PRACTICAL']);
+    const category = String(input.category || 'PRACTICAL').trim().toUpperCase();
+    if (!allowedCategories.has(category)) {
+      throw badRequest('Kategori panduan harus salah satu dari DISEASE, SAFETY, NUTRITION, atau PRACTICAL.');
+    }
+    const badgeLabel = text(input.badgeLabel, 'Label kategori', 60);
+    const title = text(input.title, 'Judul panduan', 140);
+    const shortDescription = text(input.shortDescription, 'Ringkasan panduan', 500);
+    const readMinutes = Math.max(1, Math.min(30, Math.round(Number(input.readMinutes) || 3)));
+    if (!Array.isArray(input.sections) || input.sections.length === 0) {
+      throw badRequest('Panduan edukasi wajib memiliki minimal 1 bagian isi.');
+    }
+    const sections = input.sections.slice(0, 10).map((sec, idx) => ({
+      heading: text(sec.heading, `Judul bagian #${idx + 1}`, 120),
+      summary: sec.summary?.trim() ? sec.summary.trim().slice(0, 500) : null,
+      points: textList(sec.points, `Poin bagian #${idx + 1}`, { min: 1, max: 12 }),
+    }));
+    const references =
+      Array.isArray(input.references) && input.references.length > 0
+        ? textList(input.references, 'Referensi panduan', { max: 10 })
+        : undefined;
+    const mythsVsFacts =
+      Array.isArray(input.mythsVsFacts) && input.mythsVsFacts.length > 0
+        ? input.mythsVsFacts
+            .filter((m) => m?.myth?.trim() && m?.fact?.trim())
+            .slice(0, 8)
+            .map((m) => ({ myth: m.myth.trim().slice(0, 300), fact: m.fact.trim().slice(0, 400) }))
+        : undefined;
+
+    const guide: EducationGuideDef = {
+      code,
+      category,
+      badgeLabel,
+      title,
+      shortDescription,
+      readMinutes,
+      sections,
+      ...(mythsVsFacts && mythsVsFacts.length > 0 ? { mythsVsFacts } : {}),
+      ...(references && references.length > 0 ? { references } : {}),
+    };
+
+    return this.editContent(
+      versi,
+      actor,
+      { aksi: 'KB_UBAH_PANDUAN', entitas: 'panduan_edukasi', kode: code, detail: `${code} ${title}` },
+      async (tx) => {
+        const cur = await tx.query<{ panduan_edukasi: EducationGuideDef[] | null }>(
+          'SELECT panduan_edukasi FROM versi_kb WHERE versi = $1',
+          [versi]
+        );
+        const list = Array.isArray(cur.rows[0]?.panduan_edukasi) ? [...cur.rows[0].panduan_edukasi] : [];
+        const idx = list.findIndex((g) => g.code === code);
+        if (idx >= 0) list[idx] = guide;
+        else list.push(guide);
+        list.sort((a, b) => a.code.localeCompare(b.code, 'id', { numeric: true }));
+        await tx.query('UPDATE versi_kb SET panduan_edukasi = $2::jsonb WHERE versi = $1', [
+          versi,
+          JSON.stringify(list),
+        ]);
+      }
+    );
+  }
+
+  /** Hapus modul panduan edukasi praktis dari draf KB. */
+  async deleteEducationGuide(versi: number, actor: UserProfile, rawCode: string): Promise<KbVersionDetail> {
+    const code = rawCode.trim().toUpperCase();
+    return this.editContent(
+      versi,
+      actor,
+      { aksi: 'KB_HAPUS_PANDUAN', entitas: 'panduan_edukasi', kode: code, detail: `Panduan ${code} dihapus dari draf v${versi}` },
+      async (tx) => {
+        const cur = await tx.query<{ panduan_edukasi: EducationGuideDef[] | null }>(
+          'SELECT panduan_edukasi FROM versi_kb WHERE versi = $1',
+          [versi]
+        );
+        const list = Array.isArray(cur.rows[0]?.panduan_edukasi) ? cur.rows[0].panduan_edukasi : [];
+        const next = list.filter((g) => g.code !== code);
+        if (next.length === list.length) throw notFound(`Panduan ${code} tidak ditemukan di v${versi}.`);
+        await tx.query('UPDATE versi_kb SET panduan_edukasi = $2::jsonb WHERE versi = $1', [
+          versi,
+          JSON.stringify(next),
+        ]);
       }
     );
   }
@@ -570,7 +707,7 @@ export class KbService {
       throw badRequest('T1 (gawat darurat) tidak boleh memakai pengingat: pasien harus segera ke IGD.');
     }
     if (reminder !== null && (!Number.isInteger(reminder) || reminder < 1 || reminder > 168)) {
-      throw badRequest('Jam pengingat harus bilangan bulat 1–168 atau kosong.');
+      throw badRequest('Jam pengingat harus bilangan bulat 1-168 atau kosong.');
     }
     return this.editContent(
       versi,
@@ -613,14 +750,14 @@ export class KbService {
       if (fact.type !== 'INTEGER') throw badRequest(`Fakta ${code} bukan angka sehingga tidak memakai pilihan cepat.`);
       const chips = input.quickChips;
       if (!Array.isArray(chips) || chips.length < 2 || chips.length > 6) {
-        throw badRequest('Pilihan cepat durasi harus 2–6 pilihan.');
+        throw badRequest('Pilihan cepat durasi harus 2-6 pilihan.');
       }
       const min = fact.min ?? 0;
       const max = fact.max ?? 365;
       fact.quickChips = chips.map((c, i) => {
         const value = Number(c?.value);
         if (!Number.isInteger(value) || value < min || value > max) {
-          throw badRequest(`Pilihan #${i + 1}: nilai harus bilangan bulat ${min}–${max}.`);
+          throw badRequest(`Pilihan #${i + 1}: nilai harus bilangan bulat ${min}-${max}.`);
         }
         return { label: text(c?.label, `Pilihan #${i + 1}: label`, 40), value };
       });

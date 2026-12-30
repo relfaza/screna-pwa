@@ -26,6 +26,7 @@
   let conclusion = $state(initial?.conclusion ?? 'T2');
   let conclusionLabel = $state(initial?.conclusionLabel ?? '');
   let explanation = $state(initial?.explanation ?? '');
+  let cfPakarInput = $state(initial?.cfPakar !== undefined ? String(initial.cfPakar) : '');
   let premises = $state<RulePremise[]>(
     initial?.premises.map((p) => ({ ...p })) ?? [{ clauseGroup: 1, factCode: 'G01', operator: 'EQ', value: 'true' }]
   );
@@ -88,6 +89,10 @@
     e.preventDefault();
     saving = true;
     error = null;
+    const parsedCf =
+      type === 'DIAGNOSIS' && cfPakarInput.trim() !== ''
+        ? Number(cfPakarInput.trim())
+        : null;
     const body: RuleUpsertRequest = {
       type,
       priority: Number(priority),
@@ -96,6 +101,7 @@
       explanation,
       premises: premises.map((p) => ({ ...p, clauseGroup: Number(p.clauseGroup), value: String(p.value) })),
       expression: initial?.expression,
+      cfPakar: parsedCf,
     };
     try {
       const detail = initial
@@ -137,6 +143,12 @@
           {#each conclusionOptions as o (o.value)}<option value={o.value}>{o.label}</option>{/each}
         </select>
       </label>
+      {#if type === 'DIAGNOSIS'}
+        <label class="field">
+          Bobot CF Pakar (K4) <span class="hint">0.0 sampai 1.0 (opsional, khusus dugaan)</span>
+          <input type="number" min="0" max="1" step="0.05" placeholder="contoh: 0.80" bind:value={cfPakarInput} />
+        </label>
+      {/if}
     </div>
 
     <label class="field">Label konklusi <input type="text" required bind:value={conclusionLabel} /></label>

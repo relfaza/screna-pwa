@@ -3,6 +3,7 @@ import type { AppContext } from '../context';
 import type {
   ContextFactUpdateRequest,
   DiseaseUpdateRequest,
+  EducationGuideUpsertRequest,
   RuleUpsertRequest,
   SymptomUpsertRequest,
   TriageUpdateRequest,
@@ -24,6 +25,7 @@ const ruleSchema = t.Object({
   conclusionLabel: t.String(),
   explanation: t.String(),
   premises: t.Array(premiseSchema),
+  cfPakar: t.Optional(t.Union([t.Number(), t.Null()])),
 });
 
 const textList = t.Array(t.String({ maxLength: 400 }), { maxItems: 15 });
@@ -45,6 +47,34 @@ const diseaseSchema = t.Object({
   educationDo: textList,
   educationAvoid: textList,
   educationSeeDoctor: textList,
+  overview: t.Optional(t.String({ maxLength: 2000 })),
+  typicalSymptoms: t.Optional(textList),
+  causesAndTriggers: t.Optional(textList),
+  emergencySigns: t.Optional(textList),
+  mythsVsFacts: t.Optional(
+    t.Array(t.Object({ myth: t.String({ maxLength: 300 }), fact: t.String({ maxLength: 400 }) }), { maxItems: 10 })
+  ),
+  references: t.Optional(textList),
+});
+
+const educationGuideSchema = t.Object({
+  category: t.String({ maxLength: 30 }),
+  badgeLabel: t.String({ maxLength: 60 }),
+  title: t.String({ maxLength: 140 }),
+  shortDescription: t.String({ maxLength: 500 }),
+  readMinutes: t.Number(),
+  sections: t.Array(
+    t.Object({
+      heading: t.String({ maxLength: 120 }),
+      summary: t.Optional(t.Union([t.String({ maxLength: 500 }), t.Null()])),
+      points: textList,
+    }),
+    { maxItems: 10 }
+  ),
+  mythsVsFacts: t.Optional(
+    t.Array(t.Object({ myth: t.String({ maxLength: 300 }), fact: t.String({ maxLength: 400 }) }), { maxItems: 8 })
+  ),
+  references: t.Optional(textList),
 });
 
 const triageSchema = t.Object({
@@ -162,6 +192,23 @@ export const kbRoutes = ({ db, kb }: AppContext) =>
           },
           { body: contextFactSchema }
         )
+        .put(
+          '/versions/:v/education-guides/:code',
+          async ({ headers, params, body }) => {
+            const actor = await requireUser(db, headers, PAKAR);
+            return kb.upsertEducationGuide(
+              parseIntParam(params.v, 'Versi'),
+              actor,
+              params.code,
+              body as EducationGuideUpsertRequest
+            );
+          },
+          { body: educationGuideSchema }
+        )
+        .delete('/versions/:v/education-guides/:code', async ({ headers, params }) => {
+          const actor = await requireUser(db, headers, PAKAR);
+          return kb.deleteEducationGuide(parseIntParam(params.v, 'Versi'), actor, params.code);
+        })
         .post('/versions/:v/regression', async ({ headers, params }) => {
           const actor = await requireUser(db, headers, PAKAR_ATAU_ADMIN);
           return kb.runRegression(parseIntParam(params.v, 'Versi'), actor);
