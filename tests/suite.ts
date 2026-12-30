@@ -1929,6 +1929,28 @@ const apiSuite: Suite = {
         });
         assert.equal(on.status, 200);
         assert.equal((await api('POST', '/api/auth/login', { body: { email: 'budi@healio.id', password: 'Healio123!' } })).status, 200);
+
+        // Admin dapat memperbarui data profil dokter (PATCH /api/admin/staff/:userId), non-admin ditolak
+        const sariId = staffAktif.body.items.find((x: any) => x.email === 'sari@healio.id').id;
+        assert.equal(
+          (await api('PATCH', `/api/admin/staff/${sariId}`, { token: sari, body: { instansi: 'RS Ilegal' } })).status,
+          403
+        );
+        const editedDoc = await api('PATCH', `/api/admin/staff/${sariId}`, {
+          token: admin,
+          body: { spesialisasi: 'Dokter Umum & Edukator', instansi: 'Puskesmas Sukamaju Pusat' },
+        });
+        assert.equal(editedDoc.status, 200, JSON.stringify(editedDoc.body));
+        assert.equal(editedDoc.body.item.spesialisasi, 'Dokter Umum & Edukator');
+        assert.equal(editedDoc.body.item.instansi, 'Puskesmas Sukamaju Pusat');
+
+        // Audit logs versi UI wajib manusiawi dan bebas kode mentah
+        const auditUi = await api('GET', '/api/admin/audit-logs?pageSize=50', { token: admin });
+        assert.equal(auditUi.status, 200);
+        for (const row of auditUi.body.items) {
+          assert.ok(!/^KB_[A-Z_]+$/.test(row.aksi), `aksi audit masih berupa kode mentah: ${row.aksi}`);
+          assert.ok(!/K5\/K13|G01-G23|PRD Healio/.test(row.detail ?? ''), `detail audit masih memuat kode dokumen: ${row.detail}`);
+        }
       },
     },
     {

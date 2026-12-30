@@ -308,6 +308,21 @@ export async function createPakarStaff(payload: CreatePakarStaffPayload): Promis
   return api.post<AdminStaffActionResponse>('/api/admin/staff', payload);
 }
 
+export interface UpdateStaffAccountPayload {
+  nama?: string;
+  noHp?: string | null;
+  nomorStr?: string;
+  spesialisasi?: string;
+  instansi?: string;
+}
+
+export async function updateStaffAccount(
+  userId: number,
+  payload: UpdateStaffAccountPayload
+): Promise<AdminStaffActionResponse> {
+  return api.patch<AdminStaffActionResponse>(`/api/admin/staff/${userId}`, payload);
+}
+
 export async function resetStaffPassword(
   userId: number,
   passwordSementara?: string

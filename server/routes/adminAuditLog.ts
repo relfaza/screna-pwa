@@ -42,36 +42,58 @@ interface RawAuditRow {
 }
 
 const LEGACY_ACTION_LABELS: Record<string, string> = {
-  LOGIN: 'Login Admin',
-  LOGOUT: 'Logout Admin',
-  LOGIN_GAGAL: 'Login Gagal',
-  LOGIN_ADMIN_GAGAL: 'Login Gagal',
-  LOGIN_DITOLAK: 'Login Ditolak',
-  LOGIN_TERKUNCI: 'Login Terkunci',
+  LOGIN: 'Masuk Portal Admin',
+  LOGOUT: 'Keluar Portal Admin',
+  LOGIN_GAGAL: 'Percobaan Masuk Gagal',
+  LOGIN_ADMIN_GAGAL: 'Percobaan Masuk Gagal',
+  LOGIN_DITOLAK: 'Akses Masuk Ditolak',
+  LOGIN_TERKUNCI: 'Akun Terkunci Sementara',
   DOKTER_VERIFIKASI: 'Menyetujui Verifikasi STR',
   DOKTER_TOLAK: 'Menolak Verifikasi STR',
   AKUN_NONAKTIFKAN: 'Menonaktifkan Akun',
   AKUN_AKTIFKAN: 'Mengaktifkan Akun',
-  KB_REGRESI: 'Menjalankan Uji Keamanan',
-  KB_PUBLIKASI: 'Mempublikasikan Versi',
-  KB_VALIDASI: 'Memvalidasi Versi Konten',
+  AKUN_HAPUS: 'Menghapus Akun',
+  KB_BUAT_DRAF: 'Membuat Draf Pembaruan',
   KB_DRAF_BUAT: 'Membuat Draf Pembaruan',
+  KB_UBAH_ATURAN: 'Memperbarui Logika Penentuan',
+  KB_TAMBAH_ATURAN: 'Menambah Logika Penentuan',
+  KB_HAPUS_ATURAN: 'Menghapus Logika Penentuan',
+  KB_REGRESI: 'Menjalankan Uji Keamanan',
+  KB_UJI_REGRESI: 'Menjalankan Uji Keamanan',
+  KB_PUBLIKASI: 'Menerbitkan Versi ke Aplikasi',
+  KB_VALIDASI: 'Validasi Silang Dokter',
+  KB_VALIDASI_DOKTER: 'Validasi Silang Dokter',
   KB_MINTA_REVISI: 'Meminta Revisi Konten',
-  KB_GEJALA_UBAH: 'Memperbarui Pertanyaan Gejala',
+  KB_TAMBAH_GEJALA: 'Menambah Pertanyaan Skrining',
+  KB_UBAH_GEJALA: 'Memperbarui Pertanyaan Skrining',
+  KB_GEJALA_UBAH: 'Memperbarui Pertanyaan Skrining',
+  KB_UBAH_JALUR: 'Memperbarui Alur Pertanyaan',
+  KB_JALUR_UBAH: 'Memperbarui Alur Pertanyaan',
+  KB_SINKRON_PRESET_MOBILE: 'Menyelaraskan Paket Aplikasi',
+  KB_PRESET_SYNC: 'Menyelaraskan Paket Aplikasi',
+  KB_UBAH_PENYAKIT: 'Memperbarui Profil Penyakit',
   KB_PENYAKIT_UBAH: 'Memperbarui Profil Penyakit',
+  KB_UBAH_PANDUAN: 'Memperbarui Panduan Edukasi',
+  KB_HAPUS_PANDUAN: 'Menghapus Panduan Edukasi',
   KB_EDUKASI_UBAH: 'Memperbarui Panduan Edukasi',
-  KB_ATURAN_UBAH: 'Memperbarui Logika Penentuan',
-  KB_JALUR_UBAH: 'Memperbarui Alur Skrining',
-  KB_PRESET_SYNC: 'Menyelaraskan Paket Android',
+  KB_UBAH_TRIASE: 'Memperbarui Tingkat Penanganan',
+  KB_UBAH_FAKTA_KONTEKS: 'Memperbarui Konteks Skrining',
+  BERBAGI_BUAT: 'Berbagi Ringkasan Skrining',
+  BERBAGI_DIBUKA: 'Membuka Ringkasan Pasien',
+  BERBAGI_CATATAN: 'Menambah Catatan Dokter',
+  BERBAGI_CABUT: 'Mencabut Izin Berbagi',
+  PERSETUJUAN_DISCLAIMER: 'Menyetujui Pernyataan Layanan',
   PROFIL_UBAH: 'Memperbarui Profil Akun',
   SANDI_UBAH: 'Mengubah Kata Sandi',
+  SANDI_DIUBAH: 'Mengubah Kata Sandi',
+  'Memperbarui Data Dokter': 'Memperbarui Data Dokter',
   SEED_POSTGRES_SYSTEM: 'Inisialisasi Sistem',
 };
 
 export function normalizeAuditActionLabel(aksi: string, peran: string | null): string {
-  if (aksi === 'LOGIN' && peran === 'dokter') return 'Login Pakar';
-  if (aksi === 'LOGIN' && peran === 'pasien') return 'Login Pasien';
-  return LEGACY_ACTION_LABELS[aksi] ?? aksi;
+  if (aksi === 'LOGIN' && peran === 'dokter') return 'Masuk Portal Dokter';
+  if (aksi === 'LOGIN' && peran === 'pasien') return 'Masuk Aplikasi Pasien';
+  return LEGACY_ACTION_LABELS[aksi] ?? cleanTechnicalCodes(aksi);
 }
 
 export function classifyAuditCategory(aksi: string): AuditActivityCategory {
@@ -79,6 +101,9 @@ export function classifyAuditCategory(aksi: string): AuditActivityCategory {
   if (
     lower.includes('login') ||
     lower.includes('logout') ||
+    lower.includes('masuk') ||
+    lower.includes('keluar') ||
+    lower.includes('terkunci') ||
     lower.includes('sesi_dicabut') ||
     lower.includes('sandi_') ||
     lower.includes('kata sandi') ||
@@ -91,15 +116,17 @@ export function classifyAuditCategory(aksi: string): AuditActivityCategory {
   }
   if (
     lower.includes('membuat akun') ||
+    lower.includes('memperbarui data dokter') ||
+    lower.includes('memperbarui data staf') ||
     lower.includes('menonaktifkan akun') ||
     lower.includes('mengaktifkan kembali akun') ||
     lower.includes('mengaktifkan akun') ||
     lower.includes('menghapus akun') ||
-    lower.includes('akun_nonaktifkan') ||
-    lower.includes('akun_aktifkan') ||
+    lower.includes('akun_') ||
     lower.includes('registrasi') ||
     lower.includes('profil_ubah') ||
-    lower.includes('profil akun')
+    lower.includes('profil akun') ||
+    lower.includes('persetujuan layanan')
   ) {
     return 'manajemen_akun';
   }
@@ -107,18 +134,21 @@ export function classifyAuditCategory(aksi: string): AuditActivityCategory {
     return 'uji_regresi';
   }
   if (
-    lower.includes('mempublikasikan versi') ||
+    lower.includes('mempublikasikan') ||
+    lower.includes('menerbitkan') ||
     lower.includes('publikasi') ||
+    lower.includes('validasi silang') ||
     lower.includes('draf') ||
     lower.includes('revisi') ||
-    lower.includes('pertanyaan gejala') ||
+    lower.includes('pertanyaan') ||
     lower.includes('profil penyakit') ||
     lower.includes('panduan edukasi') ||
     lower.includes('logika penentuan') ||
-    lower.includes('alur skrining') ||
-    lower.includes('paket android') ||
-    lower.includes('kb_validasi') ||
-    lower.includes('kb_publikasi')
+    lower.includes('alur') ||
+    lower.includes('paket aplikasi') ||
+    lower.includes('tingkat penanganan') ||
+    lower.includes('konteks skrining') ||
+    lower.includes('kb_')
   ) {
     return 'publikasi_versi';
   }
@@ -127,21 +157,32 @@ export function classifyAuditCategory(aksi: string): AuditActivityCategory {
 
 function formatActor(nama: string | null, peran: string | null): string {
   if (nama) {
-    if (peran === 'admin' && !nama.toLowerCase().includes('(admin)')) {
-      return `${nama} (Admin)`;
+    const cleanName = cleanTechnicalCodes(nama);
+    if (peran === 'admin' && !cleanName.toLowerCase().includes('(admin)')) {
+      return `${cleanName} (Admin)`;
     }
-    return nama;
+    return cleanName;
   }
-  if (peran === 'admin') return 'Admin Sistem (Admin)';
+  if (peran === 'admin') return 'Admin Sistem Screna';
   if (peran === 'dokter') return 'Dokter Pakar';
   return 'Sistem Screna';
 }
 
 function formatEntity(entitas: string, entitasId: string | null): string {
-  if (entitas === 'users') return 'Sistem';
-  if (entitas === 'versi_kb') return entitasId ? `Konten Skrining v${entitasId}` : 'Konten Skrining';
-  if (entitas === 'profil_dokter') return entitasId ? `Profil Dokter #${entitasId}` : 'Profil Dokter';
-  return cleanTechnicalCodes(entitas);
+  const key = entitas.trim().toLowerCase();
+  const verMatch = entitasId?.match(/^v?(\d+)/i);
+  const verLabel = verMatch ? `Versi ${verMatch[1]}` : null;
+  if (key === 'users') return 'Akun Pengguna';
+  if (key === 'versi_kb') return verLabel ? `Konten Skrining ${verLabel}` : 'Konten Skrining';
+  if (key === 'profil_dokter') return entitasId ? `Profil Dokter #${entitasId}` : 'Profil Dokter';
+  if (key === 'penyakit') return verLabel ? `Profil Penyakit (${verLabel})` : 'Profil Penyakit';
+  if (key === 'panduan_edukasi') return verLabel ? `Panduan Edukasi (${verLabel})` : 'Panduan Edukasi';
+  if (key === 'tingkat_triase') return verLabel ? `Tingkat Penanganan (${verLabel})` : 'Tingkat Penanganan';
+  if (key === 'aturan') return verLabel ? `Logika Penentuan (${verLabel})` : 'Logika Penentuan';
+  if (key === 'gejala') return verLabel ? `Pertanyaan Skrining (${verLabel})` : 'Pertanyaan Skrining';
+  if (key === 'fakta_konteks') return verLabel ? `Konteks Skrining (${verLabel})` : 'Konteks Skrining';
+  if (key === 'berbagi_hasil') return 'Ringkasan Skrining';
+  return cleanTechnicalCodes(entitas.replace(/_/g, ' '));
 }
 
 function formatWibCsvTime(iso: string): string {

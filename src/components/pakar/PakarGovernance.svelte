@@ -197,7 +197,7 @@
             <span class="st-num">4</span>
             <div>
               <strong>Publikasi Admin</strong>
-              <span>Sinkron ke HP Android</span>
+              <span>Sinkron ke Aplikasi Android</span>
             </div>
           </div>
         </div>

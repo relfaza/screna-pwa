@@ -313,12 +313,12 @@ export class KbService {
     const diseaseCodes = new Set(draft.diseases.map((d) => d.code));
     const symptomCodes = new Set(draft.symptoms.map((s) => s.code));
     if (input.type === 'DIAGNOSIS') {
-      if (!diseaseCodes.has(input.conclusion)) throw badRequest('Konklusi aturan diagnosis harus kode penyakit (P01-P05).');
+      if (!diseaseCodes.has(input.conclusion)) throw badRequest('Hasil dugaan harus merujuk pada salah satu profil penyakit yang terdaftar.');
     } else if (!['T1', 'T2', 'T3'].includes(input.conclusion)) {
-      throw badRequest('Konklusi aturan red flag/triase/default harus kode triase T1, T2, atau T3.');
+      throw badRequest('Hasil penanganan harus Gawat Darurat, Konsultasi Dokter, atau Perawatan Mandiri.');
     }
     if (input.type === 'RED_FLAG' && input.conclusion !== 'T1') {
-      throw badRequest('Aturan red flag wajib berkonklusi T1 (Gawat Darurat).');
+      throw badRequest('Logika tanda bahaya wajib mengarah ke Gawat Darurat.');
     }
     if (!input.conclusionLabel?.trim() || !input.explanation?.trim()) {
       throw badRequest('Label konklusi dan penjelasan untuk pengguna wajib diisi.');
@@ -381,7 +381,7 @@ export class KbService {
         ? null
         : Number(input.cfPakar);
     if (cfPakar !== null && (!Number.isFinite(cfPakar) || cfPakar < 0 || cfPakar > 1)) {
-      throw badRequest('Bobot CF pakar harus bernilai antara 0.0 sampai 1.0.');
+      throw badRequest('Bobot keyakinan dokter harus bernilai antara 0 sampai 100%.');
     }
 
     await this.db.transaction(async (tx) => {
@@ -485,7 +485,7 @@ export class KbService {
       aksi: 'KB_UJI_REGRESI',
       entitas: 'versi_kb',
       entitasId: versi,
-      detail: `${report.passed ? 'LULUS' : 'GAGAL'}: sensitivitas red flag ${report.redFlagSensitivity}%, akurasi triase ${report.triageAccuracy}%`,
+      detail: `${report.passed ? 'Lulus' : 'Belum lulus'}: deteksi tanda bahaya ${report.redFlagSensitivity}%, ketepatan penanganan ${report.triageAccuracy}%`,
     });
     return report;
   }
@@ -493,7 +493,7 @@ export class KbService {
   /** Validasi klinis oleh dokter terverifikasi; hanya bila uji regresi lulus. */
   async validate(versi: number, doctor: UserProfile): Promise<KbVersionMeta> {
     const row = await this.getVersionRow(versi);
-    if (row.status !== 'DRAFT') throw conflict(`Hanya versi DRAFT yang dapat divalidasi (status saat ini ${row.status}).`);
+    if (row.status !== 'DRAFT') throw conflict('Hanya draf yang sedang disusun yang dapat divalidasi.');
     if (!row.uji_regresi_lulus) {
       throw conflict('Uji regresi belum dijalankan atau belum lulus. Validasi klinis ditolak demi keselamatan pasien.');
     }
@@ -518,7 +518,7 @@ export class KbService {
         aksi: 'KB_VALIDASI_DOKTER',
         entitas: 'versi_kb',
         entitasId: versi,
-        detail: `v${versi} divalidasi klinis oleh ${doctor.nama}`,
+        detail: `Versi ${versi} divalidasi silang oleh ${doctor.nama}`,
       });
     });
     return toMeta(await this.getVersionRow(versi));
@@ -582,7 +582,7 @@ export class KbService {
         throw badRequest('Tipe jawaban harus YES_NO, FREQUENCY, INTENSITY_3, TEMPERATURE, atau BRISTOL.');
       }
       if (isRedFlag && candidate !== 'YES_NO') {
-        throw badRequest('Gejala tanda bahaya (Red Flag) wajib memakai tipe jawaban YES_NO biner, tidak boleh memakai skala CF.');
+        throw badRequest('Pertanyaan tanda bahaya wajib memakai pilihan Ya / Tidak tanpa skala bobot.');
       }
       answerType = isRedFlag ? 'YES_NO' : candidate;
     } else if (isRedFlag && input.options) {
@@ -603,7 +603,7 @@ export class KbService {
         const cleaned: SymptomOptionDef[] = input.options.map((opt, idx) => {
           const cf = Number(opt?.cfUser);
           if (!Number.isFinite(cf) || cf < 0 || cf > 1) {
-            throw badRequest(`Opsi #${idx + 1}: bobot CF_user harus antara 0.0 dan 1.0.`);
+            throw badRequest(`Pilihan #${idx + 1}: bobot jawaban harus antara 0 sampai 100%.`);
           }
           const id = String(opt?.id || `${code.toLowerCase()}_${idx}`).trim().slice(0, 40);
           return {
@@ -617,7 +617,7 @@ export class KbService {
         const hasNeg = cleaned.some((o) => o.cfUser < 0.2);
         const hasPos = cleaned.some((o) => o.cfUser >= 0.2);
         if (!hasNeg || !hasPos) {
-          throw badRequest('Opsi jawaban wajib memiliki minimal 1 pilihan negatif (CF < 0.2) dan 1 pilihan positif (CF >= 0.2).');
+          throw badRequest('Pilihan jawaban wajib memiliki minimal 1 opsi negatif (bobot di bawah 20%) dan 1 opsi positif (bobot 20% ke atas).');
         }
         optionsJson = JSON.stringify(cleaned);
       }
@@ -648,7 +648,7 @@ export class KbService {
         aksi: isNew ? 'KB_TAMBAH_GEJALA' : 'KB_UBAH_GEJALA',
         entitas: 'gejala',
         kode: code,
-        detail: `${code} ${label}${isRedFlag ? ' (red flag)' : ''}${answerType ? ` [${answerType}]` : ''}`,
+        detail: `${label}${isRedFlag ? ' (tanda bahaya darurat)' : ''}`,
       },
       async (tx) => {
         await tx.query(
@@ -829,7 +829,7 @@ export class KbService {
         aksi: 'KB_SINKRON_PRESET_MOBILE',
         entitas: 'versi_kb',
         kode: `v${versi}`,
-        detail: 'Sinkronisasi preset lengkap pertanyaan Mobile K5/K13 (G01-G23, 4 jalur adaptif, bobot CF)',
+        detail: 'Penyelarasan paket lengkap pertanyaan, alur adaptif, dan panduan edukasi aplikasi Android',
       },
       async (tx) => {
         // 1. Pastikan G21, G22, G23 terdaftar di gejala_versi + aturan RED_FLAG R02b, R02c, R02d.
@@ -1008,7 +1008,7 @@ export class KbService {
   async requestRevision(versi: number, admin: UserProfile, rawAlasan: string): Promise<KbVersionMeta> {
     const row = await this.getVersionRow(versi);
     if (row.status !== 'VALIDATED' && row.status !== 'DRAFT') {
-      throw conflict(`Hanya versi VALIDATED atau DRAFT yang dapat dikembalikan untuk revisi (status saat ini ${row.status}).`);
+      throw conflict('Hanya draf atau versi menunggu publikasi yang dapat dikembalikan untuk revisi.');
     }
     const alasan = text(rawAlasan, 'Catatan revisi Admin', 600);
     await this.db.transaction(async (tx) => {
@@ -1028,7 +1028,7 @@ export class KbService {
         aksi: 'KB_MINTA_REVISI',
         entitas: 'versi_kb',
         entitasId: versi,
-        detail: `Admin meminta revisi v${versi}: ${alasan}`,
+        detail: `Admin meminta revisi Versi ${versi}: ${alasan}`,
       });
     });
     return toMeta(await this.getVersionRow(versi));
@@ -1078,7 +1078,7 @@ export class KbService {
     return this.editContent(
       versi,
       actor,
-      { aksi: 'KB_UBAH_PENYAKIT', entitas: 'penyakit', kode: code, detail: `${code} ${name}: deskripsi/edukasi diperbarui` },
+      { aksi: 'KB_UBAH_PENYAKIT', entitas: 'penyakit', kode: code, detail: `${name}: deskripsi dan edukasi diperbarui` },
       async (tx) => {
         await tx.query(
           `UPDATE penyakit_versi SET nama = $3, deskripsi_singkat = $4, rentang_triase = $5, gejala_terkait = $6::jsonb,
@@ -1162,7 +1162,7 @@ export class KbService {
     return this.editContent(
       versi,
       actor,
-      { aksi: 'KB_UBAH_PANDUAN', entitas: 'panduan_edukasi', kode: code, detail: `${code} ${title}` },
+      { aksi: 'KB_UBAH_PANDUAN', entitas: 'panduan_edukasi', kode: code, detail: `Panduan: ${title}` },
       async (tx) => {
         const cur = await tx.query<{ panduan_edukasi: EducationGuideDef[] | null }>(
           'SELECT panduan_edukasi FROM versi_kb WHERE versi = $1',
@@ -1187,7 +1187,7 @@ export class KbService {
     return this.editContent(
       versi,
       actor,
-      { aksi: 'KB_HAPUS_PANDUAN', entitas: 'panduan_edukasi', kode: code, detail: `Panduan ${code} dihapus dari draf v${versi}` },
+      { aksi: 'KB_HAPUS_PANDUAN', entitas: 'panduan_edukasi', kode: code, detail: `Panduan edukasi dihapus dari draf Versi ${versi}` },
       async (tx) => {
         const cur = await tx.query<{ panduan_edukasi: EducationGuideDef[] | null }>(
           'SELECT panduan_edukasi FROM versi_kb WHERE versi = $1',
@@ -1214,7 +1214,7 @@ export class KbService {
     const dontList = textList(input.dontList, 'Daftar larangan', { min: code === 'T1' ? 1 : 0 });
     const reminder = input.reminderHours ?? null;
     if (code === 'T1' && reminder !== null) {
-      throw badRequest('T1 (gawat darurat) tidak boleh memakai pengingat: pasien harus segera ke IGD.');
+      throw badRequest('Gawat Darurat tidak boleh memakai pengingat tunda karena pasien wajib segera ke IGD.');
     }
     if (reminder !== null && (!Number.isInteger(reminder) || reminder < 1 || reminder > 168)) {
       throw badRequest('Jam pengingat harus bilangan bulat 1-168 atau kosong.');
@@ -1222,7 +1222,7 @@ export class KbService {
     return this.editContent(
       versi,
       actor,
-      { aksi: 'KB_UBAH_TRIASE', entitas: 'tingkat_triase', kode: code, detail: `${code} ${name}: ${timeframe}` },
+      { aksi: 'KB_UBAH_TRIASE', entitas: 'tingkat_triase', kode: code, detail: `${name}: ${timeframe}` },
       async (tx) => {
         const upd = await tx.query(
           `UPDATE triase_versi SET nama = $3, batas_waktu = $4, rekomendasi = $5, pengingat_jam = $6, daftar_jangan = $7::jsonb

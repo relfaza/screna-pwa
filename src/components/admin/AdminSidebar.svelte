@@ -168,7 +168,7 @@
         </svg>
         <strong>Tata Kelola &amp; Privasi</strong>
       </div>
-      <p>Seluruh analitik bersifat agregat anonim. Isi skrining individu pasien tetap dilindungi sesuai UU PDP.</p>
+      <p>Seluruh analitik bersifat agregat anonim. Isi skrining individu pasien tetap dilindungi sesuai prinsip perlindungan data pribadi.</p>
     </div>
 
     <button type="button" class="logout-btn" onclick={onLogout} disabled={loggingOut}>

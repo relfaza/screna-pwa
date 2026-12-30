@@ -188,7 +188,7 @@ export async function seedDatabaseIfEmpty(db: PgDatabase): Promise<void> {
       return r.rows[0].id;
     };
 
-    const adminId = await insertUser('Admin Sistem Healio', 'admin@healio.id', '0811000001', 'admin', 1995, false);
+    const adminId = await insertUser('Admin Sistem Screna', 'admin@healio.id', '0811000001', 'admin', 1995, false);
     const drSariId = await insertUser('dr. Sari Rahmawati', 'sari@healio.id', '0812000002', 'dokter', 1989, false);
     const drHendraId = await insertUser('dr. Hendra Pratama, Sp.PD', 'hendra@healio.id', '0812000003', 'dokter', 1984, false);
     const dinaId = await insertUser('Dina Maharani', 'dina@healio.id', '0813000004', 'pasien', 2006, false);
@@ -257,7 +257,7 @@ export async function seedDatabaseIfEmpty(db: PgDatabase): Promise<void> {
 
     await tx.query(
       `INSERT INTO versi_kb (versi, status, catatan, dibuat_oleh, divalidasi_dokter_id, uji_regresi_lulus, sensitivitas_red_flag, akurasi_triase, published_by)
-       VALUES (1, 'PUBLISHED', 'Basis aturan awal R01-R20 sesuai PRD Healio', $1, $2, TRUE, 100.0, 100.0, $1)`,
+       VALUES (1, 'PUBLISHED', 'Paket awal pertanyaan skrining dan edukasi pencernaan Screna', $1, $2, TRUE, 100.0, 100.0, $1)`,
       [adminId, drSariId]
     );
 

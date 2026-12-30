@@ -246,10 +246,20 @@ function formatActorLabel(nama: string | null, peran: string | null): string {
 }
 
 function formatEntityLabel(entitas: string, entitasId: string | null): string {
-  if (entitas === 'users') return 'Akun Pengguna';
-  if (entitas === 'versi_kb') return entitasId ? `Konten Skrining v${entitasId}` : 'Konten Skrining';
-  if (entitas === 'profil_dokter') return entitasId ? `Profil Dokter #${entitasId}` : 'Profil Dokter';
-  return cleanTechnicalCodes(entitas);
+  const key = entitas.trim().toLowerCase();
+  const verMatch = entitasId?.match(/^v?(\d+)/i);
+  const verLabel = verMatch ? `Versi ${verMatch[1]}` : null;
+  if (key === 'users') return 'Akun Pengguna';
+  if (key === 'versi_kb') return verLabel ? `Konten Skrining ${verLabel}` : 'Konten Skrining';
+  if (key === 'profil_dokter') return entitasId ? `Profil Dokter #${entitasId}` : 'Profil Dokter';
+  if (key === 'penyakit') return verLabel ? `Profil Penyakit (${verLabel})` : 'Profil Penyakit';
+  if (key === 'panduan_edukasi') return verLabel ? `Panduan Edukasi (${verLabel})` : 'Panduan Edukasi';
+  if (key === 'tingkat_triase') return verLabel ? `Tingkat Penanganan (${verLabel})` : 'Tingkat Penanganan';
+  if (key === 'aturan') return verLabel ? `Logika Penentuan (${verLabel})` : 'Logika Penentuan';
+  if (key === 'gejala') return verLabel ? `Pertanyaan Skrining (${verLabel})` : 'Pertanyaan Skrining';
+  if (key === 'fakta_konteks') return verLabel ? `Konteks Skrining (${verLabel})` : 'Konteks Skrining';
+  if (key === 'berbagi_hasil') return 'Ringkasan Skrining';
+  return cleanTechnicalCodes(entitas.replace(/_/g, ' '));
 }
 
 function extractTriggerKeys(meta: unknown): string[] {
@@ -901,7 +911,7 @@ export const adminOverviewRoutes = ({ db, kb }: AppContext) =>
       },
       redFlag: {
         percentage: redFlagPercent,
-        todayCases: s.red_today > 0 ? s.red_today : s.alarm_today,
+        todayCases: s.red_today,
         totalCases: s.red_total,
       },
       triage: {
@@ -974,8 +984,8 @@ export const adminOverviewRoutes = ({ db, kb }: AppContext) =>
           ? {
               versi: queuedRow.versi,
               status: queuedRow.status,
-              catatan: queuedRow.catatan,
-              catatanRevisiAdmin: queuedRow.catatan_revisi_admin,
+              catatan: queuedRow.catatan ? cleanTechnicalCodes(queuedRow.catatan) : null,
+              catatanRevisiAdmin: queuedRow.catatan_revisi_admin ? cleanTechnicalCodes(queuedRow.catatan_revisi_admin) : null,
               ujiKeamananLulus: queuedRow.uji_regresi_lulus,
               sensitivitasBahaya: queuedRow.sensitivitas_red_flag,
               ketepatanPenanganan: queuedRow.akurasi_triase,

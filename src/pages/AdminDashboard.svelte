@@ -184,7 +184,7 @@
     </div>
 
     <footer class="dashboard-footer">
-      <span>Screna adalah alat skrining awal dan edukasi pencernaan. Data analitik bersifat agregat anonim sesuai UU PDP.</span>
+      <span>Screna adalah alat skrining awal dan edukasi pencernaan. Data analitik bersifat agregat anonim sesuai prinsip perlindungan data pribadi.</span>
       <strong>Screna Portal Admin</strong>
     </footer>
   </div>

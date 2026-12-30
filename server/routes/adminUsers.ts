@@ -607,7 +607,78 @@ export const adminUsersRoutes = ({ db }: AppContext) =>
         ok: true,
         message: `Akun Pakar ${target.nama} berhasil dihapus.`,
       };
-    });
+    })
+    .patch(
+      '/:userId',
+      async ({ headers, params, body }) => {
+        const admin = await requireUser(db, headers, { roles: ['admin'] });
+        const userId = parseIntParam(params.userId, 'ID pengguna');
+        const target = await loadStaffItem(db, userId, admin.id);
+        if (!target) throw notFound('Akun staf tidak ditemukan.');
+
+        const nama = body.nama !== undefined ? body.nama.trim() : target.nama;
+        const noHp = body.noHp !== undefined ? (body.noHp?.trim() || null) : target.noHp;
+        if (nama.length < 2 || nama.length > 100) {
+          throw badRequest('Nama lengkap wajib diisi (2-100 karakter).');
+        }
+        if (noHp && !/^\+?\d{9,15}$/.test(noHp.replace(/[\s-]/g, ''))) {
+          throw badRequest('Nomor HP tidak valid (9-15 digit).');
+        }
+
+        const nomorStr = body.nomorStr !== undefined ? body.nomorStr.trim() : (target.nomorStr ?? '');
+        const spesialisasi =
+          body.spesialisasi !== undefined ? (body.spesialisasi.trim() || 'Dokter Umum') : (target.spesialisasi ?? 'Dokter Umum');
+        const instansi =
+          body.instansi !== undefined ? (body.instansi.trim() || 'Puskesmas / Klinik') : (target.instansi ?? 'Puskesmas / Klinik');
+
+        if (target.peran === 'dokter') {
+          const strDigits = nomorStr.replace(/\D/g, '');
+          if (strDigits.length < 6 || strDigits.length > 20) {
+            throw badRequest('Nomor STR wajib diisi (6-20 digit angka).');
+          }
+        }
+
+        await db.transaction(async (tx) => {
+          await tx.query('UPDATE users SET nama = $2, no_hp = $3 WHERE id = $1', [userId, nama, noHp]);
+          if (target.peran === 'dokter') {
+            await tx.query(
+              `UPDATE profil_dokter
+               SET nomor_str = $2, spesialisasi = $3, instansi = $4
+               WHERE user_id = $1`,
+              [userId, nomorStr, spesialisasi, instansi]
+            );
+          }
+          await writeAuditLog(tx, {
+            userId: admin.id,
+            peran: admin.peran,
+            aksi: target.peran === 'dokter' ? 'Memperbarui Data Dokter' : 'Memperbarui Data Staf',
+            entitas: nama,
+            entitasId: userId,
+            detail:
+              target.peran === 'dokter'
+                ? `Pelaku: ${admin.nama}. Data ${nama} diperbarui (${spesialisasi}, ${instansi}, STR ${nomorStr})`
+                : `Pelaku: ${admin.nama}. Data akun ${nama} diperbarui`,
+            ip: clientIp(headers),
+          });
+        });
+
+        const updated = (await loadStaffItem(db, userId, admin.id))!;
+        return {
+          ok: true,
+          item: updated,
+          message: `Data ${updated.nama} berhasil diperbarui.`,
+        };
+      },
+      {
+        body: t.Object({
+          nama: t.Optional(t.String()),
+          noHp: t.Optional(t.Union([t.String(), t.Null()])),
+          nomorStr: t.Optional(t.String()),
+          spesialisasi: t.Optional(t.String()),
+          instansi: t.Optional(t.String()),
+        }),
+      }
+    );
 
 /**
  * Pengelolaan akun pengguna aplikasi Android (khusus metadata akun non-medis sesuai UU PDP).

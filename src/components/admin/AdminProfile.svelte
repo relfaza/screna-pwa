@@ -95,7 +95,7 @@
         </div>
         <h2 id="admin-profile-heading">{user?.nama ?? 'Admin Sistem'}</h2>
         <p class="id-meta">{user?.email ?? '-'}</p>
-        <p class="id-note">Pengelola akun dokter, persetujuan rilis konten ke HP, dan pengawas keamanan platform.</p>
+        <p class="id-note">Pengelola akun dokter, persetujuan rilis konten ke aplikasi Android, dan pengawas keamanan platform.</p>
       </div>
     </div>
 

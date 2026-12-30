@@ -54,10 +54,9 @@
   let resubmitBusy = $state(false);
 
   const demoAccounts = [
-    { label: 'Admin sistem', identitas: 'admin@healio.id', tag: 'Admin', tone: 'admin' },
-    { label: 'Pakar terverifikasi, dr. Sari', identitas: 'sari@healio.id', tag: 'Terverifikasi', tone: 'verified' },
-    { label: 'Pakar menunggu verifikasi, dr. Hendra', identitas: 'hendra@healio.id', tag: 'Pending', tone: 'pending' },
-    { label: 'Pakar ditolak, dr. Ratna', identitas: 'ratna@screna.id', tag: 'Ditolak', tone: 'rejected' },
+    { label: 'Admin Sistem', identitas: 'admin@healio.id', tag: 'Admin', tone: 'admin' },
+    { label: 'Dokter Terverifikasi, dr. Sari', identitas: 'sari@healio.id', tag: 'Terverifikasi', tone: 'verified' },
+    { label: 'Dokter Menunggu Verifikasi, dr. Hendra', identitas: 'hendra@healio.id', tag: 'Menunggu', tone: 'pending' },
   ];
 
   onMount(() => {

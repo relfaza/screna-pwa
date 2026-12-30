@@ -1085,7 +1085,7 @@
             {:else if openDraft}
               Draf terbuka, belum ada perubahan
             {:else}
-              Versi {publishedVersion?.versi ?? 1} aktif di HP pasien
+              Versi {publishedVersion?.versi ?? 1} aktif di aplikasi pasien
             {/if}
           </span>
         </div>
@@ -1126,12 +1126,12 @@
       <div class="wf-step" class:now={openDraft?.status === 'VALIDATED'}>
         <span class="wf-dot">4</span>
         <div>
-          <strong>Publikasi Admin ke HP</strong>
+          <strong>Publikasi Admin ke Aplikasi</strong>
           <span>
             {#if openDraft?.status === 'VALIDATED'}
               Menunggu persetujuan akhir Admin
             {:else}
-              Otomatis diperbarui di HP Android
+              Otomatis diperbarui di aplikasi Android
             {/if}
           </span>
         </div>
@@ -1275,7 +1275,7 @@
         <aside class="steps-card">
           <div class="steps-head">
             <strong>Urutan Pertanyaan ({categoryQuestions.length})</strong>
-            <span>{activeCategory === 'RED_FLAG' ? 'Wajib Pertama' : 'Urutan di HP'}</span>
+            <span>{activeCategory === 'RED_FLAG' ? 'Wajib Pertama' : 'Urutan di Aplikasi'}</span>
           </div>
 
           <div class="steps-list">
@@ -1345,7 +1345,7 @@
               <h3>{isNewQuestion ? 'Tambah Pertanyaan Baru' : `Atur Pertanyaan: ${qLabel || 'Pilih langkah'}`}</h3>
               <p>
                 {isEditable
-                  ? 'Semua perubahan langsung terlihat di pratinjau layar HP di sebelah kanan.'
+                  ? 'Semua perubahan langsung terlihat di pratinjau aplikasi di sebelah kanan.'
                   : 'Mode tinjauan hanya baca. Klik "Mulai Mode Sunting" di atas untuk mengedit.'}
               </p>
             </div>
@@ -1469,7 +1469,7 @@
                     <p>
                       {qIsRedFlag
                         ? 'Tanda bahaya darurat selalu memakai pilihan Ya / Tidak tanpa skor keyakinan.'
-                        : 'Pilih gaya tampilan jawaban di HP dan atur persentase keyakinan tiap pilihan.'}
+                        : 'Pilih gaya tampilan jawaban di aplikasi dan atur persentase keyakinan tiap pilihan.'}
                     </p>
                   </div>
                   {#if !qIsRedFlag && isEditable}
@@ -1719,7 +1719,7 @@
                   <span class="phone-step-pill">
                     {qIsRedFlag ? 'Cek Tanda Bahaya' : `Alur ${PATHWAY_HUMAN_META[activeCategory].name}`}
                   </span>
-                  <span class="phone-preview-tag">Pratinjau HP</span>
+                  <span class="phone-preview-tag">Pratinjau Aplikasi</span>
                 </div>
                 <div class="phone-body">
                   <h4>{qPathwayQuestion.trim() || qQuestion.trim() || 'Kalimat pertanyaan akan tampil di sini.'}</h4>
@@ -1785,7 +1785,7 @@
             </label>
             {#if selectedTriage !== 'T1'}
               <label class="field">
-                <span>Jadwal Pengingat Cek Ulang di HP (Jam)</span>
+                <span>Jadwal Pengingat Cek Ulang di Aplikasi (Jam)</span>
                 <input
                   type="number"
                   min="1"
@@ -2066,7 +2066,7 @@
         <form class="card-block stack-form" onsubmit={handleSaveGuide}>
           <div class="block-head">
             <h3>{allGuides.some((g) => g.code === guideCode) ? 'Sunting Panduan Edukasi' : 'Buat Panduan Edukasi Baru'}</h3>
-            <p>Semua panduan bersifat edukatif dan non-obat (tanpa rekomendasi dosis atau merek obat). Perubahan langsung sinkron ke HP setelah diterbitkan Admin.</p>
+            <p>Semua panduan bersifat edukatif dan non-obat (tanpa rekomendasi dosis atau merek obat). Perubahan langsung sinkron ke aplikasi Android setelah diterbitkan Admin.</p>
           </div>
           <div class="grid-2">
             <label class="field">
@@ -2176,7 +2176,7 @@
           </label>
           {#if isEditable}
             <div class="form-foot">
-              <span>Tersinkron ke HP Android setelah diterbitkan Admin.</span>
+              <span>Tersinkron ke aplikasi Android setelah diterbitkan Admin.</span>
               <button type="submit" class="btn-primary sm" disabled={busy !== null}>
                 {busy === 'save-guide' ? 'Menyimpan...' : 'Simpan Panduan'}
               </button>

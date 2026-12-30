@@ -511,19 +511,45 @@ export function generateNextGuideCode(existingCodes: string[]): string {
 
 /** Menerjemahkan nama gejala mentah pada catatan dokter/jejak menjadi label bersih tanpa kode aturan atau dokumen. */
 export function cleanTechnicalCodes(text: string): string {
-  return text
+  const trimmed = text.trim();
+  if (!trimmed) return '';
+  if (/PRD\s+Healio|Basis aturan awal R01\s*[-]\s*R20/i.test(trimmed)) {
+    return 'Paket awal pertanyaan skrining dan edukasi pencernaan Screna';
+  }
+  return trimmed
+    .replace(/\bHealio\b/gi, 'Screna')
+    .replace(/\bUU\s+PDP\b/gi, 'perlindungan data pribadi')
+    .replace(/\bPRD\b/gi, 'panduan layanan')
+    .replace(/\bPGlite\b/gi, 'penyimpanan lokal')
+    .replace(/\bGUIDE_[A-Z0-9_]+\b/gi, 'panduan')
+    .replace(/\bEDU\d{2,3}\b/gi, 'panduan')
+    .replace(/\s*\[(?:YES_NO|INTENSITY_3|FREQUENCY|TEMPERATURE|BRISTOL)\]/gi, '')
+    .replace(/\b(?:YES_NO|INTENSITY_3|FREQUENCY|TEMPERATURE|BRISTOL)\b/gi, '')
+    .replace(/\b[GPFER]\d{2,3}[a-z]?\s*[-]\s*[GPFER]\d{2,3}[a-z]?\b/gi, '')
+    .replace(/\bK\d{1,2}(?:\s*\/\s*K\d{1,2})+\b/gi, '')
     .replace(/\s*\([GPFER]\d+[a-z]?\)/gi, '')
     .replace(/\s*\(K\d+\)/gi, '')
     .replace(/\s*\(Red Flag\)/gi, '')
+    .replace(/\b[GPFER]\d{2,3}[a-z]?\b/g, '')
+    .replace(/\bK\d{1,2}\b/g, '')
+    .replace(/\bCF_user\b/gi, 'bobot jawaban')
+    .replace(/\bCF_pakar\b/gi, 'bobot dokter')
     .replace(/\b(T1)\b/g, 'Gawat Darurat')
     .replace(/\b(T2)\b/g, 'Konsultasi Dokter')
     .replace(/\b(T3)\b/g, 'Perawatan Mandiri')
+    .replace(/\bDRAFT\b/g, 'draf')
+    .replace(/\bVALIDATED\b/g, 'tervalidasi')
+    .replace(/\bPUBLISHED\b/g, 'terbit')
+    .replace(/\bARCHIVED\b/g, 'arsip')
     .replace(/\bRed Flag\b/gi, 'Tanda Bahaya')
     .replace(/\bCF\b/g, 'keyakinan')
     .replace(/\b(CHEST_EPIGASTRIC)\b/g, 'Dada & Ulu Hati')
     .replace(/\b(DIARRHEA)\b/g, 'BAB Cair / Diare')
     .replace(/\b(CONSTIPATION)\b/g, 'Sulit BAB / Sembelit')
     .replace(/\b(ABDOMINAL_PAIN)\b/g, 'Nyeri Perut')
+    .replace(/\bv(\d+)\/([A-Za-z0-9_]+)\b/g, 'Versi $1')
+    .replace(/\(\s*[,;/·\s]*\)/g, '')
+    .replace(/\s+([,.;:])/g, '$1')
     .replace(/\s{2,}/g, ' ')
     .trim();
 }

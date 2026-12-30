@@ -122,7 +122,7 @@
   <div class="section-top">
     <div class="section-copy">
       <h2 id="audit-heading">Log Audit &amp; Keamanan</h2>
-      <p>Rekam jejak seluruh perubahan akun, verifikasi STR dokter, pengujian keamanan, dan rilis konten ke HP.</p>
+      <p>Rekam jejak seluruh perubahan akun, verifikasi STR dokter, pengujian keamanan, dan rilis konten ke aplikasi Android.</p>
     </div>
 
     <button type="button" class="export-btn" disabled={exporting || loading} onclick={handleExportCsv}>
@@ -186,7 +186,7 @@
             <th>Objek &amp; Keterangan</th>
             <th class="col-time">
               <button type="button" class="sort-btn" onclick={toggleSort} aria-label="Urutkan berdasarkan waktu">
-                <span>Waktu (WIB)</span>
+                <span>Waktu</span>
                 <svg class="sort-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                   <path
                     d="M5.5 6.25L8 3.75L10.5 6.25"

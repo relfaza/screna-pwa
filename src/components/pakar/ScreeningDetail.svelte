@@ -134,7 +134,7 @@
     if (opsi.jawaban) parts.push('Jawaban Gejala');
     if (opsi.jejakAturan) parts.push('Jejak Aturan');
     if (opsi.konteks) parts.push('Konteks Klinis');
-    return parts.length > 0 ? parts.join(', ') : 'Ringkasan Saja (Minimalisasi UU PDP)';
+    return parts.length > 0 ? parts.join(', ') : 'Ringkasan Saja (Privasi Terjaga)';
   }
 
   async function handleSaveNote(e: SubmitEvent) {

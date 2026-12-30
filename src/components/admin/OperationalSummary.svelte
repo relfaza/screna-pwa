@@ -74,6 +74,51 @@
     if (p === 'sedang') return 'Perlu Perhatian';
     return 'Wawasan Produk';
   }
+
+  function csvCell(val: string | number): string {
+    const s = String(val);
+    if (/[",\r\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+    return s;
+  }
+
+  function exportSummaryCsv() {
+    if (!overview) return;
+    const rows: Array<Array<string | number>> = [
+      ['Bagian', 'Metrik', 'Nilai', 'Keterangan'],
+      ['Ringkasan', 'Total Pengguna', overview.users.total, `${overview.users.anonim} pasien, ${overview.users.pakar} dokter, ${overview.users.admin} admin`],
+      ['Ringkasan', 'Skrining 7 Hari', overview.skriningDetail?.tujuhHari ?? overview.screenings.total, `${overview.screenings.today} hari ini`],
+      ['Ringkasan', 'Total Skrining Anonim', overview.screenings.total, `Rata-rata durasi ${overview.skriningDetail?.rataRataDurasiDetik ?? 0} detik`],
+      ['Ringkasan', 'Persentase Tanda Bahaya', `${overview.redFlag.percentage}%`, `${overview.redFlag.totalCases} kasus total`],
+      ['Ringkasan', 'Versi Konten Aktif', overview.tataKelola?.versiAktif ?? overview.kb?.publishedVersion ?? 1, `${overview.tataKelola?.jumlahPertanyaan ?? 0} pertanyaan, ${overview.tataKelola?.jumlahPanduanEdukasi ?? 0} panduan`],
+      ['Penanganan', 'Gawat Darurat', `${overview.triage.T1.percentage}%`, `${overview.triage.T1.count} sesi`],
+      ['Penanganan', 'Konsultasi Dokter', `${overview.triage.T2.percentage}%`, `${overview.triage.T2.count} sesi`],
+      ['Penanganan', 'Perawatan Mandiri', `${overview.triage.T3.percentage}%`, `${overview.triage.T3.count} sesi`],
+    ];
+    for (const d of overview.skriningDetail?.trenHarian14Hari ?? []) {
+      rows.push(['Tren 14 Hari', d.labelHari, d.total, `Darurat ${d.darurat}, Konsultasi ${d.konsultasi}, Mandiri ${d.mandiri}`]);
+    }
+    for (const k of overview.skriningDetail?.distribusiKeluhan ?? []) {
+      rows.push(['Keluhan Utama', k.label, k.jumlah, `${k.persen}%`]);
+    }
+    for (const dg of overview.skriningDetail?.distribusiDugaan ?? []) {
+      rows.push(['Dugaan Kondisi', dg.nama, dg.jumlah, `${dg.persen}%`]);
+    }
+    for (const age of overview.penggunaDetail?.demografiUsia ?? []) {
+      rows.push(['Demografi Usia', age.kelompok, age.jumlah, `${age.persen}%`]);
+    }
+    for (const doc of overview.performaPakar ?? []) {
+      rows.push(['Tim Dokter', doc.nama, doc.totalAktivitas, `${doc.versiDisusun} draf, ${doc.validasiSelesai} validasi (${doc.statusVerifikasi})`]);
+    }
+    const body = '\uFEFF' + rows.map((r) => r.map(csvCell).join(',')).join('\r\n');
+    const blob = new Blob([body], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `screna-ringkasan-admin-${stamp}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 </script>
 
 <section class="command-shell" aria-labelledby="admin-home-title">
@@ -83,11 +128,11 @@
       <div class="hero-pills">
         <span class="soft-pill accent">Administrator Sistem</span>
         {#if overview?.tataKelola}
-          <span class="soft-pill ok">Versi {overview.tataKelola.versiAktif} Aktif di HP</span>
+          <span class="soft-pill ok">Versi {overview.tataKelola.versiAktif} Aktif di Aplikasi</span>
         {/if}
         {#if overview?.kesehatanPlatform}
           <span class="soft-pill neutral">
-            {overview.kesehatanPlatform.modeDatabase === 'postgres' ? 'Database PostgreSQL' : 'Database Lokal PGlite'}
+            {overview.kesehatanPlatform.modeDatabase === 'postgres' ? 'Database Utama' : 'Penyimpanan Lokal'}
           </span>
         {/if}
         <span class="sync-stamp">Diperbarui {updatedLabel}</span>
@@ -102,6 +147,9 @@
     <div class="hero-actions">
       <button type="button" class="btn-glass" disabled={loading || refreshing} onclick={onRefresh}>
         {refreshing ? 'Menyegarkan...' : 'Segarkan Data'}
+      </button>
+      <button type="button" class="btn-glass" disabled={!overview} onclick={exportSummaryCsv}>
+        Ekspor Ringkasan
       </button>
       <button type="button" class="btn-glass accent" onclick={() => onNavigate('kb')}>
         Tinjau Konten Dokter
@@ -132,7 +180,7 @@
     {#if overview.tataKelola?.antreanRilis?.status === 'VALIDATED'}
       <div class="glass-banner info" role="region" aria-label="Pembaruan dokter siap terbit">
         <div class="gb-copy">
-          <strong>Pembaruan konten versi {overview.tataKelola.antreanRilis.versi} siap diterbitkan ke HP pasien</strong>
+          <strong>Pembaruan konten versi {overview.tataKelola.antreanRilis.versi} siap diterbitkan ke aplikasi pasien</strong>
           <span>
             Sudah lulus uji keamanan dan divalidasi silang oleh {overview.tataKelola.antreanRilis.validatorNama ?? 'dokter pakar lain'}.
             Tinjau perubahannya sebelum menyetujui rilis.
@@ -213,7 +261,7 @@
 
       <article class="glass-card kpi-card">
         <div class="kpi-top">
-          <span class="kpi-label">Konten Aktif di HP</span>
+          <span class="kpi-label">Konten Aktif di Aplikasi</span>
           <span class="kpi-icon ok" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none">
               <path d="M12 3.25L18.5 5.8V10.9C18.5 15.1 15.7 18.75 12 20C8.3 18.75 5.5 15.1 5.5 10.9V5.8L12 3.25Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
@@ -265,7 +313,7 @@
         <div class="panel-head">
           <div>
             <h3>Tren Skrining 14 Hari &amp; Arah Penanganan</h3>
-            <p class="panel-sub">Data agregat harian (WIB). Arahkan kursor ke batang grafik untuk rincian.</p>
+            <p class="panel-sub">Data agregat harian. Arahkan kursor ke batang grafik untuk rincian.</p>
           </div>
           <span class="meta-chip">{formatNumberId(overview.screenings.total)} total sesi</span>
         </div>
@@ -382,7 +430,7 @@
         </div>
 
         <div class="sub-block">
-          <h4>Distribusi Jenis Kelamin &amp; Versi Konten HP</h4>
+          <h4>Distribusi Jenis Kelamin &amp; Versi Konten Aplikasi</h4>
           <div class="pill-stats">
             <span class="ps">Laki-laki: <strong>{overview.penggunaDetail?.demografiGender.lakiLaki ?? 0}</strong> ({pct(overview.penggunaDetail?.demografiGender.lakiLaki ?? 0, genderTotal)}%)</span>
             <span class="ps">Perempuan: <strong>{overview.penggunaDetail?.demografiGender.perempuan ?? 0}</strong> ({pct(overview.penggunaDetail?.demografiGender.perempuan ?? 0, genderTotal)}%)</span>
@@ -591,7 +639,7 @@
             </strong>
           </div>
           <div class="mini-tile">
-            <span>Gagal Masuk 7h</span>
+            <span>Gagal Masuk (7 Hari)</span>
             <strong>{overview.kesehatanPlatform?.loginGagal7Hari ?? 0}</strong>
           </div>
         </div>

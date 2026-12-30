@@ -27,6 +27,8 @@
   let versions = $state<KbVersionMeta[]>([]);
   let publishedDetail = $state<KbVersionDetail | null>(null);
   let inspectedDetail = $state<KbVersionDetail | null>(null);
+  let inspectLoading = $state(false);
+  let inspectPanelEl = $state<HTMLElement | null>(null);
   let inspectTab = $state<'ringkasan' | 'pertanyaan' | 'logika' | 'edukasi'>('ringkasan');
   let ruleFilter = $state<'ALL' | RuleType>('ALL');
   let loading = $state(true);
@@ -111,6 +113,20 @@
       return prev.title !== g.title || prev.shortDescription !== g.shortDescription || JSON.stringify(prev.sections) !== JSON.stringify(g.sections);
     });
 
+    const basePathways = new Map((hydratedPublished.pathways ?? []).map((p) => [p.code, p]));
+    const editedPathways = (hydratedInspected.pathways ?? []).filter((p) => {
+      const prev = basePathways.get(p.code);
+      if (!prev) return true;
+      return JSON.stringify(prev.steps) !== JSON.stringify(p.steps) || JSON.stringify(prev.durationChips) !== JSON.stringify(p.durationChips) || JSON.stringify(prev.riskItemCodes) !== JSON.stringify(p.riskItemCodes);
+    });
+
+    const baseTriage = new Map(hydratedPublished.triageLevels.map((t) => [t.code, t]));
+    const editedTriage = hydratedInspected.triageLevels.filter((t) => {
+      const prev = baseTriage.get(t.code);
+      if (!prev) return true;
+      return prev.name !== t.name || prev.timeframe !== t.timeframe || prev.recommendation !== t.recommendation || JSON.stringify(prev.dontList) !== JSON.stringify(t.dontList);
+    });
+
     const totalChanges =
       newSym.length +
       editedSym.length +
@@ -119,7 +135,9 @@
       editedRules.length +
       editedDiseases.length +
       newGuides.length +
-      editedGuides.length;
+      editedGuides.length +
+      editedPathways.length +
+      editedTriage.length;
 
     return {
       newSym,
@@ -130,6 +148,8 @@
       editedDiseases,
       newGuides,
       editedGuides,
+      editedPathways,
+      editedTriage,
       totalChanges,
     };
   });
@@ -156,7 +176,7 @@
   function statusLabel(status: KbVersionMeta['status']): string {
     switch (status) {
       case 'PUBLISHED':
-        return 'Aktif di HP Pasien';
+        return 'Aktif di Aplikasi';
       case 'VALIDATED':
         return 'Siap Diterbitkan';
       case 'DRAFT':
@@ -166,11 +186,19 @@
     }
   }
 
-  async function inspectVersion(versi: number) {
+  async function inspectVersion(versi: number, shouldScroll = true) {
+    inspectLoading = true;
     try {
       inspectedDetail = await api.get<KbVersionDetail>(`/api/kb-admin/versions/${versi}`);
+      if (shouldScroll) {
+        setTimeout(() => {
+          inspectPanelEl?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 50);
+      }
     } catch (err) {
       error = errorMessage(err);
+    } finally {
+      inspectLoading = false;
     }
   }
 
@@ -193,7 +221,7 @@
         if (publishedDetail && target.versi === publishedDetail.meta.versi) {
           inspectedDetail = publishedDetail;
         } else {
-          await inspectVersion(target.versi);
+          await inspectVersion(target.versi, false);
         }
       }
     } catch (err) {
@@ -283,7 +311,7 @@
 <section class="kb-section" aria-labelledby="kb-heading">
   <header class="section-header">
     <div>
-      <h2 id="kb-heading">Persetujuan Konten &amp; Rilis ke HP</h2>
+      <h2 id="kb-heading">Persetujuan Konten &amp; Rilis Aplikasi</h2>
       <p class="section-subtitle">
         Tinjau setiap masukan dokter pada pertanyaan skrining, logika penentuan, dan panduan edukasi. Versi baru dapat
         diterbitkan ke aplikasi Android setelah lulus uji keamanan dan validasi silang dua dokter.
@@ -326,7 +354,7 @@
       </div>
       <p class="sum-meta">
         {#if !openVersion}
-          Semua pembaruan dokter sudah diterbitkan ke HP pasien.
+          Semua pembaruan dokter sudah diterbitkan ke aplikasi pasien.
         {:else if openVersion.status === 'VALIDATED'}
           Divalidasi silang oleh {openVersion.divalidasiDokter ?? 'dokter pakar lain'}. Menunggu persetujuan Admin.
         {:else}
@@ -450,8 +478,11 @@
   {/if}
 
   <!-- Panel Tinjauan Mendalam 4 Tab -->
+  {#if inspectLoading}
+    <div class="glass-card empty-card">Memuat detail versi yang dipilih...</div>
+  {/if}
   {#if inspectedDetail && hydratedInspected && humanLookup}
-    <article class="glass-card inspect-panel">
+    <article class="glass-card inspect-panel" bind:this={inspectPanelEl}>
       <div class="inspect-head">
         <div>
           <h3>Tinjauan Lengkap Versi {inspectedDetail.meta.versi}</h3>
@@ -468,6 +499,41 @@
             <strong>{inspectedDetail.meta.divalidasiDokter ?? 'Belum divalidasi'}</strong>
           </p>
         </div>
+
+        {#if inspectedDetail.meta.status === 'DRAFT' || inspectedDetail.meta.status === 'VALIDATED'}
+          <div class="card-actions">
+            <button
+              type="button"
+              class="btn-glass"
+              disabled={busyVersion === inspectedDetail.meta.versi}
+              onclick={() => inspectedDetail && handleRunRegression(inspectedDetail.meta)}
+            >
+              {busyVersion === inspectedDetail.meta.versi ? 'Menguji...' : 'Uji Keamanan'}
+            </button>
+            <button
+              type="button"
+              class="btn-glass warn"
+              disabled={busyVersion === inspectedDetail.meta.versi}
+              onclick={() => {
+                if (!inspectedDetail) return;
+                reviseTarget = inspectedDetail.meta;
+                reviseReason = inspectedDetail.meta.catatanRevisiAdmin ?? '';
+              }}
+            >
+              Minta Revisi
+            </button>
+            <button
+              type="button"
+              class="btn-primary"
+              disabled={!canPublish(inspectedDetail.meta) || busyVersion === inspectedDetail.meta.versi}
+              onclick={() => {
+                if (inspectedDetail) publishTarget = inspectedDetail.meta;
+              }}
+            >
+              Setujui &amp; Terbitkan
+            </button>
+          </div>
+        {/if}
 
         <div class="inspect-tabs" role="tablist" aria-label="Bagian tinjauan konten">
           <button
@@ -540,7 +606,7 @@
             <div class="ov-tile">
               <span>Panduan Edukasi</span>
               <strong>{hydratedInspected.educationGuides?.length ?? 0}</strong>
-              <small>Siap disinkronkan ke HP pasien</small>
+              <small>Siap disinkronkan ke aplikasi pasien</small>
             </div>
           </div>
           <p class="plain-note">
@@ -586,6 +652,18 @@
                 <div class="diff-item">
                   <strong>Panduan: {g.title}</strong>
                   <span>{g.badgeLabel} · {g.readMinutes} menit baca</span>
+                </div>
+              {/each}
+              {#each diffSummary.editedPathways as pw (pw.code)}
+                <div class="diff-item">
+                  <strong>Alur: {PATHWAY_HUMAN_META[pw.code as keyof typeof PATHWAY_HUMAN_META]?.name ?? 'Jalur keluhan'}</strong>
+                  <span>Susunan langkah atau syarat tampil diperbarui</span>
+                </div>
+              {/each}
+              {#each diffSummary.editedTriage as tr (tr.code)}
+                <div class="diff-item">
+                  <strong>Penanganan: {cleanTechnicalCodes(tr.name)}</strong>
+                  <span>{cleanTechnicalCodes(tr.timeframe)}</span>
                 </div>
               {/each}
             </div>
@@ -809,7 +887,7 @@
   >
     <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="publish-modal-title">
       <div class="modal-head">
-        <h3 id="publish-modal-title">Terbitkan Versi {publishTarget.versi} ke HP Pasien</h3>
+        <h3 id="publish-modal-title">Terbitkan Versi {publishTarget.versi} ke Aplikasi Pasien</h3>
         <button type="button" class="modal-x" aria-label="Tutup dialog" disabled={publishBusy} onclick={() => (publishTarget = null)}>
           &times;
         </button>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { errorMessage } from '../../lib/api';
   import { formatAuditWibTime } from '../../lib/adminAuditLog';
   import {
@@ -12,6 +13,7 @@
     rejectStaffStr,
     resetStaffPassword,
     updatePatientAccountStatus,
+    updateStaffAccount,
     type AdminPatientItem,
     type AdminStaffItem,
     type PatientSort,
@@ -91,6 +93,16 @@
   let formSpesialisasi = $state('');
   let formPassword = $state('');
   let formStatusVerifikasi = $state<'VERIFIED' | 'PENDING'>('VERIFIED');
+
+  // Modal Ubah Data Dokter
+  let editTarget = $state<AdminStaffItem | null>(null);
+  let editNama = $state('');
+  let editHp = $state('');
+  let editStr = $state('');
+  let editSpesialisasi = $state('');
+  let editInstansi = $state('');
+  let editBusy = $state(false);
+  let editError = $state<string | null>(null);
 
   let busyUserId = $state<number | null>(null);
   let confirmModal = $state<ConfirmModalState>(null);
@@ -188,13 +200,16 @@
     }
   }
 
+  onMount(() => {
+    void loadSummaryCounts();
+  });
+
   $effect(() => {
     const key = `${activeTab}|${staffRole}|${staffStatus}|${searchQuery.trim()}|${staffSort}`;
     if (activeTab === 'staf' && key !== lastStaffKey) {
       lastStaffKey = key;
       staffPage = 1;
       void loadStaff(1);
-      void loadSummaryCounts();
     }
   });
 
@@ -204,7 +219,6 @@
       lastPatientKey = key;
       patientPage = 1;
       void loadPatients(1);
-      void loadSummaryCounts();
     }
   });
 
@@ -386,10 +400,63 @@
     }
   }
 
+  function openEditModal(user: AdminStaffItem) {
+    editTarget = user;
+    editNama = user.nama;
+    editHp = user.noHp ?? '';
+    editStr = user.nomorStr ?? '';
+    editSpesialisasi = user.spesialisasi ?? 'Dokter Umum';
+    editInstansi = user.instansi ?? '';
+    editError = null;
+  }
+
+  function closeEditModal() {
+    if (editBusy) return;
+    editTarget = null;
+    editError = null;
+  }
+
+  async function submitEditDoctor(e: SubmitEvent) {
+    e.preventDefault();
+    if (!editTarget || editBusy) return;
+    editError = null;
+    if (editNama.trim().length < 2) {
+      editError = 'Nama lengkap dokter minimal 2 karakter.';
+      return;
+    }
+    if (editTarget.peran === 'dokter' && editStr.replace(/\D/g, '').length < 6) {
+      editError = 'Nomor STR wajib diisi (minimal 6 digit angka).';
+      return;
+    }
+    editBusy = true;
+    try {
+      const res = await updateStaffAccount(editTarget.id, {
+        nama: editNama.trim(),
+        noHp: editHp.trim() || null,
+        ...(editTarget.peran === 'dokter'
+          ? {
+              nomorStr: editStr.trim(),
+              spesialisasi: editSpesialisasi.trim() || 'Dokter Umum',
+              instansi: editInstansi.trim() || 'Puskesmas / Klinik',
+            }
+          : {}),
+      });
+      editTarget = null;
+      notice = res.message;
+      await Promise.all([loadStaff(staffPage), loadSummaryCounts()]);
+      onDataChanged?.();
+    } catch (err) {
+      editError = errorMessage(err);
+    } finally {
+      editBusy = false;
+    }
+  }
+
   function handleWindowKeydown(e: KeyboardEvent) {
     if (e.key === 'Escape') {
       if (confirmModal && !modalBusy) closeConfirm();
       if (showCreateModal && !createBusy) closeCreateModal();
+      if (editTarget && !editBusy) closeEditModal();
     }
   }
 </script>
@@ -644,6 +711,15 @@
                         <span class="self-tag">Akun Anda</span>
                       {:else}
                         <div class="action-group">
+                          {#if item.peran === 'dokter'}
+                            <button
+                              type="button"
+                              class="btn-action neutral"
+                              onclick={() => openEditModal(item)}
+                            >
+                              Ubah
+                            </button>
+                          {/if}
                           <button
                             type="button"
                             class="btn-action sky"
@@ -727,7 +803,7 @@
   {:else}
     <!-- Tab Pengguna Aplikasi Android -->
     <div class="privacy-note" role="note">
-      <strong>Perlindungan Privasi Pengguna (UU PDP)</strong>
+      <strong>Perlindungan Data Pribadi Pengguna</strong>
       <span>
         Daftar ini hanya menampilkan informasi akun non-medis untuk keperluan dukungan pengguna dan keamanan. Isi jawaban
         gejala maupun hasil skrining individu pasien tidak pernah ditampilkan kepada Admin.
@@ -975,6 +1051,64 @@
           <button type="button" class="btn-glass" disabled={createBusy} onclick={closeCreateModal}>Batal</button>
           <button type="submit" class="btn-primary" disabled={createBusy}>
             {createBusy ? 'Membuat Akun...' : 'Buat Akun Dokter'}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+{/if}
+
+<!-- Modal Ubah Data Dokter -->
+{#if editTarget}
+  <div
+    class="modal-overlay"
+    role="presentation"
+    onclick={(e) => {
+      if (e.target === e.currentTarget) closeEditModal();
+    }}
+  >
+    <div class="modal-box wide" role="dialog" aria-modal="true" aria-labelledby="edit-pakar-title">
+      <div class="modal-head">
+        <div>
+          <h3 id="edit-pakar-title">Ubah Data Dokter</h3>
+          <p class="modal-sub">Perbarui nama, kontak, nomor STR, spesialisasi, atau instansi praktik dokter.</p>
+        </div>
+        <button type="button" class="modal-x" aria-label="Tutup dialog" disabled={editBusy} onclick={closeEditModal}>
+          &times;
+        </button>
+      </div>
+
+      {#if editError}
+        <div class="toast danger" role="alert"><span>{editError}</span></div>
+      {/if}
+
+      <form class="modal-form" novalidate onsubmit={submitEditDoctor}>
+        <div class="form-grid">
+          <label class="modal-field">
+            <span>Nama Lengkap &amp; Gelar *</span>
+            <input type="text" bind:value={editNama} disabled={editBusy} />
+          </label>
+          <label class="modal-field">
+            <span>Nomor HP (Opsional)</span>
+            <input type="tel" placeholder="081234567890" bind:value={editHp} disabled={editBusy} />
+          </label>
+          <label class="modal-field">
+            <span>Nomor STR *</span>
+            <input type="text" bind:value={editStr} disabled={editBusy} />
+          </label>
+          <label class="modal-field">
+            <span>Spesialisasi</span>
+            <input type="text" bind:value={editSpesialisasi} disabled={editBusy} />
+          </label>
+        </div>
+        <label class="modal-field">
+          <span>Instansi / Fasilitas Kesehatan</span>
+          <input type="text" bind:value={editInstansi} disabled={editBusy} />
+        </label>
+        <div class="modal-actions">
+          <button type="button" class="btn-glass" disabled={editBusy} onclick={closeEditModal}>Batal</button>
+          <button type="submit" class="btn-primary" disabled={editBusy}>
+            {editBusy ? 'Menyimpan...' : 'Simpan Perubahan'}
           </button>
         </div>
       </form>
@@ -1506,6 +1640,12 @@
     background: var(--screna-accent-bg);
     border-color: var(--screna-accent-border);
     color: var(--nila-gelap);
+  }
+
+  .btn-action.neutral {
+    background: var(--screna-surface-2);
+    border-color: var(--screna-border);
+    color: var(--screna-text);
   }
 
   .btn-action.bad {

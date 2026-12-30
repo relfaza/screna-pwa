@@ -342,3 +342,9 @@ CREATE TABLE IF NOT EXISTS notifikasi (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_notifikasi_user ON notifikasi(user_id, created_at DESC);
+
+-- Pembersihan otomatis label lama pada database yang sudah terinisialisasi sebelumnya.
+UPDATE users SET nama = 'Admin Sistem Screna' WHERE nama = 'Admin Sistem Healio';
+UPDATE versi_kb
+SET catatan = 'Paket awal pertanyaan skrining dan edukasi pencernaan Screna'
+WHERE catatan LIKE '%PRD Healio%' OR catatan LIKE '%R01-R20%';

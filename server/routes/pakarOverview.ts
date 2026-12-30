@@ -10,6 +10,7 @@ import {
 } from '../../shared/clinicalLabels';
 import { MOBILE_DEFAULT_EDUCATION_GUIDES } from '../../shared/mobileEducationPreset';
 import { HttpError, requireUser, toIso } from '../lib/http';
+import { normalizeAuditActionLabel } from './adminAuditLog';
 
 export type PakarUrgencyKey = 'darurat' | 'konsultasi' | 'mandiri';
 
@@ -597,8 +598,8 @@ export const pakarOverviewRoutes = ({ db, kb }: AppContext) =>
       const aktivitasTerbaru = auditRes.rows.map((row) => ({
         id: Number(row.id),
         waktu: toIso(row.waktu),
-        aksi: cleanTechnicalCodes(row.aksi),
-        ringkasan: cleanTechnicalCodes(row.detail || row.entitas),
+        aksi: normalizeAuditActionLabel(row.aksi, pakar.peran),
+        ringkasan: cleanTechnicalCodes((row.detail || row.entitas).replace(/_/g, ' ')),
       }));
 
       return {
