@@ -32,6 +32,6 @@ const cases = [
   ...CLINICAL_VIGNETTES.map((v) => ({ id: v.id, desc: v.desc, input: v.input, clinicalExpectedTriage: v.expectedTriage })),
 ].map((c) => ({ ...c, engineOutput: expected(c.input) }));
 
-const out = { kbVersion: kb.version, generatedBy: 'healio-web/scripts/export-regression-cases.ts', cases };
+const out = { kbVersion: kb.version, generatedBy: 'screna-pwa/scripts/export-regression-cases.ts', cases };
 fs.writeFileSync(path.join(kbDir, 'regression_cases.json'), JSON.stringify(out, null, 2) + '\n');
 console.log(`Diekspor ${cases.length} kasus → kb/regression_cases.json`);

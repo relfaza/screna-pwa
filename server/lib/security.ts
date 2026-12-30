@@ -17,7 +17,7 @@ export function isProductionEnv(): boolean {
 }
 
 function configuredJwtSecret(): string {
-  return (process.env.SCRENA_JWT_SECRET || process.env.HEALIO_JWT_SECRET || '').trim();
+  return (process.env.SCRENA_JWT_SECRET || '').trim();
 }
 
 export function getJwtSecret(): string {

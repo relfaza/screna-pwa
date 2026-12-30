@@ -1,6 +1,6 @@
 {
   "kbVersion": 1,
-  "generatedBy": "healio-web/scripts/export-regression-cases.ts",
+  "generatedBy": "screna-pwa/scripts/export-regression-cases.ts",
   "cases": [
     {
       "id": "TC01",

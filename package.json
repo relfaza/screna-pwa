@@ -1,8 +1,8 @@
 {
-  "name": "healio-web",
+  "name": "screna-web",
   "version": "1.0.0",
   "type": "module",
-  "description": "Healio Fase 2 Fullstack TypeScript — Svelte + Vite + Elysia.js + Bun + PostgreSQL (+ PGlite fallback)",
+  "description": "Screna Fullstack TypeScript - Svelte + Vite + Elysia.js + Bun + PostgreSQL (+ PGlite fallback)",
   "scripts": {
     "dev:api": "bun run --watch server/index.ts",
     "dev:api:node": "tsx watch server/index.ts",
@@ -10,7 +10,7 @@
     "build": "vite build",
     "start": "bun run server/index.ts",
     "start:node": "tsx server/index.ts",
-    "test": "bun test tests/healio.test.ts",
+    "test": "bun test tests/screna.test.ts",
     "test:node": "tsx tests/run-tests.ts",
     "typecheck": "tsc --noEmit",
     "check": "svelte-check --tsconfig ./tsconfig.json",

@@ -147,7 +147,7 @@ export async function ensurePakarSetup(db: PgDatabase): Promise<void> {
         'dr. Ratna Kusuma, Sp.PD',
         'ratna@screna.id',
         '0812000009',
-        hashPassword('Healio123!'),
+        hashPassword('Screna123!'),
         'Dokumen STR buram dan nomor registrasi tidak terbaca jelas. Mohon unggah ulang dokumen STR terbaru.',
       ]
     );

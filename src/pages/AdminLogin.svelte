@@ -59,9 +59,9 @@
       (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'));
 
   const demoAccounts = [
-    { label: 'Admin Sistem', identitas: 'admin@healio.id', tag: 'Admin', tone: 'admin' },
-    { label: 'Dokter Terverifikasi, dr. Sari', identitas: 'sari@healio.id', tag: 'Terverifikasi', tone: 'verified' },
-    { label: 'Dokter Menunggu Verifikasi, dr. Hendra', identitas: 'hendra@healio.id', tag: 'Menunggu', tone: 'pending' },
+    { label: 'Admin Sistem', identitas: 'admin@screna.id', tag: 'Admin', tone: 'admin' },
+    { label: 'Dokter Terverifikasi, dr. Sari', identitas: 'sari@screna.id', tag: 'Terverifikasi', tone: 'verified' },
+    { label: 'Dokter Menunggu Verifikasi, dr. Hendra', identitas: 'hendra@screna.id', tag: 'Menunggu', tone: 'pending' },
   ];
 
   onMount(() => {
@@ -70,7 +70,7 @@
 
   function fillDemo(demoIdentitas: string) {
     identitas = demoIdentitas;
-    password = 'Healio123!';
+    password = 'Screna123!';
     identityError = null;
     passwordError = null;
     formError = null;
@@ -428,7 +428,7 @@
         <details class="demo-acc" open>
           <summary>Akun demo (lokal)</summary>
           <div class="demo-body">
-            <p class="demo-pw">Kata sandi akun demo: <code>Healio123!</code></p>
+            <p class="demo-pw">Kata sandi akun demo: <code>Screna123!</code></p>
             <div class="demo-list">
               {#each demoAccounts as account (account.identitas)}
                 <button

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { initPostgresDatabase } from './db/client';
-import { seedDatabaseIfEmpty } from './db/seed';
+import { migrateLegacyDemoAccounts, seedDatabaseIfEmpty } from './db/seed';
 import { ensurePakarSetup } from './routes/pakarAuth';
 import { KbService } from './services/kbService';
 import { createApp } from './app';
@@ -29,6 +29,7 @@ const PORT = Number(process.env.PORT) || 3000;
 const db = await initPostgresDatabase();
 await seedDatabaseIfEmpty(db);
 await ensurePakarSetup(db);
+await migrateLegacyDemoAccounts(db);
 const kb = new KbService(db);
 await kb.reload();
 

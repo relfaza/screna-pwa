@@ -1,10 +1,9 @@
 import type { UserProfile } from '../../shared/types';
 
 const TOKEN_KEY = 'screna.token';
-const LEGACY_TOKEN_KEY = 'healio.token';
 
 function readInitialToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY) ?? localStorage.getItem(LEGACY_TOKEN_KEY);
+  return localStorage.getItem(TOKEN_KEY);
 }
 
 export const session = $state<{ token: string | null; user: UserProfile | null; ready: boolean }>({
@@ -15,7 +14,6 @@ export const session = $state<{ token: string | null; user: UserProfile | null; 
 
 export function setAuth(token: string, user: UserProfile): void {
   localStorage.setItem(TOKEN_KEY, token);
-  localStorage.removeItem(LEGACY_TOKEN_KEY);
   session.token = token;
   session.user = user;
 }
@@ -26,7 +24,6 @@ export function setUser(user: UserProfile): void {
 
 export function clearAuth(): void {
   localStorage.removeItem(TOKEN_KEY);
-  localStorage.removeItem(LEGACY_TOKEN_KEY);
   session.token = null;
   session.user = null;
 }

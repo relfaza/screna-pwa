@@ -1,4 +1,4 @@
--- Skema PostgreSQL Healio Fase 2 (Dokumen PAIM)
+-- Skema PostgreSQL Screna (Dokumen PAIM)
 
 CREATE TABLE IF NOT EXISTS users (
   id SERIAL PRIMARY KEY,
@@ -348,6 +348,9 @@ UPDATE users SET nama = 'Admin Sistem Screna' WHERE nama = 'Admin Sistem Healio'
 UPDATE versi_kb
 SET catatan = 'Paket awal pertanyaan skrining dan edukasi pencernaan Screna'
 WHERE catatan LIKE '%PRD Healio%' OR catatan LIKE '%R01-R20%';
+UPDATE versi_kb
+SET disclaimer = REPLACE(disclaimer, 'Healio', 'Screna')
+WHERE disclaimer LIKE '%Healio%';
 
 -- Kolom dokumen STR dipindah ke skema agar tidak menjalankan DDL saat login Pakar.
 ALTER TABLE profil_dokter ADD COLUMN IF NOT EXISTS dokumen_str TEXT;

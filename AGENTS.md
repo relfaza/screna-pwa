@@ -38,7 +38,7 @@ Bila kode berbeda dengan PRD, itu tugas (cari atau tambahkan di `TUGAS.md`), buk
 - Jangan commit rahasia (`.env`, kunci, token). Jangan menaruh kata sandi teks asli di seed atau basis data; selalu hash.
 - Data kesehatan hanya dibagikan dengan persetujuan eksplisit. Aksi penting dicatat di log audit (UU PDP No. 27/2022).
 - Teks antarmuka berbahasa Indonesia yang mudah dipahami orang awam.
-- Nama produk adalah **Screna** (K11), juga untuk nama teknis di dokumen (`com.example.screna`, `ScrenaApi`, `ScrenaDatabase`, `ScrenaApp`, `SCRENA_*`, `@screna.id`, `SCR-`). Sampai T45 selesai, kode masih memakai nama lama: untuk mencari di kode, ganti `Screna`/`screna`/`SCRENA_`/`SCR-` dengan `Healio`/`healio`/`HEALIO_`/`HLO-`. Kelas dan berkas baru langsung memakai Screna.
+- Nama produk adalah **Screna** (K11), juga untuk nama teknis di dokumen dan kode (`com.example.screna`, `ScrenaApi`, `ScrenaDatabase`, `ScrenaApp`, `ScrenaTheme`, `SCRENA_*`, `@screna.id`, `SCR-`). Tugas rebrand T45 telah selesai di kedua repo.
 - Warna, font, dan komponen mengikuti `ui/theme/DESIGN_SYSTEM.md` di repo Android (K12: Deep Medical Cyan, Plus Jakarta Sans).
 - Jangan menghapus fitur yang dilindungi K9: validasi empat mata, kode `SCR-…`, penilaian ulang di server, cek keselamatan KB, rotasi refresh token.
 

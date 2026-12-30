@@ -1,7 +1,7 @@
 {
   "version": 1,
   "updatedAt": "2026-12-18",
-  "disclaimer": "Healio adalah alat bantu skrining awal dan edukasi, bukan pengganti pemeriksaan oleh tenaga medis. Hasil skrining bukan diagnosis. Bila Anda merasa kondisi memburuk atau ragu, segera hubungi fasilitas kesehatan terdekat atau layanan darurat 119.",
+  "disclaimer": "Screna adalah alat bantu skrining awal dan edukasi, bukan pengganti pemeriksaan oleh tenaga medis. Hasil skrining bukan diagnosis. Bila Anda merasa kondisi memburuk atau ragu, segera hubungi fasilitas kesehatan terdekat atau layanan darurat 119.",
   "triageLevels": [
     {
       "code": "T1",

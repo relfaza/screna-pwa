@@ -112,4 +112,4 @@ export function createApp(ctx: AppContext) {
     );
 }
 
-export type HealioApp = ReturnType<typeof createApp>;
+export type ScrenaApp = ReturnType<typeof createApp>;

@@ -1,4 +1,4 @@
-/** Runner Bun: `bun test tests/healio.test.ts` (memakai rangkaian yang sama dengan runner Node). */
+/** Runner Bun: `bun test tests/screna.test.ts` (memakai rangkaian yang sama dengan runner Node). */
 import { afterAll, describe, test } from 'bun:test';
 import { suites, teardown } from './suite';
 

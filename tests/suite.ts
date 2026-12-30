@@ -1,6 +1,6 @@
 /**
- * Rangkaian pengujian Healio (satu sumber kebenaran), dijalankan oleh:
- *  - Bun:  `bun test tests/healio.test.ts`
+ * Rangkaian pengujian Screna (satu sumber kebenaran), dijalankan oleh:
+ *  - Bun:  `bun test tests/screna.test.ts`
  *  - Node: `npm run test:node` (tests/run-tests.ts)
  * Database memakai PGlite in-memory sehingga tidak butuh server PostgreSQL.
  */
@@ -27,7 +27,7 @@ import type {
 import { initPostgresDatabase, type PgDatabase } from '../server/db/client';
 import { buildKnowledgeBaseFromPg, seedDatabaseIfEmpty } from '../server/db/seed';
 import { KbService } from '../server/services/kbService';
-import { createApp, type HealioApp } from '../server/app';
+import { createApp, type ScrenaApp } from '../server/app';
 import {
   CF_THRESHOLD,
   cfToPercent,
@@ -42,7 +42,6 @@ import { assertProductionSecurityConfig, resolveCorsOrigin } from '../server/lib
 import { otpDevMode } from '../server/services/authService';
 
 // Kode OTP uji tidak perlu dicetak ke konsol saat pengujian.
-process.env.HEALIO_OTP_LOG ??= '0';
 process.env.SCRENA_OTP_LOG ??= '0';
 process.env.SCRENA_DISABLE_RATE_LIMIT ??= '1';
 
@@ -64,7 +63,7 @@ export interface Suite {
 interface Fixture {
   db: PgDatabase;
   kb: KbService;
-  app: HealioApp;
+  app: ScrenaApp;
 }
 let fixturePromise: Promise<Fixture> | null = null;
 
@@ -118,7 +117,7 @@ async function api<T = any>(
   return { status: res.status, body };
 }
 
-async function login(email: string, password = 'Healio123!'): Promise<string> {
+async function login(email: string, password = 'Screna123!'): Promise<string> {
   const r = await api<AuthResponse>('POST', '/api/auth/login', { body: { email, password } });
   assert.equal(r.status, 200, `login ${email} gagal: ${JSON.stringify(r.body)}`);
   return r.body.token;
@@ -512,10 +511,10 @@ const apiSuite: Suite = {
       name: 'Masuk Android: email atau nomor HP, token akses + refresh berotasi, akun staf 403, akun nonaktif pesan generik',
       fn: async () => {
         const byPhone = await api<AuthResponse>('POST', '/api/auth/login', {
-          body: { identitas: '+62 813-000-004', password: 'Healio123!', aplikasi: 'android' },
+          body: { identitas: '+62 813-000-004', password: 'Screna123!', aplikasi: 'android' },
         });
         assert.equal(byPhone.status, 200, JSON.stringify(byPhone.body));
-        assert.equal(byPhone.body.user.email, 'dina@healio.id');
+        assert.equal(byPhone.body.user.email, 'dina@screna.id');
         assert.equal(byPhone.body.accessExpiresIn, 1800);
         const refresh1 = byPhone.body.refreshToken!;
 
@@ -529,7 +528,7 @@ const apiSuite: Suite = {
         assert.equal((await api('GET', '/api/screenings', { token: rotated.body.token })).status, 401, 'token akses ikut dicabut');
 
         const staff = await api('POST', '/api/auth/login', {
-          body: { identitas: 'sari@healio.id', password: 'Healio123!', aplikasi: 'android' },
+          body: { identitas: 'sari@screna.id', password: 'Screna123!', aplikasi: 'android' },
         });
         assert.equal(staff.status, 403);
         assert.match(staff.body.error, /portal web/);
@@ -537,7 +536,7 @@ const apiSuite: Suite = {
 
         // Keluar mencabut refresh token.
         const fresh = await api<AuthResponse>('POST', '/api/auth/login', {
-          body: { identitas: 'dina@healio.id', password: 'Healio123!', aplikasi: 'android' },
+          body: { identitas: 'dina@screna.id', password: 'Screna123!', aplikasi: 'android' },
         });
         assert.equal((await api('POST', '/api/auth/logout', { body: { refreshToken: fresh.body.refreshToken } })).status, 200);
         assert.equal((await api('POST', '/api/auth/refresh', { body: { refreshToken: fresh.body.refreshToken } })).status, 401);
@@ -618,7 +617,7 @@ const apiSuite: Suite = {
     {
       name: 'Login salah → 401 dan tercatat di log audit',
       fn: async () => {
-        const r = await api('POST', '/api/auth/login', { body: { email: 'budi@healio.id', password: 'salah12345' } });
+        const r = await api('POST', '/api/auth/login', { body: { email: 'budi@screna.id', password: 'salah12345' } });
         assert.equal(r.status, 401);
         const { db } = await fixture();
         const log = await db.query<{ n: number }>(`SELECT COUNT(*)::int AS n FROM log_audit WHERE aksi = 'LOGIN_GAGAL'`);
@@ -664,7 +663,7 @@ const apiSuite: Suite = {
       name: 'Kontrol akses: tanpa token 401, pasien lain 404, pasien ke admin 403',
       fn: async () => {
         assert.equal((await api('GET', '/api/screenings')).status, 401);
-        const budi = await login('budi@healio.id');
+        const budi = await login('budi@screna.id');
         assert.equal((await api('GET', `/api/screenings/${savedSessionId}`, { token: budi })).status, 404);
         assert.equal((await api('GET', '/api/admin/stats', { token: pasienToken })).status, 403);
         assert.equal((await api('GET', '/api/kb-admin/versions', { token: pasienToken })).status, 403);
@@ -698,7 +697,7 @@ const apiSuite: Suite = {
     {
       name: 'Dokter: kotak masuk, membuka hasil (jawaban disembunyikan), menulis catatan',
       fn: async () => {
-        const sari = await login('sari@healio.id');
+        const sari = await login('sari@screna.id');
         const inbox = await api<DoctorInboxItem[]>('GET', '/api/doctor/inbox', { token: sari });
         assert.equal(inbox.status, 200);
         assert.ok(inbox.body.some((i) => i.token === shareToken));
@@ -721,9 +720,9 @@ const apiSuite: Suite = {
     {
       name: 'Dokter belum terverifikasi ditolak; setelah verifikasi admin tetap tak bisa membuka hasil milik dokter lain',
       fn: async () => {
-        const hendra = await login('hendra@healio.id');
+        const hendra = await login('hendra@screna.id');
         assert.equal((await api('GET', '/api/doctor/inbox', { token: hendra })).status, 403);
-        const admin = await login('admin@healio.id');
+        const admin = await login('admin@screna.id');
         const pending = await api<Array<{ userId: number; status: string; nama: string }>>('GET', '/api/admin/doctors', { token: admin });
         const h = pending.body.find((d) => d.nama.includes('Hendra'))!;
         assert.equal(h.status, 'PENDING');
@@ -743,14 +742,14 @@ const apiSuite: Suite = {
       fn: async () => {
         const rev = await api<ShareInfo>('POST', `/api/shares/${shareId}/revoke`, { token: pasienToken });
         assert.equal(rev.body.status, 'DICABUT');
-        const sari = await login('sari@healio.id');
+        const sari = await login('sari@screna.id');
         assert.equal((await api('GET', `/api/doctor/shares/${shareToken}`, { token: sari })).status, 410);
       },
     },
     {
       name: 'Admin: statistik dan log audit',
       fn: async () => {
-        const admin = await login('admin@healio.id');
+        const admin = await login('admin@screna.id');
         const stats = await api('GET', '/api/admin/stats', { token: admin });
         assert.equal(stats.status, 200);
         assert.equal(stats.body.totalScreenings, 3);
@@ -763,13 +762,13 @@ const apiSuite: Suite = {
     {
       name: 'Admin mengelola akun: daftar, nonaktifkan (dengan alasan) memutus akses, aktifkan kembali',
       fn: async () => {
-        const admin = await login('admin@healio.id');
-        const budiToken = await login('budi@healio.id');
+        const admin = await login('admin@screna.id');
+        const budiToken = await login('budi@screna.id');
         assert.equal((await api('GET', '/api/admin/users', { token: budiToken })).status, 403);
 
         const list = await api<AdminUserItem[]>('GET', '/api/admin/users?peran=pasien&q=budi', { token: admin });
         assert.equal(list.status, 200);
-        const budi = list.body.find((u) => u.email === 'budi@healio.id')!;
+        const budi = list.body.find((u) => u.email === 'budi@screna.id')!;
         assert.ok(budi && budi.aktif && budi.jumlahSkrining >= 1);
 
         const me = await api<{ id: number }>('GET', '/api/auth/me', { token: admin });
@@ -778,13 +777,13 @@ const apiSuite: Suite = {
         const off = await api('POST', `/api/admin/users/${budi.id}/status`, { token: admin, body: { aktif: false, alasan: 'Uji penonaktifan' } });
         assert.equal(off.status, 200);
         assert.equal((await api('GET', '/api/auth/me', { token: budiToken })).status, 401, 'token lama langsung tidak berlaku');
-        const denied = await api('POST', '/api/auth/login', { body: { email: 'budi@healio.id', password: 'Healio123!' } });
+        const denied = await api('POST', '/api/auth/login', { body: { email: 'budi@screna.id', password: 'Screna123!' } });
         assert.equal(denied.status, 403);
         assert.match(denied.body.error, /dinonaktifkan/);
 
         const on = await api('POST', `/api/admin/users/${budi.id}/status`, { token: admin, body: { aktif: true } });
         assert.equal(on.status, 200);
-        assert.equal((await api('POST', '/api/auth/login', { body: { email: 'budi@healio.id', password: 'Healio123!' } })).status, 200);
+        assert.equal((await api('POST', '/api/auth/login', { body: { email: 'budi@screna.id', password: 'Screna123!' } })).status, 200);
         const audit = await api<Array<{ aksi: string }>>('GET', '/api/admin/audit?aksi=AKUN_', { token: admin });
         assert.deepEqual(new Set(audit.body.map((x) => x.aksi)), new Set(['AKUN_NONAKTIFKAN', 'AKUN_AKTIFKAN']));
       },
@@ -792,10 +791,10 @@ const apiSuite: Suite = {
     {
       name: 'Tata kelola KB: aturan merusak red flag diblokir uji regresi; validasi dokter & publikasi admin',
       fn: async () => {
-        const admin = await login('admin@healio.id');
-        const sari = await login('sari@healio.id');
+        const admin = await login('admin@screna.id');
+        const sari = await login('sari@screna.id');
 
-        const hendra = await login('hendra@healio.id'); // terverifikasi admin pada tes sebelumnya
+        const hendra = await login('hendra@screna.id'); // terverifikasi admin pada tes sebelumnya
 
         assert.equal(
           (await api('POST', '/api/kb-admin/versions', { token: admin, body: { catatan: 'x' } })).status,
@@ -893,9 +892,9 @@ const apiSuite: Suite = {
     {
       name: 'Pakar mengubah gejala, edukasi, triase & ambang durasi; Android menerima versi baru setelah publikasi',
       fn: async () => {
-        const admin = await login('admin@healio.id');
-        const sari = await login('sari@healio.id');
-        const hendra = await login('hendra@healio.id');
+        const admin = await login('admin@screna.id');
+        const sari = await login('sari@screna.id');
+        const hendra = await login('hendra@screna.id');
         const draft = await api('POST', '/api/kb-admin/versions', { token: hendra, body: { catatan: 'Revisi edukasi' } });
         assert.equal(draft.status, 200, JSON.stringify(draft.body));
         const v = draft.body.versi as number;
@@ -1063,11 +1062,11 @@ const apiSuite: Suite = {
     {
       name: 'Sinkronisasi Screna Android <-> Web: /api/home, clientUuid idempotent, K3 buat/reset Pakar, open-code, notifikasi, revoke-all, hapus akun',
       fn: async () => {
-        const admin = await login('admin@healio.id');
+        const admin = await login('admin@screna.id');
 
         // 1. Pasien ditolak masuk di portal web (K3)
         const patientWeb = await api('POST', '/api/auth/login', {
-          body: { identitas: 'dina@healio.id', password: 'Healio123!', aplikasi: 'web' },
+          body: { identitas: 'dina@screna.id', password: 'Screna123!', aplikasi: 'web' },
         });
         assert.equal(patientWeb.status, 403);
 
@@ -1235,10 +1234,10 @@ const apiSuite: Suite = {
     {
       name: 'Sinkronisasi Wave 2: clinicalMetadata, statistik antrean Pakar, KB v2 educationGuides CRUD, disease lanjutan & cfPakar',
       fn: async () => {
-        const admin = await login('admin@healio.id');
-        const sari = await login('sari@healio.id');
-        const hendra = await login('hendra@healio.id');
-        const budi = await login('budi@healio.id');
+        const admin = await login('admin@screna.id');
+        const sari = await login('sari@screna.id');
+        const hendra = await login('hendra@screna.id');
+        const budi = await login('budi@screna.id');
 
         // 1. Pasien mengirim skrining dengan clinicalMetadata lengkap (K4/K10/K13)
         const metaPayload = {
@@ -1453,9 +1452,9 @@ const apiSuite: Suite = {
     {
       name: 'Studio Pertanyaan Pakar -> Cek Admin -> HP Android: preset mobile K5/K13, tambah G24 + gerbang, tolak/revisi Admin, publikasi live',
       fn: async () => {
-        const admin = await login('admin@healio.id');
-        const sari = await login('sari@healio.id');
-        const hendra = await login('hendra@healio.id');
+        const admin = await login('admin@screna.id');
+        const sari = await login('sari@screna.id');
+        const hendra = await login('hendra@screna.id');
 
         const draft = await api<{ versi: number }>('POST', '/api/kb-admin/versions', {
           token: sari,
@@ -1607,9 +1606,9 @@ const apiSuite: Suite = {
     {
       name: 'Playground Pakar: gerbang lokasi nyeri (painLocations + whenNegative) dan riskItemCodes tersimpan ke live KB',
       fn: async () => {
-        const admin = await login('admin@healio.id');
-        const sari = await login('sari@healio.id');
-        const hendra = await login('hendra@healio.id');
+        const admin = await login('admin@screna.id');
+        const sari = await login('sari@screna.id');
+        const hendra = await login('hendra@screna.id');
 
         const draft = await api<{ versi: number }>('POST', '/api/kb-admin/versions', {
           token: sari,
@@ -1684,9 +1683,9 @@ const apiSuite: Suite = {
     {
       name: 'Dashboard Klinis Dokter: GET /api/pakar/overview, kontrol peran, bebas kode teknis, dan filter triase antrean',
       fn: async () => {
-        const admin = await login('admin@healio.id');
-        const budi = await login('budi@healio.id');
-        const sari = await login('sari@healio.id');
+        const admin = await login('admin@screna.id');
+        const budi = await login('budi@screna.id');
+        const sari = await login('sari@screna.id');
 
         // 1. Pasien dan admin tidak boleh mengakses Dashboard Klinis Dokter
         assert.equal((await api('GET', '/api/pakar/overview', { token: budi })).status, 403);
@@ -1811,9 +1810,9 @@ const apiSuite: Suite = {
     {
       name: 'Paritas Edukasi Web <-> Android: sync-mobile-preset mengisi 5 penyakit mendalam & 15 panduan, edit multi-bagian tersinkron ke live KB',
       fn: async () => {
-        const admin = await login('admin@healio.id');
-        const sari = await login('sari@healio.id');
-        const hendra = await login('hendra@healio.id');
+        const admin = await login('admin@screna.id');
+        const sari = await login('sari@screna.id');
+        const hendra = await login('hendra@screna.id');
 
         const draft = await api<{ versi: number }>('POST', '/api/kb-admin/versions', {
           token: sari,
@@ -1877,8 +1876,8 @@ const apiSuite: Suite = {
     {
       name: 'Admin Command Center: overview analitik lengkap, filter staf + kontribusi dokter, dan kelola akun pasien (privasi UU PDP)',
       fn: async () => {
-        const admin = await login('admin@healio.id');
-        const sari = await login('sari@healio.id');
+        const admin = await login('admin@screna.id');
+        const sari = await login('sari@screna.id');
 
         // Dokter tidak boleh mengakses endpoint Admin
         assert.equal((await api('GET', '/api/admin/overview', { token: sari })).status, 403);
@@ -1924,8 +1923,8 @@ const apiSuite: Suite = {
         assert.equal(firstP.dugaanUtama, undefined);
 
         // Penonaktifan pasien wajib alasan, mencabut sesi aktif, lalu dapat diaktifkan kembali
-        const budiToken = await login('budi@healio.id');
-        const budi = patients.body.items.find((x: any) => x.email === 'budi@healio.id');
+        const budiToken = await login('budi@screna.id');
+        const budi = patients.body.items.find((x: any) => x.email === 'budi@screna.id');
         assert.ok(budi, 'akun budi harus ada di daftar pasien');
         assert.equal(
           (await api('POST', `/api/admin/patients/${budi.id}/status`, { token: admin, body: { aktif: false } })).status,
@@ -1942,10 +1941,10 @@ const apiSuite: Suite = {
           body: { aktif: true },
         });
         assert.equal(on.status, 200);
-        assert.equal((await api('POST', '/api/auth/login', { body: { email: 'budi@healio.id', password: 'Healio123!' } })).status, 200);
+        assert.equal((await api('POST', '/api/auth/login', { body: { email: 'budi@screna.id', password: 'Screna123!' } })).status, 200);
 
         // Admin dapat memperbarui data profil dokter (PATCH /api/admin/staff/:userId), non-admin ditolak
-        const sariId = staffAktif.body.items.find((x: any) => x.email === 'sari@healio.id').id;
+        const sariId = staffAktif.body.items.find((x: any) => x.email === 'sari@screna.id').id;
         assert.equal(
           (await api('PATCH', `/api/admin/staff/${sariId}`, { token: sari, body: { instansi: 'RS Ilegal' } })).status,
           403
@@ -1970,9 +1969,9 @@ const apiSuite: Suite = {
     {
       name: 'Syarat klinis baru dari Dokter -> validasi rekan dokter -> persetujuan Admin -> aktif di aplikasi',
       fn: async () => {
-        const admin = await login('admin@healio.id');
-        const sari = await login('sari@healio.id');
-        const hendra = await login('hendra@healio.id');
+        const admin = await login('admin@screna.id');
+        const sari = await login('sari@screna.id');
+        const hendra = await login('hendra@screna.id');
 
         const draft = await api<{ versi: number }>('POST', '/api/kb-admin/versions', {
           token: sari,
@@ -2278,7 +2277,7 @@ const hybridParitySuite: Suite = {
         assert.ok(typeof res.body.cfFinal === 'number' && Math.abs(res.body.cfFinal - 0.51) < 0.01);
 
         // Pasien mengirim cfFinal palsu 0.01 -> server menilai ulang secara otoritatif
-        const budi = await login('budi@healio.id');
+        const budi = await login('budi@screna.id');
         const saved = await api<{ id: number; result: ScreeningResult }>('POST', '/api/screenings', {
           token: budi,
           body: {
@@ -2321,11 +2320,9 @@ const productionSecuritySuite: Suite = {
       fn: () => {
         const prevEnv = process.env.NODE_ENV;
         const prevSecret = process.env.SCRENA_JWT_SECRET;
-        const prevHealioSecret = process.env.HEALIO_JWT_SECRET;
         try {
           process.env.NODE_ENV = 'production';
           delete process.env.SCRENA_JWT_SECRET;
-          delete process.env.HEALIO_JWT_SECRET;
           assert.throws(() => assertProductionSecurityConfig(), /wajib diisi/i);
 
           process.env.SCRENA_JWT_SECRET = 'pendek123';
@@ -2342,8 +2339,6 @@ const productionSecuritySuite: Suite = {
           else process.env.NODE_ENV = prevEnv;
           if (prevSecret === undefined) delete process.env.SCRENA_JWT_SECRET;
           else process.env.SCRENA_JWT_SECRET = prevSecret;
-          if (prevHealioSecret === undefined) delete process.env.HEALIO_JWT_SECRET;
-          else process.env.HEALIO_JWT_SECRET = prevHealioSecret;
         }
       },
     },
@@ -2525,7 +2520,7 @@ const productionSecuritySuite: Suite = {
       name: 'GET /api/screenings/:id menyertakan tanda bahaya suplemen G21 dan /api/home menyertakan versiKbUpdatedAt',
       fn: async () => {
         const loginRes = await api<AuthResponse>('POST', '/api/auth/login', {
-          body: { identitas: 'dina@healio.id', password: 'Healio123!', aplikasi: 'android' },
+          body: { identitas: 'dina@screna.id', password: 'Screna123!', aplikasi: 'android' },
         });
         assert.equal(loginRes.status, 200);
         const token = loginRes.body.token;
@@ -2566,7 +2561,7 @@ const productionSecuritySuite: Suite = {
       name: 'PATCH /api/users/me menolak nomor HP duplikat milik akun lain dengan 409',
       fn: async () => {
         const loginRes = await api<AuthResponse>('POST', '/api/auth/login', {
-          body: { identitas: 'dina@healio.id', password: 'Healio123!', aplikasi: 'android' },
+          body: { identitas: 'dina@screna.id', password: 'Screna123!', aplikasi: 'android' },
         });
         assert.equal(loginRes.status, 200);
         const dup = await api('PATCH', '/api/users/me', {

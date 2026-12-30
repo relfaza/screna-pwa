@@ -17,7 +17,7 @@ import type {
   UserProfile,
 } from './types';
 
-/** Kontrak data REST API Healio (dipakai web Svelte & dicerminkan di klien Android). */
+/** Kontrak data REST API Screna (dipakai web Svelte & dicerminkan di klien Android). */
 
 export interface AuthResponse {
   token: string;
@@ -30,7 +30,7 @@ export interface AuthResponse {
 /** Respons langkah kirim OTP (pendaftaran / atur ulang kata sandi). */
 export interface OtpChallenge {
   ref: string;
-  /** Tujuan pengiriman yang disamarkan, mis. d***@healio.id. */
+  /** Tujuan pengiriman yang disamarkan, mis. d***@screna.id. */
   dikirimKe: string;
   kedaluwarsa: string;
   kirimUlangDetik: number;

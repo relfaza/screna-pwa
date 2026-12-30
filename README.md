@@ -1,13 +1,13 @@
-# Healio Web — Fase 2 (Fullstack TypeScript)
+# Screna Web - Fullstack TypeScript
 
 Svelte 5 + Vite · Elysia.js · Bun (atau Node.js) · PostgreSQL 16 (fallback PGlite)
 
-Healio adalah alat bantu skrining awal gangguan pencernaan, **bukan** alat diagnosis.
+Screna adalah alat bantu skrining awal gangguan pencernaan, **bukan** alat diagnosis.
 
 ## Struktur
 
 ```
-healio-web/
+screna-pwa/
 ├─ shared/            # Kode isomorfik (dipakai server, web, dan tes)
 │  ├─ forwardChainingEngine.ts   # Mesin inferensi forward chaining (CNF, prioritas, early-stop red flag)
 │  ├─ clinicalVignettes.ts       # 13 test case + 36 vinyet klinis + runRegressionSuite()
@@ -19,7 +19,7 @@ healio-web/
 │  ├─ services/       # kbService (tata kelola versi KB), sessionService
 │  └─ db/             # schema.pg.sql, client (pg | PGlite), seed
 ├─ src/               # Frontend Svelte 5 (router hash, tanpa dependensi tambahan)
-└─ tests/             # suite.ts (satu sumber) → healio.test.ts (Bun) & run-tests.ts (Node)
+└─ tests/             # suite.ts (satu sumber) → screna.test.ts (Bun) & run-tests.ts (Node)
 ```
 
 Basis pengetahuan awal dibaca dari `kb/knowledge_base.json` saat seed pertama.
@@ -41,23 +41,23 @@ npm run build
 npm start              # Bun  (atau: npm run start:node)
 ```
 
-Konfigurasi di `.env` (lihat `.env.example`): `DATABASE_URL`, `PORT`, `HEALIO_JWT_SECRET`, `PGLITE_DATA_DIR`.
-**Ganti `HEALIO_JWT_SECRET` sebelum dipakai di luar lingkungan lokal.**
+Konfigurasi di `.env` (lihat `.env.example`): `DATABASE_URL`, `PORT`, `SCRENA_JWT_SECRET`, `PGLITE_DATA_DIR`.
+**Ganti `SCRENA_JWT_SECRET` sebelum dipakai di luar lingkungan lokal.**
 
 Catatan: data PGlite dan PostgreSQL terpisah. Bila Postgres baru dinyalakan setelah sempat memakai fallback,
 server akan memakai database Postgres (di-seed ulang otomatis bila kosong).
 
 ## Akun demo (seed)
 
-Kata sandi semua akun: `Healio123!`
+Kata sandi semua akun: `Screna123!`
 
 | Email | Peran |
 |---|---|
-| dina@healio.id | Pasien (20 thn) — aplikasi Android |
-| budi@healio.id | Pasien (62 thn, kelompok rentan) — aplikasi Android |
-| sari@healio.id | Pakar (dokter terverifikasi) — web |
-| hendra@healio.id | Pakar menunggu verifikasi STR — web (verifikasi dulu lewat admin agar ada 2 pakar untuk validasi empat mata) |
-| admin@healio.id | Admin — web |
+| dina@screna.id | Pasien (20 thn) - aplikasi Android |
+| budi@screna.id | Pasien (62 thn, kelompok rentan) - aplikasi Android |
+| sari@screna.id | Pakar (dokter terverifikasi) - web |
+| hendra@screna.id | Pakar menunggu verifikasi STR - web (verifikasi dulu lewat admin agar ada 2 pakar untuk validasi empat mata) |
+| admin@screna.id | Admin - web |
 
 ## Pengujian & pemeriksaan
 
@@ -118,7 +118,7 @@ Pengembangan antarmuka web **Screna** dilakukan secara aditif tanpa mengubah hal
 ### Tahap 1: Halaman Login Admin
 - **Route Login:** `/` (halaman utama saat membuka `http://localhost:3000` atau `http://localhost:5173`) dan `#/admin/login` (`src/pages/AdminLogin.svelte`) — tampilan minimalis dengan palet Screna Teal (`#0E7C7B`, `#E6F4F3`, `#F5F7FA`), input **Email atau Nomor HP** (dengan validasi format), input **Kata Sandi** (ikon tampil/sembunyi), tombol **Masuk** (state loading), dan panel lipat **Akun demo (prototipe)** untuk pengujian cepat (Admin & Pakar). Beranda lama tetap tersedia di `#/beranda`.
 - **Endpoint & Audit:** `POST /api/admin/auth/login` & `POST /api/admin/auth/logout` (`server/routes/adminAuth.ts`) memvalidasi email/nomor HP dan kata sandi (dengan fallback otomatis di klien `src/lib/adminAuth.ts` ke `POST /api/auth/login` bila server API belum di-*restart*), lalu mencatat aktivitas login/logout ke tabel `log_audit` (`Pelaku`, `Aksi: "Login Admin"` / `"Logout Admin"`, `Entitas: "Sistem"`, `Waktu`).
-- **Kredensial uji Admin (seed):** Email `admin@healio.id` atau Nomor HP `0811000001`, kata sandi `Healio123!`.
+- **Kredensial uji Admin (seed):** Email `admin@screna.id` atau Nomor HP `0811000001`, kata sandi `Screna123!`.
 
 ### Tahap 2: Layout Utama Dashboard Admin & Ringkasan Operasional (Anonim)
 - **Route Dashboard Admin:** `#/admin/dasbor` (`src/pages/AdminDashboard.svelte`, terproteksi khusus sesi `admin`) menggantikan placeholder Tahap 1 dengan layout web desktop Screna:
@@ -176,7 +176,7 @@ Pengembangan antarmuka web **Screna** dilakukan secara aditif tanpa mengubah hal
   - `PUT/POST /api/pakar/clinical-content/:code/draft` — menyimpan draf lokal berstatus `Draf` tanpa mengirim ke Admin.
   - `POST /api/pakar/clinical-content/:code/submit` — memvalidasi kelengkapan aturan dan field klinis, mengubah status menjadi `Tervalidasi`, langsung menyinkronkan ke tabel `rilis_kondisi_kb` milik **Basis Pengetahuan Admin** (sehingga tombol **Publikasikan Versi** aktif di Dashboard Admin), serta mencatat `"Mengirim Draf untuk Publikasi"` ke `log_audit`.
 - **Endpoint (`server/routes/pakarAuth.ts`):** `POST /api/pakar/auth/login`, `/register`, `/resubmit-str`, `/forgot-password`, `/reset-password`, dan `/logout` dengan pencatatan `log_audit`.
-- **Akun uji Pakar (3 status STR, sandi `Healio123!`):**
-  - Terverifikasi: `sari@healio.id` (`0812000002`)
-  - Pending: `hendra@healio.id` (`0812000003`)
+- **Akun uji Pakar (3 status STR, sandi `Screna123!`):**
+  - Terverifikasi: `sari@screna.id` (`0812000002`)
+  - Pending: `hendra@screna.id` (`0812000003`)
   - Ditolak: `ratna@screna.id` (`0812000009`)

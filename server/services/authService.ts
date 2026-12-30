@@ -23,8 +23,7 @@ export const OTP_MAX_ATTEMPTS = 5;
 export function otpDevMode(): boolean {
   return (
     process.env.NODE_ENV !== 'production' &&
-    process.env.SCRENA_OTP_DEV !== '0' &&
-    process.env.HEALIO_OTP_DEV !== '0'
+    process.env.SCRENA_OTP_DEV !== '0'
   );
 }
 
@@ -272,8 +271,7 @@ const otpHash = (ref: string, kode: string) => secretHash(`otp:${ref}:${kode}`);
 function deliverOtp(purpose: OtpPurpose, to: string, kode: string): void {
   if (
     otpDevMode() &&
-    process.env.SCRENA_OTP_LOG !== '0' &&
-    process.env.HEALIO_OTP_LOG !== '0'
+    process.env.SCRENA_OTP_LOG !== '0'
   ) {
     console.info(`[OTP ${purpose}] ${to}: ${kode} (berlaku ${OTP_MINUTES} menit)`);
   }

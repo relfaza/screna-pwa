@@ -25,7 +25,7 @@ import type {
   TriageInfo,
 } from '../../shared/types';
 import type { ScreeningClinicalMetadata } from '../../shared/api';
-import { generateShareToken, hashPassword, writeAuditLog } from '../lib/auth';
+import { generateShareToken, hashPassword, verifyPassword, writeAuditLog } from '../lib/auth';
 import { isProductionEnv } from '../lib/security';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -252,12 +252,12 @@ export async function seedDatabaseIfEmpty(db: PgDatabase): Promise<void> {
     let budiId: number | null = null;
 
     if (seedDemoData) {
-      const pwHash = hashPassword('Healio123!');
-      adminId = await insertUser('Admin Sistem Screna', 'admin@healio.id', '0811000001', 'admin', 1995, false, pwHash);
-      drSariId = await insertUser('dr. Sari Rahmawati', 'sari@healio.id', '0812000002', 'dokter', 1989, false, pwHash);
-      const drHendraId = await insertUser('dr. Hendra Pratama, Sp.PD', 'hendra@healio.id', '0812000003', 'dokter', 1984, false, pwHash);
-      dinaId = await insertUser('Dina Maharani', 'dina@healio.id', '0813000004', 'pasien', 2006, false, pwHash);
-      budiId = await insertUser('Pak Budi Santoso', 'budi@healio.id', '0813000005', 'pasien', 1964, true, pwHash);
+      const pwHash = hashPassword('Screna123!');
+      adminId = await insertUser('Admin Sistem Screna', 'admin@screna.id', '0811000001', 'admin', 1995, false, pwHash);
+      drSariId = await insertUser('dr. Sari Rahmawati', 'sari@screna.id', '0812000002', 'dokter', 1989, false, pwHash);
+      const drHendraId = await insertUser('dr. Hendra Pratama, Sp.PD', 'hendra@screna.id', '0812000003', 'dokter', 1984, false, pwHash);
+      dinaId = await insertUser('Dina Maharani', 'dina@screna.id', '0813000004', 'pasien', 2006, false, pwHash);
+      budiId = await insertUser('Pak Budi Santoso', 'budi@screna.id', '0813000005', 'pasien', 1964, true, pwHash);
 
       await tx.query(
         `INSERT INTO profil_dokter (user_id, nomor_str, spesialisasi, instansi, status_verifikasi, verified_by, verified_at)
@@ -678,4 +678,48 @@ export async function buildKnowledgeBaseFromPg(
     out.pathways = vRow.jalur_skrining;
   }
   return out;
+}
+
+const LEGACY_DEMO_EMAIL_MAP: ReadonlyArray<readonly [string, string]> = [
+  ['admin@healio.id', 'admin@screna.id'],
+  ['sari@healio.id', 'sari@screna.id'],
+  ['hendra@healio.id', 'hendra@screna.id'],
+  ['dina@healio.id', 'dina@screna.id'],
+  ['budi@healio.id', 'budi@screna.id'],
+];
+
+/**
+ * Migrasi aman database pengembangan lokal dari akun demo lama (@healio.id / Healio123!)
+ * ke akun demo resmi Screna (@screna.id / Screna123!). Tidak pernah berjalan di produksi.
+ */
+export async function migrateLegacyDemoAccounts(db: PgDatabase): Promise<void> {
+  if (isProductionEnv()) return;
+  for (const [oldEmail, newEmail] of LEGACY_DEMO_EMAIL_MAP) {
+    const oldRow = await db.query<{ id: number; password_hash: string }>(
+      'SELECT id, password_hash FROM users WHERE email = $1 LIMIT 1',
+      [oldEmail]
+    );
+    const user = oldRow.rows[0];
+    if (!user) continue;
+    const targetExists = await db.query('SELECT 1 FROM users WHERE email = $1 LIMIT 1', [newEmail]);
+    if (targetExists.rows.length > 0) continue;
+    const nextHash = verifyPassword('Healio123!', user.password_hash)
+      ? hashPassword('Screna123!')
+      : user.password_hash;
+    await db.query('UPDATE users SET email = $2, password_hash = $3 WHERE id = $1', [
+      user.id,
+      newEmail,
+      nextHash,
+    ]);
+  }
+  const ratna = await db.query<{ id: number; password_hash: string }>(
+    'SELECT id, password_hash FROM users WHERE email = $1 LIMIT 1',
+    ['ratna@screna.id']
+  );
+  if (ratna.rows[0] && verifyPassword('Healio123!', ratna.rows[0].password_hash)) {
+    await db.query('UPDATE users SET password_hash = $2 WHERE id = $1', [
+      ratna.rows[0].id,
+      hashPassword('Screna123!'),
+    ]);
+  }
 }

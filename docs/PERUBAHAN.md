@@ -17,6 +17,20 @@ Perlu disalin ke laporan Word:
 
 ---
 
+## Versi dokumen: 2026-12-30.3
+Oleh: agen Antigravity atas permintaan Farrel
+Repo kode terkait: screna-mobile-app@main, screna-pwa@main
+Berubah:
+- `TUGAS.md`: tandai **T45** selesai setelah rebrand penuh `Healio` menjadi `Screna` di kedua repo (`com.example.screna`, `ScrenaApplication`, `ScrenaApp`, `ScrenaApi`, `ScrenaClient`, `ScrenaDatabase`, `ScrenaDaos`, `ScrenaEntities`, `ScrenaTheme`, `screna-web`, `docker-compose.yml`, `tests/screna.test.ts`, `SCRENA_*`, `@screna.id` / `Screna123!`, serta migrasi otomatis akun demo lokal).
+- `KEPUTUSAN.md`: perbarui **K11** (hapus catatan pemetaan nama lama sementara karena T45 telah tuntas).
+- `kb/*.json`: bersihkan teks `Healio` pada `disclaimer` (`knowledge_base.json`), `notes` (`version.json`), dan `generatedBy` (`regression_cases.json`), identik di kedua repo.
+- `AGENTS.md`: hapus catatan pemetaan nama lama di kedua repo.
+Perlu disalin ke laporan Word:
+- [ ] PAIM: pastikan seluruh cuplikan nama paket, API, akun demo, dan skrip memakai `Screna`, `com.example.screna`, `@screna.id`, dan `SCRENA_*`.
+- [ ] PAB: perbarui tabel nama kelas dan paket menjadi `com.example.screna`, `ScrenaApplication`, `ScrenaApp`, `ScrenaApi`, `ScrenaDatabase`, `ScrenaDaos`, `ScrenaEntities`.
+
+---
+
 ## Versi dokumen: 2026-12-30.2
 Oleh: agen Antigravity atas permintaan Farrel
 Repo kode terkait: screna-mobile-app@main, screna-pwa@main

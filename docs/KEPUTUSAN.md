@@ -61,9 +61,8 @@ Atas masukan dosen pembimbing, skrining memakai jalur pertanyaan per keluhan dan
 - P06 alergi/intoleransi makanan belum ditambahkan; menunggu validasi dokter (T43).
 Dampak: diagram Core Screening digambar ulang (T42); KB, mesin, UI, dan DB menyusul (T34–T41).
 
-**K11 · 2026-12-21 · Berlaku**
-Nama produk adalah **Screna** di dokumen, antarmuka, dan kode. Semua dokumen di `docs/` sudah memakai Screna, termasuk nama teknis: paket `com.example.screna`, `ScrenaApplication`, `ScrenaApp`, `ScrenaApi`, `ScrenaDatabase`, email demo `@screna.id` dengan sandi lokal `Screna123!`, variabel lingkungan `SCRENA_*`, dan kode berbagi `SCR-…`.
-Kode di kedua repo masih memakai nama produk lama sampai T45 selesai. Selama itu, untuk mencari di kode: ganti `Screna`/`screna`/`SCRENA_`/`SCR-` di nama dokumen dengan `Healio`/`healio`/`HEALIO_`/`HLO-`.
+**K11 · 2026-12-21 · Berlaku (T45 selesai 2026-12-30)**
+Nama produk adalah **Screna** di dokumen, antarmuka, dan kode. Seluruh dokumen di `docs/` dan kode di kedua repo sudah memakai Screna, termasuk nama teknis: paket `com.example.screna`, `ScrenaApplication`, `ScrenaApp`, `ScrenaApi`, `ScrenaDatabase`, `ScrenaDaos`, `ScrenaEntities`, `ScrenaTheme`, email demo `@screna.id` dengan sandi lokal `Screna123!`, variabel lingkungan `SCRENA_*`, `screna-web`, `tests/screna.test.ts`, dan kode berbagi `SCR-…`.
 
 **K12 · 2026-12-21 · Diganti oleh K15**
 Design system mengikuti kode (PR #9 `fitur/ui-redesign-cyan`, `ui/theme/DESIGN_SYSTEM.md`): Deep Medical Cyan (#08829F terang, #22D3EE gelap, gradien #0E7490 → #0891B2), font Plus Jakarta Sans, tema gelap, `ScrenaTheme`. Warna triase: T1 #C62828, T2 #B45309, T3 #047857. Rancangan teal dan Inter/Poppins di dokumen lama tidak berlaku. (Palet warna resmi diperbarui menjadi Sky Medical Blue + Obsidian Ink pada K15; tipografi Plus Jakarta Sans dan warna triase tetap dipertahankan.)
