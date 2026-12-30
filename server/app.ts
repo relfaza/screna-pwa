@@ -13,6 +13,7 @@ import { adminOverviewRoutes } from './routes/adminOverview';
 import { adminUsersRoutes } from './routes/adminUsers';
 import { adminAuditLogRoutes } from './routes/adminAuditLog';
 import { pakarAuthRoutes } from './routes/pakarAuth';
+import { pakarOverviewRoutes } from './routes/pakarOverview';
 import { pakarSummariesRoutes } from './routes/pakarSummaries';
 import { kbRoutes } from './routes/kb';
 
@@ -62,6 +63,7 @@ export function createApp(ctx: AppContext) {
     .use(adminUsersRoutes(ctx))
     .use(adminAuditLogRoutes(ctx))
     .use(pakarAuthRoutes(ctx))
+    .use(pakarOverviewRoutes(ctx))
     .use(pakarSummariesRoutes(ctx))
     .get('/api/*', ({ set }) => {
       set.status = 404;

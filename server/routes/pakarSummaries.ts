@@ -3,6 +3,7 @@ import type { AppContext } from '../context';
 import type { PgDatabase } from '../db/client';
 import type { ScreeningClinicalMetadata, ShareOptions } from '../../shared/api';
 import type { TriageCode } from '../../shared/types';
+import { cleanTechnicalCodes, complaintHumanLabel } from '../../shared/clinicalLabels';
 import { writeAuditLog } from '../lib/auth';
 import { badRequest, clientIp, HttpError, notFound, parseIntParam, requireUser, toIso, toIsoOrNull } from '../lib/http';
 import { createNotification } from '../services/notificationService';
@@ -14,6 +15,7 @@ export interface PakarSymptomAnswer {
   label: string;
   jawaban: string;
   isRedFlag?: boolean;
+  isPositif?: boolean;
 }
 
 export interface PakarRuleTrace {
@@ -40,6 +42,9 @@ export interface PakarSummaryItem {
   alasanKedaluwarsa: 'expired' | 'revoked' | null;
   kedaluwarsa: string;
   jumlahDibuka: number;
+  kelompokRentan?: boolean;
+  adaTandaBahaya?: boolean;
+  menungguMenit?: number;
 }
 
 export interface PakarSummaryDetail extends PakarSummaryItem {
@@ -67,6 +72,8 @@ export interface PakarSummaryStats {
   totalAktif: number;
   baruCount: number;
   t1BaruCount: number;
+  t2BaruCount?: number;
+  t3BaruCount?: number;
   ditinjauCount: number;
 }
 
@@ -150,12 +157,14 @@ function mapSummaryItem(r: RealShareRow, ruleCodes: string[]): PakarSummaryItem 
   const diffMs = expMs - now;
   const remainingDays = isRevoked || diffMs <= 0 ? 0 : Math.ceil(diffMs / (24 * 60 * 60 * 1000));
   const isExpired = isRevoked || remainingDays <= 0;
+  const menungguMenit = Math.max(
+    0,
+    Math.round((now - new Date(r.persetujuan_waktu).getTime()) / 60000)
+  );
   const dugaanLabel = r.dugaan_nama
-    ? r.dugaan_utama
-      ? `${r.dugaan_nama} (${r.dugaan_utama})`
-      : r.dugaan_nama
+    ? cleanTechnicalCodes(r.dugaan_nama)
     : r.is_red_flag
-      ? 'Tanda Bahaya Darurat (Red Flag)'
+      ? 'Tanda Bahaya Darurat'
       : 'Tidak spesifik (Pemantauan)';
 
   return {
@@ -164,7 +173,7 @@ function mapSummaryItem(r: RealShareRow, ruleCodes: string[]): PakarSummaryItem 
     pasienNama: r.pasien_nama,
     usiaTahun: ageFromBirthYear(r.pasien_tahun_lahir),
     tanggal: toIso(r.sesi_created_at),
-    keluhanUtama: r.keluhan_utama,
+    keluhanUtama: complaintHumanLabel(r.keluhan_utama),
     kodeTriase: r.kode_triase,
     labelTriase: r.triase_nama,
     dugaanUtama: dugaanLabel,
@@ -175,6 +184,9 @@ function mapSummaryItem(r: RealShareRow, ruleCodes: string[]): PakarSummaryItem 
     alasanKedaluwarsa: isRevoked ? 'revoked' : remainingDays <= 0 ? 'expired' : null,
     kedaluwarsa: toIso(r.kedaluwarsa),
     jumlahDibuka: Number(r.jumlah_dibuka ?? 0),
+    kelompokRentan: Boolean(r.kelompok_rentan),
+    adaTandaBahaya: Boolean(r.is_red_flag),
+    menungguMenit,
   };
 }
 
@@ -223,12 +235,16 @@ async function buildDetailFromRow(db: PgDatabase, r: RealShareRow): Promise<Paka
     jamMakanTerakhir: opts.konteks ? r.jam_makan_terakhir ?? null : null,
     cfDugaanAkhir: r.cf_dugaan_akhir !== null && r.cf_dugaan_akhir !== undefined ? Number(r.cf_dugaan_akhir) : null,
     metadataKlinis: opts.konteks ? r.metadata_klinis ?? null : null,
-    jawabanGejala: answersRes.rows.map((a) => ({
-      kode: a.kode_gejala,
-      label: a.label,
-      jawaban: a.jawaban ? 'Ya' : 'Tidak',
-      isRedFlag: Boolean(a.is_red_flag),
-    })),
+    jawabanGejala: answersRes.rows.map((a) => {
+      const richLabel = r.metadata_klinis?.rawAnswers?.[a.kode_gejala]?.label;
+      return {
+        kode: a.kode_gejala,
+        label: cleanTechnicalCodes(a.label),
+        jawaban: richLabel ? cleanTechnicalCodes(richLabel) : a.jawaban ? 'Ya' : 'Tidak',
+        isRedFlag: Boolean(a.is_red_flag),
+        isPositif: Boolean(a.jawaban),
+      };
+    }),
     faktaKontekstual: opts.konteks
       ? {
           durasiHari,
@@ -331,6 +347,7 @@ export const pakarSummariesRoutes = ({ db }: AppContext) => {
       const pakar = await requireVerifiedPakar(db, headers);
 
       const statusParam = typeof query.status === 'string' ? query.status.trim() : 'semua';
+      const triageParam = typeof query.triage === 'string' ? query.triage.trim().toUpperCase() : 'SEMUA';
       const q = typeof query.q === 'string' ? query.q.trim().toLowerCase() : '';
       const sortAsc = String(query.sort ?? 'tanggal_desc').toLowerCase() === 'tanggal_asc';
       const pageSize = Math.max(1, Math.min(50, Number(query.pageSize) || 6));
@@ -367,12 +384,18 @@ export const pakarSummariesRoutes = ({ db }: AppContext) => {
         totalAktif: activeItems.length,
         baruCount: activeItems.filter((item) => item.status === 'Baru').length,
         t1BaruCount: activeItems.filter((item) => item.status === 'Baru' && item.kodeTriase === 'T1').length,
+        t2BaruCount: activeItems.filter((item) => item.status === 'Baru' && item.kodeTriase === 'T2').length,
+        t3BaruCount: activeItems.filter((item) => item.status === 'Baru' && item.kodeTriase === 'T3').length,
         ditinjauCount: activeItems.filter((item) => item.status === 'Ditinjau').length,
       };
       let items = allItems;
 
       if (statusParam === 'Baru' || statusParam === 'Ditinjau') {
         items = items.filter((item) => item.status === statusParam);
+      }
+
+      if (triageParam === 'T1' || triageParam === 'T2' || triageParam === 'T3') {
+        items = items.filter((item) => item.kodeTriase === triageParam);
       }
 
       if (q) {

@@ -460,6 +460,25 @@ export const authRoutes = ({ db }: AppContext) =>
             ? body.riwayatAlergi?.trim().slice(0, 400) || null
             : user.riwayatAlergi ?? null;
 
+        let spesialisasiUpdate: string | null = null;
+        let instansiUpdate: string | null = null;
+        if (user.peran === 'dokter') {
+          if (body.spesialisasi !== undefined && body.spesialisasi !== null) {
+            const sp = body.spesialisasi.trim();
+            if (sp.length < 2 || sp.length > 100) {
+              throw badRequest('Spesialisasi harus diisi antara 2 sampai 100 karakter.');
+            }
+            spesialisasiUpdate = sp;
+          }
+          if (body.instansi !== undefined && body.instansi !== null) {
+            const inst = body.instansi.trim();
+            if (inst.length < 2 || inst.length > 120) {
+              throw badRequest('Instansi atau fasilitas kesehatan harus diisi antara 2 sampai 120 karakter.');
+            }
+            instansiUpdate = inst;
+          }
+        }
+
         await db.query(
           `UPDATE users
            SET nama = $2, no_hp = $3, tahun_lahir = $4, tanggal_lahir = $5, jenis_kelamin = $6,
@@ -477,6 +496,15 @@ export const authRoutes = ({ db }: AppContext) =>
             riwayatAlergi,
           ]
         );
+        if (user.peran === 'dokter' && (spesialisasiUpdate !== null || instansiUpdate !== null)) {
+          await db.query(
+            `UPDATE profil_dokter
+             SET spesialisasi = COALESCE($2, spesialisasi),
+                 instansi = COALESCE($3, instansi)
+             WHERE user_id = $1`,
+            [user.id, spesialisasiUpdate, instansiUpdate]
+          );
+        }
         await writeAuditLog(db, {
           userId: user.id,
           peran: user.peran,
@@ -498,6 +526,8 @@ export const authRoutes = ({ db }: AppContext) =>
           kelompokRentanManual: t.Optional(t.Boolean()),
           pengingatAktif: t.Optional(t.Boolean()),
           riwayatAlergi: t.Optional(t.Union([t.String(), t.Null()])),
+          spesialisasi: t.Optional(t.Union([t.String(), t.Null()])),
+          instansi: t.Optional(t.Union([t.String(), t.Null()])),
         }),
       }
     )

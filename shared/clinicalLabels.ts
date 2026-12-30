@@ -20,8 +20,8 @@ import {
 } from './mobileScreeningPreset';
 
 /**
- * Kosakata klinis berbahasa Indonesia yang ramah manusia untuk seluruh UI Playground Pakar.
- * Kode internal (seperti G01, P01, R01, F01, E01, T1) tetap dipakai di API/DB tetapi tidak ditampilkan ke pengguna.
+ * Kosakata klinis berbahasa Indonesia yang ramah manusia untuk seluruh UI Manajemen Skrining Klinis.
+ * Kode internal tetap dipakai di API/DB tetapi tidak ditampilkan ke pengguna.
  */
 
 export const TRIAGE_HUMAN_LABEL: Record<TriageCode, string> = {
@@ -89,10 +89,25 @@ export const ANSWER_TYPE_HUMAN: Record<AnswerTypeCode, { label: string; short: s
 
 export const PAIN_LOCATION_HUMAN: Record<string, { label: string; hint: string }> = {
   EPIGASTRIC: { label: 'Ulu hati (atas tengah)', hint: 'Tepat di bawah tulang dada' },
+  EPIGASTRIUM: { label: 'Ulu hati (atas tengah)', hint: 'Tepat di bawah tulang dada' },
   UMBILICAL: { label: 'Sekitar pusar', hint: 'Bagian tengah perut' },
   RLQ: { label: 'Perut kanan bawah', hint: 'Antara pusar dan pinggul kanan' },
+  LOWER_RIGHT: { label: 'Perut kanan bawah', hint: 'Antara pusar dan pinggul kanan' },
   LLQ: { label: 'Perut kiri bawah', hint: 'Antara pusar dan pinggul kiri' },
   DIFFUSE: { label: 'Menyebar / seluruh perut', hint: 'Terasa di beberapa bagian sekaligus' },
+  GENERAL_ABDOMEN: { label: 'Menyebar / seluruh perut', hint: 'Terasa di beberapa bagian sekaligus' },
+  GENERAL: { label: 'Menyebar / seluruh perut', hint: 'Terasa di beberapa bagian sekaligus' },
+  LOWER_ABDOMEN: { label: 'Perut bagian bawah', hint: 'Area di bawah pusar' },
+  CHEST: { label: 'Dada bagian tengah', hint: 'Belakang tulang dada' },
+  UMBILICAL_TO_RLQ: { label: 'Pusar berpindah ke kanan bawah', hint: 'Berawal dari tengah lalu ke kanan bawah' },
+};
+
+export const COMPLAINT_HUMAN_LABEL: Record<string, string> = {
+  CHEST_EPIGASTRIC: 'Dada & Ulu Hati',
+  DIARRHEA: 'BAB Cair / Diare',
+  CONSTIPATION: 'Sulit BAB / Sembelit',
+  ABDOMINAL_PAIN: 'Nyeri Perut',
+  RED_FLAG: 'Tanda Bahaya Darurat',
 };
 
 export const PAIN_REGION_OPTIONS: Array<{ value: string; label: string }> = [
@@ -184,8 +199,35 @@ export function triageHumanLabel(code: string): string {
 }
 
 export function painLocationHumanLabel(code: string): string {
-  const clean = code.trim().toUpperCase();
-  return PAIN_LOCATION_HUMAN[clean]?.label ?? code;
+  const clean = code.trim().toUpperCase().replace(/\s+/g, '_');
+  return PAIN_LOCATION_HUMAN[clean]?.label ?? cleanTechnicalCodes(code);
+}
+
+export function complaintHumanLabel(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return 'Keluhan pencernaan';
+  const key = trimmed.toUpperCase().replace(/\s+/g, '_');
+  if (COMPLAINT_HUMAN_LABEL[key]) return COMPLAINT_HUMAN_LABEL[key];
+  const lower = trimmed.toLowerCase();
+  if (lower.includes('dada') || lower.includes('ulu hati')) return 'Dada & Ulu Hati';
+  if (lower.includes('diare') || lower.includes('bab cair')) return 'BAB Cair / Diare';
+  if (lower.includes('sembelit') || lower.includes('sulit bab') || lower.includes('konstipasi')) return 'Sulit BAB / Sembelit';
+  if (lower.includes('nyeri perut') || lower.includes('sakit perut')) return 'Nyeri Perut';
+  return cleanTechnicalCodes(trimmed);
+}
+
+export function formatWaitDuration(minutes: number): string {
+  if (!Number.isFinite(minutes) || minutes < 1) return 'Baru saja';
+  const total = Math.round(minutes);
+  if (total < 60) return `${total} menit`;
+  if (total < 1440) {
+    const hours = Math.floor(total / 60);
+    const mins = total % 60;
+    return mins > 0 ? `${hours} jam ${mins} mnt` : `${hours} jam`;
+  }
+  const days = Math.floor(total / 1440);
+  const hours = Math.floor((total % 1440) / 60);
+  return hours > 0 ? `${days} hari ${hours} jam` : `${days} hari`;
 }
 
 export function resolveAnswerTypeCode(s: SymptomInfo): AnswerTypeCode {
@@ -197,7 +239,7 @@ export function resolveAnswerTypeCode(s: SymptomInfo): AnswerTypeCode {
 
 /**
  * Menggabungkan detail versi dari server dengan bank pertanyaan lengkap Mobile saat versi masih v1 lama,
- * sehingga tampilan Playground Pakar selalu 100% selaras dengan aplikasi Android sejak detik pertama dibuka.
+ * sehingga tampilan Manajemen Skrining selalu 100% selaras dengan aplikasi Android sejak detik pertama dibuka.
  */
 export function hydrateEffectiveKb(detail: KbVersionDetail): {
   kb: KnowledgeBase;
@@ -411,13 +453,21 @@ export function generateNextGuideCode(existingCodes: string[]): string {
   return `EDU${String(max + 1).padStart(2, '0')}`;
 }
 
-/** Menerjemahkan nama gejala mentah pada catatan dokter/jejak menjadi label bersih tanpa kode aturan. */
+/** Menerjemahkan nama gejala mentah pada catatan dokter/jejak menjadi label bersih tanpa kode aturan atau dokumen. */
 export function cleanTechnicalCodes(text: string): string {
   return text
+    .replace(/\s*\([GPFER]\d+[a-z]?\)/gi, '')
+    .replace(/\s*\(K\d+\)/gi, '')
+    .replace(/\s*\(Red Flag\)/gi, '')
     .replace(/\b(T1)\b/g, 'Gawat Darurat')
     .replace(/\b(T2)\b/g, 'Konsultasi Dokter')
     .replace(/\b(T3)\b/g, 'Perawatan Mandiri')
-    .replace(/\s*\(K\d+\)/gi, '')
-    .replace(/\s*\(R\d+[a-z]?\)/gi, '')
+    .replace(/\bRed Flag\b/gi, 'Tanda Bahaya')
+    .replace(/\bCF\b/g, 'keyakinan')
+    .replace(/\b(CHEST_EPIGASTRIC)\b/g, 'Dada & Ulu Hati')
+    .replace(/\b(DIARRHEA)\b/g, 'BAB Cair / Diare')
+    .replace(/\b(CONSTIPATION)\b/g, 'Sulit BAB / Sembelit')
+    .replace(/\b(ABDOMINAL_PAIN)\b/g, 'Nyeri Perut')
+    .replace(/\s{2,}/g, ' ')
     .trim();
 }
