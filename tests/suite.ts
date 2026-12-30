@@ -1437,6 +1437,237 @@ const apiSuite: Suite = {
       },
     },
     {
+      name: 'Studio Pertanyaan Pakar -> Cek Admin -> HP Android: preset mobile K5/K13, tambah G24 + gerbang, tolak/revisi Admin, publikasi live',
+      fn: async () => {
+        const admin = await login('admin@healio.id');
+        const sari = await login('sari@healio.id');
+        const hendra = await login('hendra@healio.id');
+
+        const draft = await api<{ versi: number }>('POST', '/api/kb-admin/versions', {
+          token: sari,
+          body: { catatan: 'Studio Pertanyaan K5/K13 + tambah G24' },
+        });
+        assert.equal(draft.status, 200, JSON.stringify(draft.body));
+        const v = draft.body.versi;
+        const base = `/api/kb-admin/versions/${v}`;
+
+        // 1. Sinkronkan preset Mobile K5/K13 (G01-G23, R02b-R02d, 4 jalur adaptif, bobot CF)
+        const synced = await api<KbVersionDetail>('POST', `${base}/sync-mobile-preset`, { token: sari });
+        assert.equal(synced.status, 200, JSON.stringify(synced.body));
+        assert.ok(synced.body.symptoms.some((s) => s.code === 'G21'));
+        assert.ok(synced.body.symptoms.some((s) => s.code === 'G22' && s.femaleReproductiveOnly === true));
+        assert.ok(synced.body.symptoms.some((s) => s.code === 'G23'));
+        assert.equal(synced.body.symptoms.find((s) => s.code === 'G01')?.answerType, 'FREQUENCY');
+        assert.equal(synced.body.symptoms.find((s) => s.code === 'G13')?.answerType, 'BRISTOL');
+        assert.equal(synced.body.pathways?.length, 4);
+        assert.equal(synced.body.rules.find((r) => r.code === 'R03')?.cfPakar, 0.85);
+        assert.ok(synced.body.kontributor.some((k) => k.nama.includes('Sari') && Boolean(k.spesialisasi)));
+
+        // 2. Pengaman metode: Red Flag tidak boleh FREQUENCY; Red Flag tidak boleh masuk jalur; gerbang tidak boleh ke langkah sesudahnya
+        const badRfType = await api('PUT', `${base}/symptoms/G25`, {
+          token: sari,
+          body: {
+            question: 'Tanda bahaya uji?',
+            label: 'Tanda bahaya uji',
+            explanation: 'Penjelasan tanda bahaya uji.',
+            isRedFlag: true,
+            painRegion: null,
+            complaintCategories: ['RED_FLAG'],
+            answerType: 'FREQUENCY',
+          },
+        });
+        assert.equal(badRfType.status, 400);
+
+        const badPwRedFlag = await api('PUT', `${base}/pathways/CHEST_EPIGASTRIC`, {
+          token: sari,
+          body: {
+            steps: [{ symptomCode: 'G17', showIf: null, isCrossSafety: false }],
+          },
+        });
+        assert.equal(badPwRedFlag.status, 400);
+
+        const badPwGate = await api('PUT', `${base}/pathways/CHEST_EPIGASTRIC`, {
+          token: sari,
+          body: {
+            steps: [
+              { symptomCode: 'G01', showIf: { symptomCode: 'G05', minCf: 0.2 }, isCrossSafety: false },
+              { symptomCode: 'G05', showIf: null, isCrossSafety: false },
+            ],
+          },
+        });
+        assert.equal(badPwGate.status, 400);
+
+        // 3. Pakar menambahkan pertanyaan baru G24 (INTENSITY_3 + opsi CF_user + pertanyaan khusus jalur)
+        const addG24 = await api<KbVersionDetail>('PUT', `${base}/symptoms/G24`, {
+          token: sari,
+          body: {
+            question: 'Apakah keluhan perut memburuk segera setelah minum kopi atau makanan berlemak?',
+            label: 'Keluhan memberat setelah kopi/lemak',
+            explanation: 'Membantu menilai sensitivitas pemicu asam lambung dan dispepsia.',
+            isRedFlag: false,
+            painRegion: 'epigastric',
+            complaintCategories: ['CHEST_EPIGASTRIC'],
+            answerType: 'INTENSITY_3',
+            options: [
+              { id: 'g24_0', label: 'Tidak', cfUser: 0.0 },
+              { id: 'g24_1', label: 'Kadang / ringan', cfUser: 0.6 },
+              { id: 'g24_2', label: 'Selalu / berat', cfUser: 1.0 },
+            ],
+            questionsByPathway: {
+              CHEST_EPIGASTRIC: 'Apakah rasa panas dada atau perih ulu hati langsung kambuh setelah kopi/gorengan?',
+            },
+          },
+        });
+        assert.equal(addG24.status, 200, JSON.stringify(addG24.body));
+
+        const chestPw = addG24.body.pathways!.find((p) => p.code === 'CHEST_EPIGASTRIC')!;
+        const upPw = await api<KbVersionDetail>('PUT', `${base}/pathways/CHEST_EPIGASTRIC`, {
+          token: sari,
+          body: {
+            ...chestPw,
+            steps: [
+              ...(chestPw.steps ?? []),
+              { symptomCode: 'G24', showIf: { symptomCode: 'G05', minCf: 0.2 }, isCrossSafety: false },
+            ],
+          },
+        });
+        assert.equal(upPw.status, 200, JSON.stringify(upPw.body));
+
+        // 4. Uji regresi -> validasi empat mata oleh dr. Hendra -> Admin uji fitur Minta Revisi -> kembali ke DRAFT
+        const reg1 = await api('POST', `${base}/regression`, { token: sari });
+        assert.equal(reg1.body.passed, true, JSON.stringify(reg1.body.tcDetails?.filter((t: any) => !t.passed)));
+        assert.equal((await api('POST', `${base}/validate`, { token: sari })).status, 409);
+        assert.equal((await api('POST', `${base}/validate`, { token: hendra })).status, 200);
+
+        const rejected = await api<{ status: string; catatanRevisiAdmin: string }>('POST', `${base}/reject`, {
+          token: admin,
+          body: { alasan: 'Mohon singkat kalimat pertanyaan G24 agar lebih ringkas di layar HP.' },
+        });
+        assert.equal(rejected.status, 200, JSON.stringify(rejected.body));
+        assert.equal(rejected.body.status, 'DRAFT');
+        assert.match(rejected.body.catatanRevisiAdmin, /G24/);
+
+        // 5. Pakar perbaiki G24 -> uji regresi -> validasi empat mata ulang -> Admin publikasikan -> Android langsung terima!
+        const fixG24 = await api('PUT', `${base}/symptoms/G24`, {
+          token: sari,
+          body: {
+            question: 'Apakah keluhan cepat kambuh setelah minum kopi atau makan berlemak?',
+            label: 'Kambuh setelah kopi/lemak',
+            explanation: 'Membantu menilai pemicu asam lambung.',
+            isRedFlag: false,
+            painRegion: 'epigastric',
+            complaintCategories: ['CHEST_EPIGASTRIC'],
+            answerType: 'INTENSITY_3',
+            options: [
+              { id: 'g24_0', label: 'Tidak', cfUser: 0.0 },
+              { id: 'g24_1', label: 'Ringan', cfUser: 0.6 },
+              { id: 'g24_2', label: 'Berat', cfUser: 1.0 },
+            ],
+            questionsByPathway: {
+              CHEST_EPIGASTRIC: 'Apakah ulu hati langsung perih setelah kopi atau gorengan?',
+            },
+          },
+        });
+        assert.equal(fixG24.status, 200);
+
+        const reg2 = await api('POST', `${base}/regression`, { token: hendra });
+        assert.equal(reg2.body.passed, true);
+        assert.equal((await api('POST', `${base}/validate`, { token: hendra })).status, 200);
+        assert.equal((await api('POST', `${base}/publish`, { token: admin })).status, 200);
+
+        const liveKb = await api<KnowledgeBase>('GET', '/kb/knowledge_base.json');
+        assert.equal(liveKb.status, 200);
+        assert.equal(liveKb.body.version, v);
+        const liveG24 = liveKb.body.symptoms.find((s) => s.code === 'G24');
+        assert.ok(liveG24, 'G24 wajib tersedia di /kb/knowledge_base.json untuk Android');
+        assert.equal(liveG24?.answerType, 'INTENSITY_3');
+        assert.equal(liveG24?.options?.length, 3);
+        assert.equal(
+          liveG24?.questionsByPathway?.CHEST_EPIGASTRIC,
+          'Apakah ulu hati langsung perih setelah kopi atau gorengan?'
+        );
+        const liveChest = liveKb.body.pathways?.find((p) => p.code === 'CHEST_EPIGASTRIC');
+        assert.ok(liveChest?.steps?.some((st) => st.symptomCode === 'G24' && st.showIf?.symptomCode === 'G05'));
+      },
+    },
+    {
+      name: 'Playground Pakar: gerbang lokasi nyeri (painLocations + whenNegative) dan riskItemCodes tersimpan ke live KB',
+      fn: async () => {
+        const admin = await login('admin@healio.id');
+        const sari = await login('sari@healio.id');
+        const hendra = await login('hendra@healio.id');
+
+        const draft = await api<{ versi: number }>('POST', '/api/kb-admin/versions', {
+          token: sari,
+          body: { catatan: 'Uji gerbang lokasi nyeri Nyeri Perut' },
+        });
+        assert.equal(draft.status, 200, JSON.stringify(draft.body));
+        const v = draft.body.versi;
+        const base = `/api/kb-admin/versions/${v}`;
+        await api('POST', `${base}/sync-mobile-preset`, { token: sari });
+
+        const upAbdomen = await api<KbVersionDetail>('PUT', `${base}/pathways/ABDOMINAL_PAIN`, {
+          token: sari,
+          body: {
+            label: 'Nyeri Perut',
+            redFlagPriorityOrder: ['G20', 'G22', 'G17', 'G18', 'G19', 'G21', 'G23'],
+            durationChips: [
+              { label: '< 24 jam', value: 0 },
+              { label: '1-2 hari', value: 2 },
+              { label: '>= 3 hari', value: 3 },
+            ],
+            riskItemCodes: ['F03_ABDOMEN', 'F04_NSAID'],
+            steps: [
+              { symptomCode: 'G16', showIf: null, isCrossSafety: false },
+              {
+                symptomCode: 'G15',
+                showIf: { symptomCode: 'G16', minCf: 0.2, painLocations: ['RLQ', 'UMBILICAL'] },
+                isCrossSafety: false,
+              },
+              { symptomCode: 'G11', showIf: null, isCrossSafety: false },
+              {
+                symptomCode: 'G05',
+                showIf: { symptomCode: 'G16', minCf: 0.2, whenNegative: true, painLocations: ['EPIGASTRIC'] },
+                isCrossSafety: false,
+              },
+            ],
+          },
+        });
+        assert.equal(upAbdomen.status, 200, JSON.stringify(upAbdomen.body));
+        const savedG05 = upAbdomen.body.pathways
+          ?.find((p) => p.code === 'ABDOMINAL_PAIN')
+          ?.steps?.find((st) => st.symptomCode === 'G05');
+        assert.equal(savedG05?.showIf?.whenNegative, true);
+        assert.deepEqual(savedG05?.showIf?.painLocations, ['EPIGASTRIC']);
+
+        // Validasi penolakan lokasi nyeri tidak valid
+        const badLoc = await api('PUT', `${base}/pathways/ABDOMINAL_PAIN`, {
+          token: sari,
+          body: {
+            steps: [{ symptomCode: 'G16', showIf: { painLocations: ['UNKNOWN_ZONE'] }, isCrossSafety: false }],
+          },
+        });
+        assert.equal(badLoc.status, 400);
+
+        const reg = await api('POST', `${base}/regression`, { token: hendra });
+        assert.equal(reg.body.passed, true);
+        assert.equal((await api('POST', `${base}/validate`, { token: hendra })).status, 200);
+        assert.equal((await api('POST', `${base}/publish`, { token: admin })).status, 200);
+
+        const liveKb = await api<KnowledgeBase>('GET', '/kb/knowledge_base.json');
+        const liveAbd = liveKb.body.pathways?.find((p) => p.code === 'ABDOMINAL_PAIN');
+        assert.deepEqual(liveAbd?.riskItemCodes, ['F03_ABDOMEN', 'F04_NSAID']);
+        assert.deepEqual(
+          liveAbd?.steps?.find((st) => st.symptomCode === 'G05')?.showIf?.painLocations,
+          ['EPIGASTRIC']
+        );
+        assert.equal(
+          liveAbd?.steps?.find((st) => st.symptomCode === 'G05')?.showIf?.whenNegative,
+          true
+        );
+      },
+    },
+    {
       name: 'Endpoint API tak dikenal → 404 JSON; rute SPA → HTML',
       fn: async () => {
         const r = await api('GET', '/api/tidak-ada');
