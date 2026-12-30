@@ -33,6 +33,10 @@ import {
   MOBILE_SUPPLEMENTAL_SYMPTOMS,
   MOBILE_SYMPTOM_K5_DEFAULTS,
 } from '../../shared/mobileScreeningPreset';
+import {
+  MOBILE_DEFAULT_EDUCATION_GUIDES,
+  MOBILE_DISEASE_ENRICHMENTS,
+} from '../../shared/mobileEducationPreset';
 import { SUPPLEMENTAL_RED_FLAGS } from '../../shared/forwardChainingEngine';
 import { writeAuditLog } from '../lib/auth';
 import { badRequest, conflict, HttpError, notFound, toIso } from '../lib/http';
@@ -61,13 +65,27 @@ function text(value: unknown, field: string, max: number): string {
 }
 
 /** Daftar butir edukasi: tiap butir teks bersih, tanpa duplikat. */
-function textList(value: unknown, field: string, { min = 0, max = 15, maxLen = 400 } = {}): string[] {
+function textList(value: unknown, field: string, { min = 0, max = 25, maxLen = 700 } = {}): string[] {
   if (!Array.isArray(value)) throw badRequest(`${field} harus berupa daftar.`);
   const items = value.map((v, i) => text(v, `${field} butir #${i + 1}`, maxLen));
   if (items.length < min) throw badRequest(`${field} minimal ${min} butir.`);
   if (items.length > max) throw badRequest(`${field} maksimal ${max} butir.`);
   if (new Set(items).size !== items.length) throw badRequest(`${field} berisi butir ganda.`);
   return items;
+}
+
+function mergeUniqueTexts(base: string[], extra: string[]): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const item of [...base, ...extra]) {
+    const clean = item.trim();
+    const key = clean.toLowerCase().slice(0, 48);
+    if (clean && !seen.has(key)) {
+      seen.add(key);
+      out.push(clean);
+    }
+  }
+  return out;
 }
 
 interface VersionRow {
@@ -893,6 +911,95 @@ export class KbService {
             [versi, ruleCode, cfVal]
           );
         }
+
+        // 5. Lengkapi 5 profil penyakit (P01-P05) dengan konten edukasi mendalam dari katalog Android.
+        const disRows = await tx.query<{
+          kode: string;
+          edukasi_lakukan: string[];
+          edukasi_hindari: string[];
+          edukasi_ke_dokter: string[];
+          edukasi_lanjutan: Record<string, unknown> | null;
+        }>(
+          'SELECT kode, edukasi_lakukan, edukasi_hindari, edukasi_ke_dokter, edukasi_lanjutan FROM penyakit_versi WHERE versi_kb = $1',
+          [versi]
+        );
+        for (const row of disRows.rows) {
+          const enrich = MOBILE_DISEASE_ENRICHMENTS[row.kode];
+          if (!enrich) continue;
+          const curExt =
+            row.edukasi_lanjutan && typeof row.edukasi_lanjutan === 'object'
+              ? { ...row.edukasi_lanjutan }
+              : {};
+          const hasOverview =
+            typeof curExt.overview === 'string' && curExt.overview.trim().length > 0;
+          const hasTypical = Array.isArray(curExt.typicalSymptoms) && curExt.typicalSymptoms.length > 0;
+          const hasCauses = Array.isArray(curExt.causesAndTriggers) && curExt.causesAndTriggers.length > 0;
+          const hasEmergency = Array.isArray(curExt.emergencySigns) && curExt.emergencySigns.length > 0;
+          const hasMyths = Array.isArray(curExt.mythsVsFacts) && curExt.mythsVsFacts.length > 0;
+          const hasRefs = Array.isArray(curExt.references) && curExt.references.length > 0;
+
+          if (hasOverview && hasTypical && hasCauses && hasEmergency && hasMyths && hasRefs) {
+            continue;
+          }
+
+          const mergedDo = hasOverview
+            ? Array.isArray(row.edukasi_lakukan) ? row.edukasi_lakukan : []
+            : mergeUniqueTexts(Array.isArray(row.edukasi_lakukan) ? row.edukasi_lakukan : [], enrich.extraDo);
+          const mergedAvoid = hasOverview
+            ? Array.isArray(row.edukasi_hindari) ? row.edukasi_hindari : []
+            : mergeUniqueTexts(Array.isArray(row.edukasi_hindari) ? row.edukasi_hindari : [], enrich.extraAvoid);
+          const mergedSeeDoctor = hasOverview
+            ? Array.isArray(row.edukasi_ke_dokter) ? row.edukasi_ke_dokter : []
+            : mergeUniqueTexts(Array.isArray(row.edukasi_ke_dokter) ? row.edukasi_ke_dokter : [], enrich.doctorVisitSigns);
+
+          const extended = {
+            ...curExt,
+            overview: hasOverview ? curExt.overview : enrich.overview,
+            typicalSymptoms: hasTypical ? curExt.typicalSymptoms : enrich.typicalSymptoms,
+            causesAndTriggers: hasCauses ? curExt.causesAndTriggers : enrich.causesAndTriggers,
+            emergencySigns: hasEmergency ? curExt.emergencySigns : enrich.emergencySigns,
+            mythsVsFacts: hasMyths ? curExt.mythsVsFacts : enrich.mythsVsFacts,
+            references: hasRefs ? curExt.references : enrich.references,
+          };
+          await tx.query(
+            `UPDATE penyakit_versi
+             SET edukasi_lakukan = $3::jsonb,
+                 edukasi_hindari = $4::jsonb,
+                 edukasi_ke_dokter = $5::jsonb,
+                 edukasi_lanjutan = $6::jsonb
+             WHERE versi_kb = $1 AND kode = $2`,
+            [
+              versi,
+              row.kode,
+              JSON.stringify(mergedDo),
+              JSON.stringify(mergedAvoid),
+              JSON.stringify(mergedSeeDoctor),
+              JSON.stringify(extended),
+            ]
+          );
+        }
+
+        // 6. Lengkapi 15 panduan edukasi praktis non-obat dari katalog Android yang belum ada (pertahankan panduan kustom / yang sudah disunting).
+        const gRes = await tx.query<{ panduan_edukasi: EducationGuideDef[] | null }>(
+          'SELECT panduan_edukasi FROM versi_kb WHERE versi = $1',
+          [versi]
+        );
+        const existingGuides = Array.isArray(gRes.rows[0]?.panduan_edukasi) ? [...gRes.rows[0].panduan_edukasi] : [];
+        const existingGuideCodes = new Set(existingGuides.map((g) => g.code));
+        let addedGuide = false;
+        for (const def of MOBILE_DEFAULT_EDUCATION_GUIDES) {
+          if (!existingGuideCodes.has(def.code)) {
+            existingGuides.push(def);
+            existingGuideCodes.add(def.code);
+            addedGuide = true;
+          }
+        }
+        if (addedGuide) {
+          await tx.query('UPDATE versi_kb SET panduan_edukasi = $2::jsonb WHERE versi = $1', [
+            versi,
+            JSON.stringify(existingGuides),
+          ]);
+        }
       }
     );
   }
@@ -938,7 +1045,7 @@ export class KbService {
     if (badSymptom) throw badRequest(`Gejala terkait "${badSymptom}" tidak dikenal atau merupakan red flag.`);
     if (related.length === 0) throw badRequest('Penyakit harus memiliki minimal satu gejala terkait.');
     const name = text(input.name, 'Nama penyakit', 120);
-    const shortDescription = text(input.shortDescription, 'Deskripsi singkat', 600);
+    const shortDescription = text(input.shortDescription, 'Deskripsi singkat', 700);
     const triageRange = text(input.triageRange, 'Rentang triase', 60);
     const educationDo = textList(input.educationDo, 'Yang dapat dilakukan', { min: 1 });
     const educationAvoid = textList(input.educationAvoid, 'Yang perlu dihindari');
@@ -946,7 +1053,7 @@ export class KbService {
 
     const extended: Record<string, unknown> = {};
     if (typeof input.overview === 'string' && input.overview.trim()) {
-      extended.overview = input.overview.trim().slice(0, 2000);
+      extended.overview = input.overview.trim().slice(0, 3000);
     }
     if (Array.isArray(input.typicalSymptoms) && input.typicalSymptoms.length > 0) {
       extended.typicalSymptoms = textList(input.typicalSymptoms, 'Gejala khas');
@@ -960,11 +1067,11 @@ export class KbService {
     if (Array.isArray(input.mythsVsFacts) && input.mythsVsFacts.length > 0) {
       extended.mythsVsFacts = input.mythsVsFacts
         .filter((m) => m?.myth?.trim() && m?.fact?.trim())
-        .slice(0, 10)
-        .map((m) => ({ myth: m.myth.trim().slice(0, 300), fact: m.fact.trim().slice(0, 400) }));
+        .slice(0, 12)
+        .map((m) => ({ myth: m.myth.trim().slice(0, 400), fact: m.fact.trim().slice(0, 650) }));
     }
     if (Array.isArray(input.references) && input.references.length > 0) {
-      extended.references = textList(input.references, 'Referensi medis', { max: 12 });
+      extended.references = textList(input.references, 'Referensi medis', { max: 15 });
     }
     const extendedJson = Object.keys(extended).length > 0 ? JSON.stringify(extended) : null;
 
@@ -1003,8 +1110,8 @@ export class KbService {
     input: EducationGuideUpsertRequest
   ): Promise<KbVersionDetail> {
     const code = rawCode.trim().toUpperCase();
-    if (!/^EDU\d{2,3}$/.test(code)) {
-      throw badRequest('Kode panduan edukasi harus berformat EDU diikuti 2-3 angka (contoh: EDU01).');
+    if (!/^(EDU\d{2,3}|GUIDE_[A-Z0-9_]{2,40})$/.test(code)) {
+      throw badRequest('Kode panduan edukasi tidak valid.');
     }
     const allowedCategories = new Set(['DISEASE', 'SAFETY', 'NUTRITION', 'PRACTICAL']);
     const category = String(input.category || 'PRACTICAL').trim().toUpperCase();
@@ -1012,27 +1119,31 @@ export class KbService {
       throw badRequest('Kategori panduan harus salah satu dari DISEASE, SAFETY, NUTRITION, atau PRACTICAL.');
     }
     const badgeLabel = text(input.badgeLabel, 'Label kategori', 60);
-    const title = text(input.title, 'Judul panduan', 140);
-    const shortDescription = text(input.shortDescription, 'Ringkasan panduan', 500);
+    const title = text(input.title, 'Judul panduan', 180);
+    const shortDescription = text(input.shortDescription, 'Ringkasan panduan', 700);
+    const overview =
+      typeof input.overview === 'string' && input.overview.trim()
+        ? input.overview.trim().slice(0, 3000)
+        : undefined;
     const readMinutes = Math.max(1, Math.min(30, Math.round(Number(input.readMinutes) || 3)));
     if (!Array.isArray(input.sections) || input.sections.length === 0) {
       throw badRequest('Panduan edukasi wajib memiliki minimal 1 bagian isi.');
     }
-    const sections = input.sections.slice(0, 10).map((sec, idx) => ({
-      heading: text(sec.heading, `Judul bagian #${idx + 1}`, 120),
-      summary: sec.summary?.trim() ? sec.summary.trim().slice(0, 500) : null,
-      points: textList(sec.points, `Poin bagian #${idx + 1}`, { min: 1, max: 12 }),
+    const sections = input.sections.slice(0, 12).map((sec, idx) => ({
+      heading: text(sec.heading, `Judul bagian #${idx + 1}`, 180),
+      summary: sec.summary?.trim() ? sec.summary.trim().slice(0, 700) : null,
+      points: textList(sec.points, `Poin bagian #${idx + 1}`, { min: 1, max: 20 }),
     }));
     const references =
       Array.isArray(input.references) && input.references.length > 0
-        ? textList(input.references, 'Referensi panduan', { max: 10 })
+        ? textList(input.references, 'Referensi panduan', { max: 15 })
         : undefined;
     const mythsVsFacts =
       Array.isArray(input.mythsVsFacts) && input.mythsVsFacts.length > 0
         ? input.mythsVsFacts
             .filter((m) => m?.myth?.trim() && m?.fact?.trim())
-            .slice(0, 8)
-            .map((m) => ({ myth: m.myth.trim().slice(0, 300), fact: m.fact.trim().slice(0, 400) }))
+            .slice(0, 12)
+            .map((m) => ({ myth: m.myth.trim().slice(0, 400), fact: m.fact.trim().slice(0, 650) }))
         : undefined;
 
     const guide: EducationGuideDef = {
@@ -1041,6 +1152,7 @@ export class KbService {
       badgeLabel,
       title,
       shortDescription,
+      ...(overview ? { overview } : {}),
       readMinutes,
       sections,
       ...(mythsVsFacts && mythsVsFacts.length > 0 ? { mythsVsFacts } : {}),

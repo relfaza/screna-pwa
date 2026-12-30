@@ -35,6 +35,7 @@ export interface EducationGuideDef {
   badgeLabel: string;
   title: string;
   shortDescription: string;
+  overview?: string;
   readMinutes: number;
   sections: GuideSectionDef[];
   mythsVsFacts?: MythFactDef[];

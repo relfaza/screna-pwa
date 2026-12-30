@@ -29,7 +29,7 @@ const ruleSchema = t.Object({
   cfPakar: t.Optional(t.Union([t.Number(), t.Null()])),
 });
 
-const textList = t.Array(t.String({ maxLength: 400 }), { maxItems: 15 });
+const textList = t.Array(t.String({ maxLength: 700 }), { maxItems: 25 });
 
 const symptomOptionSchema = t.Object({
   id: t.String({ maxLength: 40 }),
@@ -82,18 +82,18 @@ const pathwaySchema = t.Object({
 
 const diseaseSchema = t.Object({
   name: t.String({ maxLength: 120 }),
-  shortDescription: t.String({ maxLength: 600 }),
+  shortDescription: t.String({ maxLength: 700 }),
   triageRange: t.String({ maxLength: 60 }),
   relatedSymptoms: t.Array(t.String(), { maxItems: 40 }),
   educationDo: textList,
   educationAvoid: textList,
   educationSeeDoctor: textList,
-  overview: t.Optional(t.String({ maxLength: 2000 })),
+  overview: t.Optional(t.String({ maxLength: 3000 })),
   typicalSymptoms: t.Optional(textList),
   causesAndTriggers: t.Optional(textList),
   emergencySigns: t.Optional(textList),
   mythsVsFacts: t.Optional(
-    t.Array(t.Object({ myth: t.String({ maxLength: 300 }), fact: t.String({ maxLength: 400 }) }), { maxItems: 10 })
+    t.Array(t.Object({ myth: t.String({ maxLength: 400 }), fact: t.String({ maxLength: 650 }) }), { maxItems: 12 })
   ),
   references: t.Optional(textList),
 });
@@ -101,19 +101,20 @@ const diseaseSchema = t.Object({
 const educationGuideSchema = t.Object({
   category: t.String({ maxLength: 30 }),
   badgeLabel: t.String({ maxLength: 60 }),
-  title: t.String({ maxLength: 140 }),
-  shortDescription: t.String({ maxLength: 500 }),
+  title: t.String({ maxLength: 180 }),
+  shortDescription: t.String({ maxLength: 700 }),
+  overview: t.Optional(t.Union([t.String({ maxLength: 3000 }), t.Null()])),
   readMinutes: t.Number(),
   sections: t.Array(
     t.Object({
-      heading: t.String({ maxLength: 120 }),
-      summary: t.Optional(t.Union([t.String({ maxLength: 500 }), t.Null()])),
+      heading: t.String({ maxLength: 180 }),
+      summary: t.Optional(t.Union([t.String({ maxLength: 700 }), t.Null()])),
       points: textList,
     }),
-    { maxItems: 10 }
+    { maxItems: 12 }
   ),
   mythsVsFacts: t.Optional(
-    t.Array(t.Object({ myth: t.String({ maxLength: 300 }), fact: t.String({ maxLength: 400 }) }), { maxItems: 8 })
+    t.Array(t.Object({ myth: t.String({ maxLength: 400 }), fact: t.String({ maxLength: 650 }) }), { maxItems: 12 })
   ),
   references: t.Optional(textList),
 });

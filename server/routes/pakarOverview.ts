@@ -8,6 +8,7 @@ import {
   complaintHumanLabel,
   painLocationHumanLabel,
 } from '../../shared/clinicalLabels';
+import { MOBILE_DEFAULT_EDUCATION_GUIDES } from '../../shared/mobileEducationPreset';
 import { HttpError, requireUser, toIso } from '../lib/http';
 
 export type PakarUrgencyKey = 'darurat' | 'konsultasi' | 'mandiri';
@@ -652,7 +653,10 @@ export const pakarOverviewRoutes = ({ db, kb }: AppContext) =>
           jumlahPertanyaan: activeKb.symptoms.length,
           jumlahTandaBahaya,
           jumlahAturan: activeKb.rules.length,
-          jumlahPanduanEdukasi: activeKb.educationGuides?.length ?? 0,
+          jumlahPanduanEdukasi:
+            activeKb.educationGuides && activeKb.educationGuides.length > 0
+              ? activeKb.educationGuides.length
+              : MOBILE_DEFAULT_EDUCATION_GUIDES.length,
           jumlahJalurAktif: activeKb.pathways?.length ?? 4,
           sensitivitasAktif: publishedMeta?.sensitivitasRedFlag ?? 100,
           ketepatanAktif: publishedMeta?.akurasiTriase ?? null,

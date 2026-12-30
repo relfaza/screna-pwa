@@ -18,6 +18,10 @@ import {
   MOBILE_SUPPLEMENTAL_SYMPTOMS,
   MOBILE_SYMPTOM_K5_DEFAULTS,
 } from './mobileScreeningPreset';
+import {
+  MOBILE_DEFAULT_EDUCATION_GUIDES,
+  MOBILE_DISEASE_ENRICHMENTS,
+} from './mobileEducationPreset';
 
 /**
  * Kosakata klinis berbahasa Indonesia yang ramah manusia untuk seluruh UI Manajemen Skrining Klinis.
@@ -250,7 +254,11 @@ export function hydrateEffectiveKb(detail: KbVersionDetail): {
     !existingCodes.has('G21') || !existingCodes.has('G22') || !existingCodes.has('G23');
   const missingPathways = !detail.pathways || detail.pathways.length < 4;
   const missingAnswerTypes = detail.symptoms.some((s) => !s.isRedFlag && !s.answerType);
-  const needsPresetSync = missingSup || missingPathways || missingAnswerTypes;
+  const missingEducation =
+    !detail.educationGuides ||
+    detail.educationGuides.length === 0 ||
+    detail.diseases.some((d) => !d.overview || !d.overview.trim());
+  const needsPresetSync = missingSup || missingPathways || missingAnswerTypes || missingEducation;
 
   const hydratedSymptoms: SymptomInfo[] = detail.symptoms.map((s) => {
     const preset = MOBILE_SYMPTOM_K5_DEFAULTS[s.code];
@@ -320,6 +328,54 @@ export function hydrateEffectiveKb(detail: KbVersionDetail): {
       : {}),
   }));
 
+  const mergeUnique = (base: string[], extra: string[]): string[] => {
+    const out: string[] = [];
+    const seen = new Set<string>();
+    for (const item of [...base, ...extra]) {
+      const clean = item.trim();
+      const key = clean.toLowerCase().slice(0, 48);
+      if (clean && !seen.has(key)) {
+        seen.add(key);
+        out.push(clean);
+      }
+    }
+    return out;
+  };
+
+  const hydratedDiseases: DiseaseInfo[] = detail.diseases.map((d) => {
+    const enrich = MOBILE_DISEASE_ENRICHMENTS[d.code];
+    if (!enrich) return d;
+    const hasServerOverview = Boolean(d.overview && d.overview.trim());
+    return {
+      ...d,
+      overview: hasServerOverview ? d.overview : enrich.overview,
+      typicalSymptoms:
+        d.typicalSymptoms && d.typicalSymptoms.length > 0 ? d.typicalSymptoms : [...enrich.typicalSymptoms],
+      causesAndTriggers:
+        d.causesAndTriggers && d.causesAndTriggers.length > 0 ? d.causesAndTriggers : [...enrich.causesAndTriggers],
+      emergencySigns:
+        d.emergencySigns && d.emergencySigns.length > 0 ? d.emergencySigns : [...enrich.emergencySigns],
+      mythsVsFacts:
+        d.mythsVsFacts && d.mythsVsFacts.length > 0 ? d.mythsVsFacts : enrich.mythsVsFacts.map((m) => ({ ...m })),
+      references: d.references && d.references.length > 0 ? d.references : [...enrich.references],
+      educationDo: hasServerOverview ? d.educationDo : mergeUnique(d.educationDo, enrich.extraDo),
+      educationAvoid: hasServerOverview ? d.educationAvoid : mergeUnique(d.educationAvoid, enrich.extraAvoid),
+      educationSeeDoctor: hasServerOverview
+        ? d.educationSeeDoctor
+        : mergeUnique(d.educationSeeDoctor, enrich.doctorVisitSigns),
+    };
+  });
+
+  const hydratedGuides =
+    detail.educationGuides && detail.educationGuides.length > 0
+      ? detail.educationGuides
+      : MOBILE_DEFAULT_EDUCATION_GUIDES.map((g) => ({
+          ...g,
+          sections: g.sections.map((s) => ({ ...s, points: [...s.points] })),
+          ...(g.mythsVsFacts ? { mythsVsFacts: g.mythsVsFacts.map((m) => ({ ...m })) } : {}),
+          ...(g.references ? { references: [...g.references] } : {}),
+        }));
+
   return {
     needsPresetSync,
     kb: {
@@ -329,11 +385,11 @@ export function hydrateEffectiveKb(detail: KbVersionDetail): {
       disclaimer: detail.disclaimer,
       contextFacts: detail.contextFacts,
       triageLevels: detail.triageLevels,
-      diseases: detail.diseases,
+      diseases: hydratedDiseases,
       symptoms: hydratedSymptoms,
       rules: hydratedRules,
       pathways,
-      educationGuides: detail.educationGuides,
+      educationGuides: hydratedGuides,
     },
   };
 }

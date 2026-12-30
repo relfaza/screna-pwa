@@ -119,26 +119,36 @@
   let dOverview = $state('');
   let dRange = $state('');
   let dRelated = $state<string[]>([]);
+  let dTypical = $state('');
   let dCauses = $state('');
   let dDo = $state('');
   let dAvoid = $state('');
   let dSeeDoctor = $state('');
   let dEmergency = $state('');
+  let dMyths = $state<Array<{ myth: string; fact: string }>>([]);
+  let dRefs = $state('');
 
   // Tab Logika Penentuan
   let logicFilter = $state<'ALL' | RuleType>('ALL');
   let logicQuery = $state('');
 
-  // Tab Panduan Edukasi
+  // Tab Panduan Edukasi (Multi-bagian + Mitos vs Fakta + Pengantar)
+  interface GuideSectionDraft {
+    heading: string;
+    summary: string;
+    pointsText: string;
+  }
   let guideCode = $state('');
   let guideCategory = $state<'PRACTICAL' | 'NUTRITION' | 'SAFETY' | 'DISEASE'>('PRACTICAL');
   let guideBadge = $state('Panduan Praktis');
   let guideTitle = $state('');
   let guideShort = $state('');
+  let guideOverview = $state('');
   let guideReadMin = $state(3);
-  let guideHeading = $state('Langkah Praktis Non-Obat');
-  let guideSummary = $state('');
-  let guidePoints = $state('');
+  let guideSections = $state<GuideSectionDraft[]>([
+    { heading: 'Langkah Praktis Non-Obat', summary: '', pointsText: '' },
+  ]);
+  let guideMyths = $state<Array<{ myth: string; fact: string }>>([]);
   let guideRefs = $state('');
 
   // Tab Simulasi Pasien Langsung
@@ -394,11 +404,14 @@
     dOverview = d.overview ?? '';
     dRange = d.triageRange;
     dRelated = [...d.relatedSymptoms];
+    dTypical = (d.typicalSymptoms ?? []).join('\n');
     dCauses = (d.causesAndTriggers ?? []).join('\n');
     dDo = d.educationDo.join('\n');
     dAvoid = d.educationAvoid.join('\n');
     dSeeDoctor = d.educationSeeDoctor.join('\n');
     dEmergency = (d.emergencySigns ?? []).join('\n');
+    dMyths = (d.mythsVsFacts ?? []).map((m) => ({ myth: m.myth, fact: m.fact }));
+    dRefs = (d.references ?? []).join('\n');
   }
 
   function hydrateGuide(g: EducationGuideDef) {
@@ -409,25 +422,56 @@
     guideBadge = g.badgeLabel;
     guideTitle = g.title;
     guideShort = g.shortDescription;
+    guideOverview = g.overview ?? '';
     guideReadMin = g.readMinutes || 3;
-    const sec = g.sections[0];
-    guideHeading = sec?.heading ?? 'Langkah Praktis Non-Obat';
-    guideSummary = sec?.summary ?? '';
-    guidePoints = (sec?.points ?? []).join('\n');
+    guideSections =
+      g.sections && g.sections.length > 0
+        ? g.sections.map((s) => ({
+            heading: s.heading,
+            summary: s.summary ?? '',
+            pointsText: (s.points ?? []).join('\n'),
+          }))
+        : [{ heading: 'Langkah Praktis Non-Obat', summary: '', pointsText: '' }];
+    guideMyths = (g.mythsVsFacts ?? []).map((m) => ({ myth: m.myth, fact: m.fact }));
     guideRefs = (g.references ?? []).join('\n');
   }
 
   function startNewGuide() {
-    guideCode = generateNextGuideCode((rawDetail?.educationGuides ?? []).map((g) => g.code));
+    guideCode = generateNextGuideCode((effectiveKb?.educationGuides ?? []).map((g) => g.code));
     guideCategory = 'PRACTICAL';
     guideBadge = 'Panduan Praktis';
     guideTitle = '';
     guideShort = '';
+    guideOverview = '';
     guideReadMin = 3;
-    guideHeading = 'Langkah Praktis Non-Obat';
-    guideSummary = '';
-    guidePoints = '';
+    guideSections = [{ heading: 'Langkah Praktis Non-Obat', summary: '', pointsText: '' }];
+    guideMyths = [];
     guideRefs = '';
+  }
+
+  function addGuideSection() {
+    guideSections = [...guideSections, { heading: '', summary: '', pointsText: '' }];
+  }
+
+  function removeGuideSection(idx: number) {
+    if (guideSections.length <= 1) return;
+    guideSections = guideSections.filter((_, i) => i !== idx);
+  }
+
+  function addDiseaseMyth() {
+    dMyths = [...dMyths, { myth: '', fact: '' }];
+  }
+
+  function removeDiseaseMyth(idx: number) {
+    dMyths = dMyths.filter((_, i) => i !== idx);
+  }
+
+  function addGuideMyth() {
+    guideMyths = [...guideMyths, { myth: '', fact: '' }];
+  }
+
+  function removeGuideMyth(idx: number) {
+    guideMyths = guideMyths.filter((_, i) => i !== idx);
   }
 
   function resetSimulationFor(cat: Exclude<CategoryKey, 'RED_FLAG'>) {
@@ -485,14 +529,18 @@
           dOverview = d.overview ?? '';
           dRange = d.triageRange;
           dRelated = [...d.relatedSymptoms];
+          dTypical = (d.typicalSymptoms ?? []).join('\n');
           dCauses = (d.causesAndTriggers ?? []).join('\n');
           dDo = d.educationDo.join('\n');
           dAvoid = d.educationAvoid.join('\n');
           dSeeDoctor = d.educationSeeDoctor.join('\n');
           dEmergency = (d.emergencySigns ?? []).join('\n');
+          dMyths = (d.mythsVsFacts ?? []).map((m) => ({ myth: m.myth, fact: m.fact }));
+          dRefs = (d.references ?? []).join('\n');
         }
-        if (detail.educationGuides.length > 0 && !guideTitle) {
-          hydrateGuide(detail.educationGuides[0]);
+        const guidesList = eff.educationGuides ?? [];
+        if (guidesList.length > 0 && !guideTitle) {
+          hydrateGuide(guidesList[0]);
         } else if (!guideCode) {
           startNewGuide();
         }
@@ -750,8 +798,13 @@
     error = null;
     notice = null;
     try {
+      const typical = linesToList(dTypical);
       const causes = linesToList(dCauses);
       const emergency = linesToList(dEmergency);
+      const refs = linesToList(dRefs);
+      const myths = dMyths
+        .map((m) => ({ myth: m.myth.trim(), fact: m.fact.trim() }))
+        .filter((m) => m.myth && m.fact);
       rawDetail = await api.put<KbVersionDetail>(
         `/api/kb-admin/versions/${rawDetail.meta.versi}/diseases/${selectedDisease}`,
         {
@@ -763,8 +816,11 @@
           educationAvoid: linesToList(dAvoid),
           educationSeeDoctor: linesToList(dSeeDoctor),
           ...(dOverview.trim() ? { overview: dOverview.trim() } : {}),
+          ...(typical.length > 0 ? { typicalSymptoms: typical } : {}),
           ...(causes.length > 0 ? { causesAndTriggers: causes } : {}),
           ...(emergency.length > 0 ? { emergencySigns: emergency } : {}),
+          ...(myths.length > 0 ? { mythsVsFacts: myths } : {}),
+          ...(refs.length > 0 ? { references: refs } : {}),
         }
       );
       notice = `Informasi kondisi & edukasi "${dName.trim()}" berhasil disimpan.`;
@@ -796,17 +852,26 @@
   async function handleSaveGuide(e: SubmitEvent) {
     e.preventDefault();
     if (!rawDetail || !isEditable || busy) return;
-    const points = linesToList(guidePoints);
-    if (!guideTitle.trim() || !guideShort.trim() || points.length === 0) {
-      error = 'Judul panduan, ringkasan singkat, dan minimal 1 poin langkah praktis wajib diisi.';
+    const sections = guideSections
+      .map((s) => ({
+        heading: s.heading.trim(),
+        summary: s.summary.trim() || null,
+        points: linesToList(s.pointsText),
+      }))
+      .filter((s) => s.heading && s.points.length > 0);
+    if (!guideTitle.trim() || !guideShort.trim() || sections.length === 0) {
+      error = 'Judul panduan, ringkasan singkat, dan minimal 1 bagian berisi judul serta 1 poin wajib diisi.';
       return;
     }
     busy = 'save-guide';
     error = null;
     notice = null;
     try {
-      const code = guideCode || generateNextGuideCode((rawDetail.educationGuides ?? []).map((g) => g.code));
+      const code = guideCode || generateNextGuideCode((effectiveKb?.educationGuides ?? []).map((g) => g.code));
       const refs = linesToList(guideRefs);
+      const myths = guideMyths
+        .map((m) => ({ myth: m.myth.trim(), fact: m.fact.trim() }))
+        .filter((m) => m.myth && m.fact);
       rawDetail = await api.put<KbVersionDetail>(
         `/api/kb-admin/versions/${rawDetail.meta.versi}/education-guides/${code}`,
         {
@@ -814,14 +879,10 @@
           badgeLabel: guideBadge.trim() || 'Panduan Praktis',
           title: guideTitle.trim(),
           shortDescription: guideShort.trim(),
+          ...(guideOverview.trim() ? { overview: guideOverview.trim() } : {}),
           readMinutes: Math.max(1, Math.min(30, Number(guideReadMin) || 3)),
-          sections: [
-            {
-              heading: guideHeading.trim() || 'Langkah Praktis Non-Obat',
-              summary: guideSummary.trim() || null,
-              points,
-            },
-          ],
+          sections,
+          ...(myths.length > 0 ? { mythsVsFacts: myths } : {}),
           ...(refs.length > 0 ? { references: refs } : {}),
         }
       );
@@ -1093,7 +1154,7 @@
         { id: 'alur', label: 'Alur & Pertanyaan' },
         { id: 'hasil', label: 'Hasil & Penanganan' },
         { id: 'logika', label: `Logika Penentuan (${effectiveKb.rules.length})` },
-        { id: 'edukasi', label: `Panduan Edukasi (${rawDetail.educationGuides.length})` },
+        { id: 'edukasi', label: `Panduan Edukasi (${effectiveKb.educationGuides?.length ?? 0})` },
         { id: 'simulasi', label: 'Simulasi Pasien' },
       ] as tab (tab.id)}
         <button
@@ -1818,8 +1879,12 @@
               <textarea rows="3" bind:value={dAvoid} disabled={!isEditable || busy !== null}></textarea>
             </label>
             <label class="field">
+              <span>Gejala Khas yang Sering Muncul (1 baris per poin)</span>
+              <textarea rows="3" bind:value={dTypical} disabled={!isEditable || busy !== null}></textarea>
+            </label>
+            <label class="field">
               <span>Penyebab &amp; Pemicu Umum (1 baris per poin)</span>
-              <textarea rows="2" bind:value={dCauses} disabled={!isEditable || busy !== null}></textarea>
+              <textarea rows="3" bind:value={dCauses} disabled={!isEditable || busy !== null}></textarea>
             </label>
             <label class="field">
               <span>Kapan Harus Memeriksakan Diri ke Dokter (1 baris per poin)</span>
@@ -1828,6 +1893,41 @@
             <label class="field">
               <span>Tanda Bahaya IGD Khusus Kondisi Ini (1 baris per poin)</span>
               <textarea rows="2" bind:value={dEmergency} disabled={!isEditable || busy !== null}></textarea>
+            </label>
+
+            <div class="sub-editor-box">
+              <div class="sub-editor-head">
+                <span>Mitos vs Fakta ({dMyths.length})</span>
+                {#if isEditable}
+                  <button type="button" class="mini-btn" onclick={addDiseaseMyth}>+ Tambah</button>
+                {/if}
+              </div>
+              {#each dMyths as m, idx (idx)}
+                <div class="myth-edit-row">
+                  <input
+                    type="text"
+                    placeholder="Mitos umum di masyarakat..."
+                    bind:value={m.myth}
+                    disabled={!isEditable || busy !== null}
+                  />
+                  <input
+                    type="text"
+                    placeholder="Fakta medis yang benar..."
+                    bind:value={m.fact}
+                    disabled={!isEditable || busy !== null}
+                  />
+                  {#if isEditable}
+                    <button type="button" class="icon-del" aria-label="Hapus mitos" onclick={() => removeDiseaseMyth(idx)}>
+                      &times;
+                    </button>
+                  {/if}
+                </div>
+              {/each}
+            </div>
+
+            <label class="field">
+              <span>Referensi Pedoman Klinis (1 baris per sumber)</span>
+              <textarea rows="2" bind:value={dRefs} disabled={!isEditable || busy !== null}></textarea>
             </label>
 
             {#if isEditable}
@@ -1932,29 +2032,27 @@
 
     <!-- ===================================================== TAB 4: PANDUAN EDUKASI -->
     {:else if activeTab === 'edukasi'}
+      {@const allGuides = effectiveKb.educationGuides ?? []}
       <div class="edu-layout">
         <aside class="steps-card">
           <div class="steps-head">
-            <strong>Panduan Pakar ({rawDetail.educationGuides.length})</strong>
+            <strong>Panduan Edukasi ({allGuides.length})</strong>
             {#if isEditable}
               <button type="button" class="mini-btn" onclick={startNewGuide}>+ Baru</button>
             {/if}
           </div>
-          {#if rawDetail.educationGuides.length === 0}
-            <p class="muted-empty">
-              Belum ada panduan tambahan buatan Pakar. Aplikasi Android sudah membawa 15 panduan dasar; panduan yang
-              Anda tambahkan di sini akan langsung tampil di tab Edukasi HP setelah diterbitkan.
-            </p>
+          {#if allGuides.length === 0}
+            <p class="muted-empty">Belum ada panduan edukasi.</p>
           {:else}
             <div class="steps-list">
-              {#each rawDetail.educationGuides as g (g.code)}
+              {#each allGuides as g (g.code)}
                 <div class="step-item" class:selected={guideCode === g.code}>
                   <button type="button" class="step-select" onclick={() => hydrateGuide(g)}>
                     <span class="step-type-pill">{g.badgeLabel}</span>
                     <strong class="step-title">{g.title}</strong>
-                    <span class="guide-min">{g.readMinutes} menit baca</span>
+                    <span class="guide-min">{g.readMinutes} menit baca · {g.sections.length} bagian</span>
                   </button>
-                  {#if isEditable}
+                  {#if isEditable && rawDetail.educationGuides.some((x) => x.code === g.code)}
                     <button type="button" class="icon-del" onclick={() => handleDeleteGuide(g.code, g.title)}>
                       &times;
                     </button>
@@ -1967,8 +2065,8 @@
 
         <form class="card-block stack-form" onsubmit={handleSaveGuide}>
           <div class="block-head">
-            <h3>{rawDetail.educationGuides.some((g) => g.code === guideCode) ? 'Sunting Panduan Edukasi' : 'Buat Panduan Edukasi Baru'}</h3>
-            <p>Semua panduan bersifat edukatif dan non-obat (tanpa rekomendasi dosis atau merek obat).</p>
+            <h3>{allGuides.some((g) => g.code === guideCode) ? 'Sunting Panduan Edukasi' : 'Buat Panduan Edukasi Baru'}</h3>
+            <p>Semua panduan bersifat edukatif dan non-obat (tanpa rekomendasi dosis atau merek obat). Perubahan langsung sinkron ke HP setelah diterbitkan Admin.</p>
           </div>
           <div class="grid-2">
             <label class="field">
@@ -2001,21 +2099,77 @@
             </label>
           </div>
           <label class="field">
-            <span>Ringkasan Singkat</span>
+            <span>Ringkasan Singkat (tampil di kartu daftar)</span>
             <textarea rows="2" bind:value={guideShort} disabled={!isEditable || busy !== null}></textarea>
           </label>
           <label class="field">
-            <span>Judul Bagian Utama</span>
-            <input type="text" bind:value={guideHeading} disabled={!isEditable || busy !== null} />
+            <span>Pengantar Lengkap (tampil di atas artikel detail)</span>
+            <textarea rows="3" bind:value={guideOverview} disabled={!isEditable || busy !== null}></textarea>
           </label>
-          <label class="field">
-            <span>Pengantar Bagian (Opsional)</span>
-            <input type="text" bind:value={guideSummary} disabled={!isEditable || busy !== null} />
-          </label>
-          <label class="field">
-            <span>Langkah Praktis (1 baris per poin)</span>
-            <textarea rows="4" bind:value={guidePoints} disabled={!isEditable || busy !== null}></textarea>
-          </label>
+
+          <div class="sub-editor-box">
+            <div class="sub-editor-head">
+              <span>Bagian Isi Panduan ({guideSections.length})</span>
+              {#if isEditable}
+                <button type="button" class="mini-btn" onclick={addGuideSection}>+ Tambah Bagian</button>
+              {/if}
+            </div>
+            {#each guideSections as sec, idx (idx)}
+              <div class="section-edit-card">
+                <div class="sec-card-top">
+                  <strong>Bagian {idx + 1}</strong>
+                  {#if isEditable && guideSections.length > 1}
+                    <button type="button" class="icon-del" aria-label="Hapus bagian" onclick={() => removeGuideSection(idx)}>
+                      &times;
+                    </button>
+                  {/if}
+                </div>
+                <label class="field">
+                  <span>Judul Bagian</span>
+                  <input type="text" bind:value={sec.heading} disabled={!isEditable || busy !== null} />
+                </label>
+                <label class="field">
+                  <span>Pengantar Bagian (Opsional)</span>
+                  <input type="text" bind:value={sec.summary} disabled={!isEditable || busy !== null} />
+                </label>
+                <label class="field">
+                  <span>Poin Langkah Praktis (1 baris per poin)</span>
+                  <textarea rows="3" bind:value={sec.pointsText} disabled={!isEditable || busy !== null}></textarea>
+                </label>
+              </div>
+            {/each}
+          </div>
+
+          <div class="sub-editor-box">
+            <div class="sub-editor-head">
+              <span>Mitos vs Fakta ({guideMyths.length})</span>
+              {#if isEditable}
+                <button type="button" class="mini-btn" onclick={addGuideMyth}>+ Tambah</button>
+              {/if}
+            </div>
+            {#each guideMyths as m, idx (idx)}
+              <div class="myth-edit-row">
+                <input
+                  type="text"
+                  placeholder="Mitos umum..."
+                  bind:value={m.myth}
+                  disabled={!isEditable || busy !== null}
+                />
+                <input
+                  type="text"
+                  placeholder="Fakta medis..."
+                  bind:value={m.fact}
+                  disabled={!isEditable || busy !== null}
+                />
+                {#if isEditable}
+                  <button type="button" class="icon-del" aria-label="Hapus mitos" onclick={() => removeGuideMyth(idx)}>
+                    &times;
+                  </button>
+                {/if}
+              </div>
+            {/each}
+          </div>
+
           <label class="field">
             <span>Referensi Klinis (1 baris per sumber, opsional)</span>
             <textarea rows="2" bind:value={guideRefs} disabled={!isEditable || busy !== null}></textarea>
@@ -3598,6 +3752,56 @@
     }
     .opt-row {
       grid-template-columns: 1fr 1fr;
+    }
+  }
+
+  .sub-editor-box {
+    background: var(--screna-surface-2);
+    border: 1px solid var(--screna-border);
+    border-radius: 16px;
+    padding: 0.9rem 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+  }
+
+  .sub-editor-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--screna-text);
+  }
+
+  .section-edit-card {
+    background: var(--screna-surface);
+    border: 1px solid var(--screna-border);
+    border-radius: 14px;
+    padding: 0.8rem 0.9rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+  }
+
+  .sec-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.8rem;
+  }
+
+  .myth-edit-row {
+    display: grid;
+    grid-template-columns: 1fr 1.2fr auto;
+    gap: 0.5rem;
+    align-items: center;
+  }
+
+  @media (max-width: 680px) {
+    .myth-edit-row {
+      grid-template-columns: 1fr;
     }
   }
 </style>

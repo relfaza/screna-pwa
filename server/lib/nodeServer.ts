@@ -38,6 +38,6 @@ export function serveWithNode(
       res.end(JSON.stringify({ error: 'Terjadi kesalahan pada server.' }));
     }
   });
-  server.listen(port);
+  server.listen(port, '0.0.0.0');
   return server;
 }

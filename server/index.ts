@@ -27,7 +27,7 @@ await kb.reload();
 const app = createApp({ db, kb, distDir: path.join(ROOT, 'dist') });
 
 if (bun) {
-  app.listen(PORT);
+  app.listen({ port: PORT, hostname: '0.0.0.0' });
 } else {
   serveWithNode((req) => app.handle(req), PORT);
 }

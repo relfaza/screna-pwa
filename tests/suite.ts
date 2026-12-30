@@ -1795,6 +1795,72 @@ const apiSuite: Suite = {
       },
     },
     {
+      name: 'Paritas Edukasi Web <-> Android: sync-mobile-preset mengisi 5 penyakit mendalam & 15 panduan, edit multi-bagian tersinkron ke live KB',
+      fn: async () => {
+        const admin = await login('admin@healio.id');
+        const sari = await login('sari@healio.id');
+        const hendra = await login('hendra@healio.id');
+
+        const draft = await api<{ versi: number }>('POST', '/api/kb-admin/versions', {
+          token: sari,
+          body: { catatan: 'Uji paritas 5 penyakit dan 15 panduan edukasi Android' },
+        });
+        assert.equal(draft.status, 200, JSON.stringify(draft.body));
+        const v = draft.body.versi;
+        const base = `/api/kb-admin/versions/${v}`;
+
+        const synced = await api<KbVersionDetail>('POST', `${base}/sync-mobile-preset`, { token: sari });
+        assert.equal(synced.status, 200, JSON.stringify(synced.body));
+        const syncedCount = synced.body.educationGuides.length;
+        assert.ok(syncedCount >= 15, `minimal harus ada 15 panduan edukasi dari Android, dapat ${syncedCount}`);
+        assert.ok(synced.body.educationGuides.some((g) => g.code === 'GUIDE_RED_FLAGS'));
+        assert.ok(synced.body.educationGuides.some((g) => g.code === 'GUIDE_HAND_HYGIENE'));
+
+        for (const code of ['P01', 'P02', 'P03', 'P04', 'P05']) {
+          const d = synced.body.diseases.find((x) => x.code === code);
+          assert.ok(d?.overview && d.overview.length > 50, `${code} wajib punya overview`);
+          assert.ok(d?.typicalSymptoms && d.typicalSymptoms.length >= 3, `${code} wajib punya gejala khas`);
+          assert.ok(d?.mythsVsFacts && d.mythsVsFacts.length >= 1, `${code} wajib punya mitos vs fakta`);
+        }
+
+        // Edit panduan multi-bagian GUIDE_RED_FLAGS
+        const guideOrig = synced.body.educationGuides.find((g) => g.code === 'GUIDE_RED_FLAGS')!;
+        const updatedGuideTitle = 'Mengenal 7 Tanda Bahaya Pencernaan (Terverifikasi Dokter)';
+        const upGuide = await api<KbVersionDetail>('PUT', `${base}/education-guides/GUIDE_RED_FLAGS`, {
+          token: sari,
+          body: {
+            category: guideOrig.category,
+            badgeLabel: guideOrig.badgeLabel,
+            title: updatedGuideTitle,
+            shortDescription: guideOrig.shortDescription,
+            overview: guideOrig.overview ?? guideOrig.shortDescription,
+            readMinutes: guideOrig.readMinutes,
+            sections: guideOrig.sections,
+            mythsVsFacts: guideOrig.mythsVsFacts,
+            references: guideOrig.references,
+          },
+        });
+        assert.equal(upGuide.status, 200, JSON.stringify(upGuide.body));
+        assert.equal(upGuide.body.educationGuides.length, syncedCount);
+        assert.equal(
+          upGuide.body.educationGuides.find((g) => g.code === 'GUIDE_RED_FLAGS')?.sections.length,
+          guideOrig.sections.length
+        );
+
+        const reg = await api('POST', `${base}/regression`, { token: hendra });
+        assert.equal(reg.body.passed, true);
+        assert.equal((await api('POST', `${base}/validate`, { token: hendra })).status, 200);
+        assert.equal((await api('POST', `${base}/publish`, { token: admin })).status, 200);
+
+        const liveKb = await api<KnowledgeBase>('GET', '/kb/knowledge_base.json');
+        assert.equal(liveKb.body.educationGuides?.length, syncedCount);
+        assert.equal(
+          liveKb.body.educationGuides?.find((g) => g.code === 'GUIDE_RED_FLAGS')?.title,
+          updatedGuideTitle
+        );
+      },
+    },
+    {
       name: 'Endpoint API tak dikenal → 404 JSON; rute SPA → HTML',
       fn: async () => {
         const r = await api('GET', '/api/tidak-ada');
