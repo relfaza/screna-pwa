@@ -14,6 +14,7 @@ import {
   toShareInfo,
   toSummary,
 } from '../services/sessionService';
+import { createNotification } from '../services/notificationService';
 
 function ageFrom(birthYear: number | null): number | null {
   return birthYear ? new Date().getFullYear() - birthYear : null;
@@ -109,6 +110,25 @@ export const sharingRoutes = ({ db, kb }: AppContext) =>
         triageCode: r.kode_triase,
         sessionCreatedAt: toIso(r.sesi_created),
       }));
+    })
+    .post('/shares/revoke-all', async ({ headers }) => {
+      const user = await requireUser(db, headers, { roles: ['pasien'] });
+      const res = await db.query(
+        `UPDATE berbagi_hasil
+         SET dicabut_pada = NOW()
+         WHERE pasien_id = $1 AND dicabut_pada IS NULL AND kedaluwarsa > NOW()`,
+        [user.id]
+      );
+      await writeAuditLog(db, {
+        userId: user.id,
+        peran: user.peran,
+        aksi: 'BERBAGI_CABUT_SEMUA',
+        entitas: 'berbagi_hasil',
+        entitasId: user.id,
+        detail: `Pasien mencabut semua izin berbagi aktif (${res.rowCount ?? 0} tautan)`,
+        ip: clientIp(headers),
+      });
+      return { ok: true, revokedCount: res.rowCount ?? 0 };
     })
     .post('/shares/:id/revoke', async ({ headers, params }): Promise<ShareInfo> => {
       const user = await requireUser(db, headers, { roles: ['pasien'] });
@@ -231,21 +251,30 @@ export const sharingRoutes = ({ db, kb }: AppContext) =>
         const share = await findShareByToken(db, params.token);
         assertShareUsable(share, doctor.id);
         const catatan = body.catatan.trim();
-        if (catatan.length < 2 || catatan.length > 2000) throw badRequest('Catatan dokter 2–2000 karakter.');
-        await db.query(
-          `UPDATE berbagi_hasil SET catatan_dokter = $2, catatan_dokter_oleh = $3, catatan_waktu = NOW(),
-                  dokter_id = COALESCE(dokter_id, $3)
-           WHERE id = $1`,
-          [share.id, catatan, doctor.id]
-        );
-        await writeAuditLog(db, {
-          userId: doctor.id,
-          peran: doctor.peran,
-          aksi: 'BERBAGI_CATATAN',
-          entitas: 'berbagi_hasil',
-          entitasId: share.id,
-          detail: 'Dokter menambahkan catatan untuk pasien',
-          ip: clientIp(headers),
+        if (catatan.length < 2 || catatan.length > 2000) throw badRequest('Catatan dokter harus 2-2000 karakter.');
+        await db.transaction(async (tx) => {
+          await tx.query(
+            `UPDATE berbagi_hasil SET catatan_dokter = $2, catatan_dokter_oleh = $3, catatan_waktu = NOW(),
+                    dokter_id = COALESCE(dokter_id, $3)
+             WHERE id = $1`,
+            [share.id, catatan, doctor.id]
+          );
+          await createNotification(tx, {
+            userId: share.pasien_id,
+            tipe: 'DOCTOR_NOTE',
+            judul: `Catatan baru dari ${doctor.nama}`,
+            pesan: catatan.length > 140 ? `${catatan.slice(0, 137)}...` : catatan,
+            sessionId: share.sesi_id,
+          });
+          await writeAuditLog(tx, {
+            userId: doctor.id,
+            peran: doctor.peran,
+            aksi: 'BERBAGI_CATATAN',
+            entitas: 'berbagi_hasil',
+            entitasId: share.id,
+            detail: 'Dokter menambahkan catatan untuk pasien dan notifikasi terkirim',
+            ip: clientIp(headers),
+          });
         });
         const after = await db.query<ShareRow>(`${SHARE_SELECT} WHERE b.id = $1`, [share.id]);
         return toShareInfo(after.rows[0]);

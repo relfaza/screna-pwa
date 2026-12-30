@@ -28,7 +28,9 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_RE = /^\+?\d{9,15}$/;
 const INVALID_PAKAR_CREDENTIALS = 'Email/No. HP atau kata sandi salah';
 const RESUBMIT_SECRET =
-  (process.env.HEALIO_JWT_SECRET || 'healio-paim-pab-pitipiwpiw-uupdp-secret-2026') + ':pakar-resubmit';
+  (process.env.SCRENA_JWT_SECRET ||
+    process.env.HEALIO_JWT_SECRET ||
+    'screna-paim-pab-pitipiwpiw-uupdp-secret-2026') + ':pakar-resubmit';
 
 export interface PakarSummary {
   id: number;
@@ -72,22 +74,14 @@ function validateIdentityFormat(raw: string): string | null {
     return EMAIL_RE.test(value) ? null : 'Format email tidak valid.';
   }
   const compact = value.replace(/[\s\-().]/g, '');
-  return PHONE_RE.test(compact) ? null : 'Format nomor HP tidak valid (9–15 digit angka).';
-}
-
-function parseBirthDate(v: string): Date | null {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
-  const d = new Date(`${v}T00:00:00Z`);
-  if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== v) return null;
-  if (d.getUTCFullYear() < 1900 || d.getTime() > Date.now()) return null;
-  return d;
+  return PHONE_RE.test(compact) ? null : 'Format nomor HP tidak valid (9-15 digit angka).';
 }
 
 function validateStrNumber(raw: string): string {
   const cleaned = raw.trim();
   const digits = cleaned.replace(/\D/g, '');
   if (digits.length < 6 || digits.length > 20 || cleaned.length > 32) {
-    throw badRequest('Nomor STR wajib diisi (6–20 digit angka, contoh: 31.1.1.100.4.24.209184).');
+    throw badRequest('Nomor STR wajib diisi (6-20 digit angka, contoh: 31.1.1.100.4.24.209184).');
   }
   return cleaned;
 }
@@ -241,7 +235,7 @@ export const pakarAuthRoutes = ({ db }: AppContext) =>
             aksi: 'Login Pakar (Menunggu Verifikasi)',
             entitas: 'Sistem',
             entitasId: user.id,
-            detail: `${user.nama} mencoba masuk — status STR masih Menunggu Verifikasi`,
+            detail: `${user.nama} mencoba masuk, status STR masih Menunggu Verifikasi`,
             ip,
           });
           return { status: 'PENDING', pakar: summary };
@@ -258,7 +252,7 @@ export const pakarAuthRoutes = ({ db }: AppContext) =>
             aksi: 'Login Pakar (STR Ditolak)',
             entitas: 'Sistem',
             entitasId: user.id,
-            detail: `${user.nama} mencoba masuk — status STR Ditolak`,
+            detail: `${user.nama} mencoba masuk, status STR Ditolak`,
             ip,
           });
           return {
@@ -288,7 +282,7 @@ export const pakarAuthRoutes = ({ db }: AppContext) =>
           aksi: 'Login Pakar',
           entitas: 'Sistem',
           entitasId: user.id,
-          detail: `Pelaku: ${user.nama} (${user.email}) — Login melalui Screna Pakar Portal`,
+          detail: `Pelaku: ${user.nama} (${user.email}), Login melalui Screna Pakar Portal`,
           ip,
         });
 
@@ -308,93 +302,11 @@ export const pakarAuthRoutes = ({ db }: AppContext) =>
     )
     .post(
       '/register',
-      async ({ body, headers }) => {
-        await ensurePakarSetup(db);
-
-        const nama = body.nama.trim();
-        const email = body.email.trim().toLowerCase();
-        const noHpRaw = body.noHp.trim();
-        const spesialisasi = body.spesialisasi.trim();
-        const instansi = body.instansi.trim();
-        const dokumenStrNama = body.dokumenStrNama.trim();
-
-        if (nama.length < 2 || nama.length > 100) throw badRequest('Nama lengkap wajib diisi (2–100 karakter).');
-        if (!EMAIL_RE.test(email)) throw badRequest('Format email tidak valid.');
-        const compactHp = noHpRaw.replace(/[\s\-().]/g, '');
-        if (!PHONE_RE.test(compactHp)) throw badRequest('Nomor HP tidak valid (9–15 digit angka).');
-        if (!parseBirthDate(body.tanggalLahir)) throw badRequest('Tanggal lahir tidak valid.');
-        if (body.jenisKelamin !== 'L' && body.jenisKelamin !== 'P') throw badRequest('Pilih jenis kelamin.');
-
-        const pwErr = passwordProblem(body.password);
-        if (pwErr) throw badRequest(pwErr);
-        if (body.konfirmasiPassword !== body.password) throw badRequest('Konfirmasi kata sandi tidak sama.');
-
-        const nomorStr = validateStrNumber(body.nomorStr);
-        if (spesialisasi.length < 2 || spesialisasi.length > 120) throw badRequest('Spesialisasi wajib diisi.');
-        if (instansi.length < 2 || instansi.length > 150) throw badRequest('Fasilitas kesehatan wajib diisi.');
-        if (!dokumenStrNama) throw badRequest('Dokumen verifikasi STR wajib diunggah.');
-        if (!body.setujuKebijakanPrivasi) {
-          throw badRequest('Anda wajib menyetujui kebijakan privasi Screna sebelum mendaftar.');
-        }
-
-        const dupEmail = await db.query('SELECT 1 FROM users WHERE email = $1', [email]);
-        if (dupEmail.rows.length > 0) throw conflict('Email sudah terdaftar. Silakan masuk atau gunakan email lain.');
-        if (await phoneTaken(db, compactHp)) throw conflict('Nomor HP sudah digunakan oleh akun lain.');
-
-        const normalizedPhone = normalizePhone(compactHp);
-        const birthYear = Number(body.tanggalLahir.slice(0, 4));
-        const ip = clientIp(headers);
-
-        const userId = await db.transaction(async (tx) => {
-          const ins = await tx.query<{ id: number }>(
-            `INSERT INTO users (nama, email, no_hp, password_hash, peran, tahun_lahir, tanggal_lahir, jenis_kelamin,
-                                kelompok_rentan_manual, pengingat_aktif, disclaimer_disetujui, disclaimer_waktu,
-                                kebijakan_privasi_waktu, aktif)
-             VALUES ($1, $2, $3, $4, 'dokter', $5, $6, $7, FALSE, TRUE, TRUE, NOW(), NOW(), TRUE)
-             RETURNING id`,
-            [nama, email, normalizedPhone, hashPassword(body.password), birthYear, body.tanggalLahir, body.jenisKelamin]
-          );
-          const id = ins.rows[0].id;
-          await tx.query(
-            `INSERT INTO profil_dokter (user_id, nomor_str, spesialisasi, instansi, status_verifikasi, dokumen_str)
-             VALUES ($1, $2, $3, $4, 'PENDING', $5)`,
-            [id, nomorStr, spesialisasi, instansi, dokumenStrNama]
-          );
-          await writeAuditLog(tx, {
-            userId: id,
-            peran: 'dokter',
-            aksi: 'Registrasi Pakar',
-            entitas: nama,
-            entitasId: id,
-            detail: `Pendaftaran Pakar baru (${email}, STR ${nomorStr}, dokumen ${dokumenStrNama}) — Menunggu Verifikasi Admin`,
-            ip,
-          });
-          return id;
-        });
-
-        return {
-          ok: true,
-          userId,
-          statusVerifikasi: 'PENDING' as const,
-          message:
-            'Registrasi Pakar berhasil. Akun Anda kini berstatus Menunggu Verifikasi STR oleh Admin. Silakan masuk untuk memeriksa status verifikasi.',
-        };
-      },
-      {
-        body: t.Object({
-          nama: t.String(),
-          email: t.String(),
-          noHp: t.String(),
-          tanggalLahir: t.String(),
-          jenisKelamin: t.String(),
-          password: t.String(),
-          konfirmasiPassword: t.String(),
-          nomorStr: t.String(),
-          spesialisasi: t.String(),
-          instansi: t.String(),
-          dokumenStrNama: t.String(),
-          setujuKebijakanPrivasi: t.Boolean(),
-        }),
+      async () => {
+        throw new HttpError(
+          403,
+          'Pendaftaran mandiri Pakar dinonaktifkan sesuai kebijakan K3. Akun Pakar dibuat langsung oleh Admin Screna.'
+        );
       }
     )
     .post(
@@ -558,7 +470,7 @@ export const pakarAuthRoutes = ({ db }: AppContext) =>
         aksi: 'Logout Pakar',
         entitas: 'Sistem',
         entitasId: pakar.id,
-        detail: `Pelaku: ${pakar.nama} (${pakar.email}) — Keluar dari Screna Pakar Portal`,
+        detail: `Pelaku: ${pakar.nama} (${pakar.email}), Keluar dari Screna Pakar Portal`,
         ip: clientIp(headers),
       });
       return { ok: true };

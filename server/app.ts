@@ -4,6 +4,7 @@ import type { AppContext } from './context';
 import { HttpError } from './lib/http';
 import { serveStatic } from './lib/static';
 import { authRoutes } from './routes/auth';
+import { homeRoutes } from './routes/home';
 import { screeningRoutes } from './routes/screening';
 import { sharingRoutes } from './routes/sharing';
 import { adminRoutes } from './routes/admin';
@@ -40,13 +41,13 @@ export function createApp(ctx: AppContext) {
         set.status = 404;
         return { error: 'Endpoint tidak ditemukan.' };
       }
-      console.error('[Healio API] Galat tak terduga:', error);
+      console.error('[Screna API] Galat tak terduga:', error);
       set.status = 500;
       return { error: 'Terjadi kesalahan pada server. Silakan coba lagi.' };
     })
     .get('/api/health', () => ({
       status: 'ok',
-      service: 'healio-api',
+      service: 'screna-api',
       runtime: isBun ? 'bun' : 'node',
       db: ctx.db.mode,
       kbVersion: ctx.kb.kb.version,
@@ -54,6 +55,7 @@ export function createApp(ctx: AppContext) {
     }))
     .use(kbRoutes(ctx))
     .use(authRoutes(ctx))
+    .use(homeRoutes(ctx))
     .use(screeningRoutes(ctx))
     .use(sharingRoutes(ctx))
     .use(adminRoutes(ctx))

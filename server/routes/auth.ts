@@ -29,7 +29,9 @@ import {
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const GENERIC_LOGIN_ERROR = 'Email/nomor HP atau kata sandi salah.';
 const STAFF_ON_ANDROID =
-  'Akun ini akun staf (pakar atau admin). Aplikasi Android khusus pasien — silakan masuk lewat portal web Healio.';
+  'Akun ini akun staf (pakar atau admin). Aplikasi Android khusus pasien, silakan masuk lewat portal web Screna.';
+const PATIENT_ON_WEB =
+  'Akun pasien hanya dapat digunakan di aplikasi Android Screna. Silakan masuk lewat aplikasi Android.';
 
 function passwordProblem(pw: string): string | null {
   return pw.length < 8 || !/[A-Za-z]/.test(pw) || !/\d/.test(pw)
@@ -62,77 +64,11 @@ export const authRoutes = ({ db }: AppContext) =>
   new Elysia({ prefix: '/api' })
     .post(
       '/auth/register',
-      async ({ body, headers }): Promise<AuthResponse> => {
-        const nama = body.nama.trim();
-        const email = body.email.trim().toLowerCase();
-        if (nama.length < 2 || nama.length > 100) throw badRequest('Nama wajib diisi (2–100 karakter).');
-        if (!EMAIL_RE.test(email)) throw badRequest('Format email tidak valid.');
-        validatePassword(body.password);
-        if (!body.disclaimerDisetujui) {
-          throw badRequest('Anda perlu menyetujui pernyataan bahwa Healio bukan alat diagnosis sebelum mendaftar.');
-        }
-        if (body.peran === 'pasien') {
-          throw badRequest('Pendaftaran pasien dilakukan di aplikasi Android Healio dengan verifikasi kode OTP.');
-        }
-        const tahunLahir = validateBirthYear(body.tahunLahir);
-        const noHp = body.noHp?.trim() || null;
-        if (noHp && !/^\+?\d{9,15}$/.test(noHp)) throw badRequest('Nomor HP tidak valid (9–15 digit).');
-
-        let nomorStr: string | null = null;
-        if (body.peran === 'dokter') {
-          nomorStr = (body.nomorStr ?? '').replace(/\s/g, '');
-          if (!/^\d{6,20}$/.test(nomorStr)) {
-            throw badRequest('Nomor STR wajib diisi untuk akun dokter (6–20 digit angka).');
-          }
-        }
-
-        const dup = await db.query('SELECT 1 FROM users WHERE email = $1', [email]);
-        if (dup.rows.length) throw conflict('Email sudah terdaftar. Silakan masuk.');
-
-        const userId = await db.transaction(async (tx) => {
-          const ins = await tx.query<{ id: number }>(
-            `INSERT INTO users (nama, email, no_hp, password_hash, peran, tahun_lahir, kelompok_rentan_manual,
-                                pengingat_aktif, disclaimer_disetujui, disclaimer_waktu)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, TRUE, TRUE, NOW()) RETURNING id`,
-            [nama, email, noHp, hashPassword(body.password), body.peran, tahunLahir, Boolean(body.kelompokRentanManual)]
-          );
-          const id = ins.rows[0].id;
-          if (body.peran === 'dokter') {
-            await tx.query(
-              `INSERT INTO profil_dokter (user_id, nomor_str, spesialisasi, instansi, status_verifikasi)
-               VALUES ($1, $2, $3, $4, 'PENDING')`,
-              [id, nomorStr, body.spesialisasi?.trim() || 'Dokter Umum', body.instansi?.trim() || 'Puskesmas / Klinik']
-            );
-          }
-          await writeAuditLog(tx, {
-            userId: id,
-            peran: body.peran,
-            aksi: 'REGISTRASI',
-            entitas: 'users',
-            entitasId: id,
-            detail: body.peran === 'dokter' ? 'Registrasi dokter — menunggu verifikasi STR' : 'Registrasi pasien',
-            ip: clientIp(headers),
-          });
-          return id;
-        });
-
-        const user = (await loadUserProfile(db, userId))!;
-        return { token: signAuthToken({ userId, peran: user.peran }), user };
-      },
-      {
-        body: t.Object({
-          nama: t.String(),
-          email: t.String(),
-          password: t.String(),
-          noHp: t.Optional(t.String()),
-          peran: t.Union([t.Literal('pasien'), t.Literal('dokter')]),
-          tahunLahir: t.Optional(t.Integer()),
-          kelompokRentanManual: t.Optional(t.Boolean()),
-          disclaimerDisetujui: t.Boolean(),
-          nomorStr: t.Optional(t.String()),
-          spesialisasi: t.Optional(t.String()),
-          instansi: t.Optional(t.String()),
-        }),
+      async (): Promise<AuthResponse> => {
+        throw new HttpError(
+          403,
+          'Pendaftaran mandiri di portal web dinonaktifkan (K3). Akun pakar dibuat oleh Admin, sedangkan pasien mendaftar lewat aplikasi Android Screna.'
+        );
       }
     )
     .post(
@@ -183,7 +119,7 @@ export const authRoutes = ({ db }: AppContext) =>
           });
           // Aplikasi pasien memakai pesan generik (sesuai alur masuk Android); web staf diberi tahu alasannya.
           if (android) throw new HttpError(401, GENERIC_LOGIN_ERROR);
-          throw new HttpError(403, 'Akun Anda dinonaktifkan oleh admin Healio. Hubungi admin untuk mengaktifkannya kembali.');
+          throw new HttpError(403, 'Akun Anda dinonaktifkan oleh admin Screna. Hubungi admin untuk mengaktifkannya kembali.');
         }
         await resetLoginFailures(db, identity.key);
         if (android && user.peran !== 'pasien') {
@@ -197,6 +133,18 @@ export const authRoutes = ({ db }: AppContext) =>
             ip,
           });
           throw new HttpError(403, STAFF_ON_ANDROID);
+        }
+        if (body.aplikasi === 'web' && user.peran === 'pasien') {
+          await writeAuditLog(db, {
+            userId: user.id,
+            peran: user.peran,
+            aksi: 'LOGIN_DITOLAK',
+            entitas: 'users',
+            entitasId: user.id,
+            detail: 'Akun pasien mencoba masuk ke portal web staf',
+            ip,
+          });
+          throw new HttpError(403, PATIENT_ON_WEB);
         }
         await writeAuditLog(db, {
           userId: user.id,
@@ -269,13 +217,13 @@ export const authRoutes = ({ db }: AppContext) =>
         const nama = body.nama.trim();
         const email = body.email.trim().toLowerCase();
         const noHp = body.noHp?.trim() ? body.noHp.trim() : null;
-        if (nama.length < 2 || nama.length > 100) fields.nama = 'Nama wajib diisi (2–100 karakter).';
+        if (nama.length < 2 || nama.length > 100) fields.nama = 'Nama wajib diisi (2-100 karakter).';
         if (!EMAIL_RE.test(email)) fields.email = 'Format email tidak valid.';
         else if ((await db.query('SELECT 1 FROM users WHERE email = $1', [email])).rows.length) {
           fields.email = 'Email sudah digunakan. Silakan masuk atau gunakan email lain.';
         }
         if (noHp) {
-          if (!/^\+?\d{9,15}$/.test(noHp.replace(/[\s-]/g, ''))) fields.noHp = 'Nomor HP tidak valid (9–15 digit).';
+          if (!/^\+?\d{9,15}$/.test(noHp.replace(/[\s-]/g, ''))) fields.noHp = 'Nomor HP tidak valid (9-15 digit).';
           else if (await phoneTaken(db, noHp)) fields.noHp = 'Nomor HP sudah digunakan akun lain.';
         }
         if (!parseBirthDate(body.tanggalLahir)) fields.tanggalLahir = 'Tanggal lahir tidak valid.';
@@ -284,7 +232,7 @@ export const authRoutes = ({ db }: AppContext) =>
         if (pwError) fields.password = pwError;
         else if (body.konfirmasiPassword !== body.password) fields.konfirmasiPassword = 'Konfirmasi kata sandi tidak sama.';
         if (!body.setujuKebijakanPrivasi || !body.disclaimerDisetujui) {
-          fields.persetujuan = 'Centang persetujuan kebijakan privasi dan pernyataan bahwa Healio bukan alat diagnosis.';
+          fields.persetujuan = 'Centang persetujuan kebijakan privasi dan pernyataan bahwa Screna bukan alat diagnosis.';
         }
         if (Object.keys(fields).length) throw badRequest('Periksa kembali data pendaftaran.', { fields });
 
@@ -458,7 +406,7 @@ export const authRoutes = ({ db }: AppContext) =>
       async ({ body, headers }) => {
         const user = await requireUser(db, headers);
         if (!body.disclaimerDisetujui) {
-          throw badRequest('Persetujuan diperlukan untuk memakai Healio.');
+          throw badRequest('Persetujuan diperlukan untuk memakai Screna.');
         }
         if (!user.disclaimerDisetujui) {
           await db.transaction(async (tx) => {
@@ -483,20 +431,50 @@ export const authRoutes = ({ db }: AppContext) =>
       async ({ body, headers }) => {
         const user = await requireUser(db, headers);
         const nama = body.nama !== undefined ? body.nama.trim() : user.nama;
-        if (nama.length < 2 || nama.length > 100) throw badRequest('Nama wajib diisi (2–100 karakter).');
-        const noHp = body.noHp !== undefined ? body.noHp.trim() || null : user.noHp;
-        if (noHp && !/^\+?\d{9,15}$/.test(noHp)) throw badRequest('Nomor HP tidak valid (9–15 digit).');
-        const tahunLahir = body.tahunLahir !== undefined ? validateBirthYear(body.tahunLahir ?? undefined) : user.tahunLahir;
+        if (nama.length < 2 || nama.length > 100) throw badRequest('Nama wajib diisi (2-100 karakter).');
+        const noHp = body.noHp !== undefined ? body.noHp?.trim() || null : user.noHp;
+        if (noHp && !/^\+?\d{9,15}$/.test(noHp.replace(/[\s-]/g, ''))) {
+          throw badRequest('Nomor HP tidak valid (9-15 digit).');
+        }
+        let tanggalLahir = user.tanggalLahir ?? null;
+        let tahunLahir =
+          body.tahunLahir !== undefined ? validateBirthYear(body.tahunLahir ?? undefined) : user.tahunLahir;
+        if (body.tanggalLahir !== undefined) {
+          const rawDate = body.tanggalLahir?.trim() || null;
+          if (rawDate !== null) {
+            if (!parseBirthDate(rawDate)) throw badRequest('Tanggal lahir tidak valid (YYYY-MM-DD).');
+            tanggalLahir = rawDate;
+            tahunLahir = Number(rawDate.slice(0, 4));
+          } else {
+            tanggalLahir = null;
+          }
+        }
+        let jenisKelamin: 'L' | 'P' | null = user.jenisKelamin ?? null;
+        if (body.jenisKelamin !== undefined) {
+          const g = body.jenisKelamin?.trim().toUpperCase() || null;
+          if (g !== null && g !== 'L' && g !== 'P') throw badRequest('Jenis kelamin harus L atau P.');
+          jenisKelamin = g;
+        }
+        const riwayatAlergi =
+          body.riwayatAlergi !== undefined
+            ? body.riwayatAlergi?.trim().slice(0, 400) || null
+            : user.riwayatAlergi ?? null;
+
         await db.query(
-          `UPDATE users SET nama = $2, no_hp = $3, tahun_lahir = $4, kelompok_rentan_manual = $5, pengingat_aktif = $6
+          `UPDATE users
+           SET nama = $2, no_hp = $3, tahun_lahir = $4, tanggal_lahir = $5, jenis_kelamin = $6,
+               kelompok_rentan_manual = $7, pengingat_aktif = $8, riwayat_alergi = $9
            WHERE id = $1`,
           [
             user.id,
             nama,
             noHp,
             tahunLahir,
+            tanggalLahir,
+            jenisKelamin,
             body.kelompokRentanManual ?? user.kelompokRentanManual,
             body.pengingatAktif ?? user.pengingatAktif,
+            riwayatAlergi,
           ]
         );
         await writeAuditLog(db, {
@@ -513,10 +491,95 @@ export const authRoutes = ({ db }: AppContext) =>
       {
         body: t.Object({
           nama: t.Optional(t.String()),
-          noHp: t.Optional(t.String()),
+          noHp: t.Optional(t.Union([t.String(), t.Null()])),
+          tanggalLahir: t.Optional(t.Union([t.String(), t.Null()])),
+          jenisKelamin: t.Optional(t.Union([t.String(), t.Null()])),
           tahunLahir: t.Optional(t.Union([t.Integer(), t.Null()])),
           kelompokRentanManual: t.Optional(t.Boolean()),
           pengingatAktif: t.Optional(t.Boolean()),
+          riwayatAlergi: t.Optional(t.Union([t.String(), t.Null()])),
         }),
       }
+    )
+    .patch(
+      '/users/me/password',
+      async ({ body, headers }) => {
+        const user = await requireUser(db, headers);
+        const pwErr = passwordProblem(body.passwordBaru);
+        if (pwErr) throw badRequest(pwErr, { fields: { passwordBaru: pwErr } });
+        if (body.konfirmasiPassword !== body.passwordBaru) {
+          const msg = 'Konfirmasi kata sandi tidak sama.';
+          throw badRequest(msg, { fields: { konfirmasiPassword: msg } });
+        }
+        if (body.passwordLama === body.passwordBaru) {
+          throw badRequest('Kata sandi baru harus berbeda dari kata sandi saat ini.');
+        }
+        const cur = await db.query<{ password_hash: string; token_versi: number }>(
+          'SELECT password_hash, token_versi FROM users WHERE id = $1',
+          [user.id]
+        );
+        if (!cur.rows[0] || !verifyPassword(body.passwordLama, cur.rows[0].password_hash)) {
+          throw new HttpError(400, 'Kata sandi saat ini salah.');
+        }
+        const nextVersion = await db.transaction(async (tx) => {
+          await tx.query(
+            `UPDATE users
+             SET password_hash = $2, sandi_diubah_pada = NOW(), wajib_ganti_sandi = FALSE
+             WHERE id = $1`,
+            [user.id, hashPassword(body.passwordBaru)]
+          );
+          await revokeAllSessions(tx, user.id);
+          const vRes = await tx.query<{ token_versi: number }>(
+            'SELECT token_versi FROM users WHERE id = $1',
+            [user.id]
+          );
+          await writeAuditLog(tx, {
+            userId: user.id,
+            peran: user.peran,
+            aksi: 'SANDI_UBAH',
+            entitas: 'users',
+            entitasId: user.id,
+            detail: 'Pengguna mengubah kata sandi sendiri; sesi lama dicabut',
+            ip: clientIp(headers),
+          });
+          return Number(vRes.rows[0]?.token_versi ?? Number(cur.rows[0].token_versi ?? 0) + 1);
+        });
+        const updatedUser = (await loadUserProfile(db, user.id))!;
+        const freshToken = signAuthToken({ userId: user.id, peran: user.peran, tv: nextVersion });
+        return { ok: true, token: freshToken, user: updatedUser };
+      },
+      {
+        body: t.Object({
+          passwordLama: t.String(),
+          passwordBaru: t.String(),
+          konfirmasiPassword: t.String(),
+        }),
+      }
+    )
+    .delete(
+      '/users/me',
+      async ({ body, headers }) => {
+        const user = await requireUser(db, headers, { roles: ['pasien'] });
+        const cur = await db.query<{ password_hash: string }>(
+          'SELECT password_hash FROM users WHERE id = $1',
+          [user.id]
+        );
+        if (!cur.rows[0] || !verifyPassword(body.password, cur.rows[0].password_hash)) {
+          throw new HttpError(400, 'Kata sandi konfirmasi salah.');
+        }
+        await db.transaction(async (tx) => {
+          await writeAuditLog(tx, {
+            userId: null,
+            peran: user.peran,
+            aksi: 'AKUN_HAPUS',
+            entitas: 'users',
+            entitasId: user.id,
+            detail: `Pasien menghapus akun sendiri (${user.email}) beserta seluruh riwayat skrining (UU PDP)`,
+            ip: clientIp(headers),
+          });
+          await tx.query('DELETE FROM users WHERE id = $1', [user.id]);
+        });
+        return { ok: true };
+      },
+      { body: t.Object({ password: t.String() }) }
     );

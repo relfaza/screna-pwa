@@ -3,7 +3,9 @@ import type { PgDatabase } from '../db/client';
 import type { DoctorVerificationStatus, UserProfile, UserRole } from '../../shared/types';
 
 const TOKEN_SECRET =
-  process.env.HEALIO_JWT_SECRET || 'healio-paim-pab-pitipiwpiw-uupdp-secret-2026';
+  process.env.SCRENA_JWT_SECRET ||
+  process.env.HEALIO_JWT_SECRET ||
+  'screna-paim-pab-pitipiwpiw-uupdp-secret-2026';
 
 export function hashPassword(plainPassword: string): string {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -72,7 +74,7 @@ export function verifyAuthToken(token: string | null | undefined): TokenPayload 
 }
 
 export function generateShareToken(): string {
-  return 'HLO-' + crypto.randomBytes(18).toString('base64url').toUpperCase();
+  return 'SCR-' + crypto.randomBytes(18).toString('base64url').toUpperCase();
 }
 
 interface UserRow {
@@ -88,6 +90,8 @@ interface UserRow {
   disclaimer_waktu: Date | string | null;
   tanggal_lahir: Date | string | null;
   jenis_kelamin: string | null;
+  riwayat_alergi: string | null;
+  wajib_ganti_sandi: boolean;
   nomor_str: string | null;
   spesialisasi: string | null;
   instansi: string | null;
@@ -115,6 +119,7 @@ export async function loadUserProfile(db: PgDatabase, userId: number): Promise<U
     `SELECT u.id, u.nama, u.email, u.no_hp, u.peran, u.tahun_lahir,
             u.kelompok_rentan_manual, u.pengingat_aktif, u.disclaimer_disetujui, u.disclaimer_waktu, u.aktif,
             to_char(u.tanggal_lahir, 'YYYY-MM-DD') AS tanggal_lahir, u.jenis_kelamin,
+            u.riwayat_alergi, u.wajib_ganti_sandi,
             pd.nomor_str, pd.spesialisasi, pd.instansi, pd.status_verifikasi
      FROM users u
      LEFT JOIN profil_dokter pd ON pd.user_id = u.id
@@ -137,6 +142,8 @@ export async function loadUserProfile(db: PgDatabase, userId: number): Promise<U
     disclaimerWaktu: u.disclaimer_waktu ? new Date(u.disclaimer_waktu).toISOString() : null,
     tanggalLahir: u.tanggal_lahir ? String(u.tanggal_lahir) : null,
     jenisKelamin: u.jenis_kelamin === 'L' || u.jenis_kelamin === 'P' ? u.jenis_kelamin : null,
+    riwayatAlergi: u.riwayat_alergi ?? null,
+    wajibGantiSandi: Boolean(u.wajib_ganti_sandi),
     nomorStr: u.nomor_str,
     spesialisasi: u.spesialisasi,
     instansi: u.instansi,

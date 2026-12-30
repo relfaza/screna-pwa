@@ -8,6 +8,7 @@ export interface AdminOperationalOverview {
     pakar: number;
     admin: number;
     anonim: number;
+    pendingPakar: number;
   };
   screenings: {
     today: number;
@@ -25,6 +26,11 @@ export interface AdminOperationalOverview {
     T2: { count: number; percentage: number };
     T3: { count: number; percentage: number };
   };
+  kb: {
+    publishedVersion: number;
+    rulesCount: number;
+    symptomsCount: number;
+  };
   updatedAt: string;
 }
 
@@ -37,17 +43,21 @@ function calcPercentages(t1: number, t2: number, t3: number): { T1: number; T2: 
   return { T1: p1, T2: p2, T3: p3 };
 }
 
-export const adminOverviewRoutes = ({ db }: AppContext) =>
+export const adminOverviewRoutes = ({ db, kb }: AppContext) =>
   new Elysia({ prefix: '/api/admin' }).get('/overview', async ({ headers }): Promise<AdminOperationalOverview> => {
     await requireUser(db, headers, { roles: ['admin'] });
 
     const roleRows = await db.query<{ peran: string; n: number }>(
       'SELECT peran, COUNT(*)::int AS n FROM users GROUP BY peran'
     );
+    const pendingRes = await db.query<{ n: number }>(
+      "SELECT COUNT(*)::int AS n FROM profil_dokter WHERE status_verifikasi = 'PENDING'"
+    );
     const countRole = (peran: string) => roleRows.rows.find((r) => r.peran === peran)?.n ?? 0;
     const pakar = countRole('dokter');
     const admin = countRole('admin');
     const anonim = countRole('pasien');
+    const pendingPakar = pendingRes.rows[0]?.n ?? 0;
 
     const screeningRows = await db.query<{
       total: number;
@@ -98,6 +108,7 @@ export const adminOverviewRoutes = ({ db }: AppContext) =>
         pakar,
         admin,
         anonim,
+        pendingPakar,
       },
       screenings: {
         today: s.today,
@@ -114,6 +125,11 @@ export const adminOverviewRoutes = ({ db }: AppContext) =>
         T1: { count: t1, percentage: pct.T1 },
         T2: { count: t2, percentage: pct.T2 },
         T3: { count: t3, percentage: pct.T3 },
+      },
+      kb: {
+        publishedVersion: kb.kb.version,
+        rulesCount: kb.kb.rules.length,
+        symptomsCount: kb.kb.symptoms.length,
       },
       updatedAt: new Date().toISOString(),
     };

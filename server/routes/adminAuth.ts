@@ -48,7 +48,7 @@ function validateIdentityFormat(raw: string): string | null {
     return EMAIL_RE.test(value) ? null : 'Format email tidak valid.';
   }
   const compact = value.replace(/[\s\-().]/g, '');
-  return PHONE_RE.test(compact) ? null : 'Format nomor HP tidak valid (9–15 digit angka).';
+  return PHONE_RE.test(compact) ? null : 'Format nomor HP tidak valid (9-15 digit angka).';
 }
 
 export const adminAuthRoutes = ({ db }: AppContext) =>
@@ -77,6 +77,21 @@ export const adminAuthRoutes = ({ db }: AppContext) =>
       }
 
       const row = await findUserByIdentity(db, identity);
+      if (row && row.peran === 'pasien' && verifyPassword(body.password, row.password_hash)) {
+        await writeAuditLog(db, {
+          userId: row.id,
+          peran: row.peran,
+          aksi: 'LOGIN_DITOLAK',
+          entitas: 'Sistem',
+          entitasId: row.id,
+          detail: 'Akun pasien mencoba masuk ke portal web staf Screna',
+          ip,
+        });
+        throw new HttpError(
+          403,
+          'Portal ini khusus Admin dan Ahli Pakar. Pasien silakan masuk menggunakan aplikasi Android Screna.'
+        );
+      }
       const isValidStaff = Boolean(
         row && (row.peran === 'admin' || row.peran === 'dokter') && verifyPassword(body.password, row.password_hash)
       );
@@ -132,7 +147,7 @@ export const adminAuthRoutes = ({ db }: AppContext) =>
             aksi: 'Login Pakar (Menunggu Verifikasi)',
             entitas: 'Sistem',
             entitasId: user.id,
-            detail: `${user.nama} mencoba masuk — status STR masih Menunggu Verifikasi`,
+            detail: `${user.nama} mencoba masuk, status STR masih Menunggu Verifikasi`,
             ip,
           });
           return { status: 'PENDING', pakar };
@@ -149,7 +164,7 @@ export const adminAuthRoutes = ({ db }: AppContext) =>
             aksi: 'Login Pakar (STR Ditolak)',
             entitas: 'Sistem',
             entitasId: user.id,
-            detail: `${user.nama} mencoba masuk — status STR Ditolak`,
+            detail: `${user.nama} mencoba masuk, status STR Ditolak`,
             ip,
           });
           return {
@@ -182,7 +197,7 @@ export const adminAuthRoutes = ({ db }: AppContext) =>
         aksi,
         entitas: 'Sistem',
         entitasId: user.id,
-        detail: `Pelaku: ${user.nama} (${user.email}) — Login melalui Screna Portal`,
+        detail: `Pelaku: ${user.nama} (${user.email}), Login melalui Screna Portal`,
         ip,
       });
 
@@ -215,7 +230,7 @@ export const adminAuthRoutes = ({ db }: AppContext) =>
       aksi: 'Logout Admin',
       entitas: 'Sistem',
       entitasId: admin.id,
-      detail: `Pelaku: ${admin.nama} (${admin.email}) — Keluar dari Screna Admin Portal`,
+      detail: `Pelaku: ${admin.nama} (${admin.email}), Keluar dari Screna Admin Portal`,
       ip: clientIp(headers),
     });
     return {

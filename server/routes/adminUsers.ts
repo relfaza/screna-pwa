@@ -1,8 +1,23 @@
+import crypto from 'node:crypto';
 import { Elysia, t } from 'elysia';
 import type { AppContext } from '../context';
 import type { DoctorVerificationStatus } from '../../shared/types';
-import { writeAuditLog } from '../lib/auth';
-import { badRequest, clientIp, notFound, parseIntParam, requireUser, toIso } from '../lib/http';
+import { hashPassword, writeAuditLog } from '../lib/auth';
+import { badRequest, clientIp, conflict, notFound, parseIntParam, requireUser, toIso } from '../lib/http';
+import { revokeAllSessions } from '../services/authService';
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function generateTempPassword(): string {
+  const suffix = crypto.randomBytes(3).toString('hex').toUpperCase();
+  return `Screna${suffix}9`;
+}
+
+function validateTempPassword(pw: string): void {
+  if (pw.length < 8 || !/[A-Za-z]/.test(pw) || !/\d/.test(pw)) {
+    throw badRequest('Kata sandi sementara minimal 8 karakter dan mengandung huruf serta angka.');
+  }
+}
 
 export type AdminStaffAccountStatus = 'Tertunda' | 'Aktif' | 'Nonaktif';
 
@@ -143,6 +158,139 @@ export const adminUsersRoutes = ({ db }: AppContext) =>
         totalPages,
       };
     })
+    .post(
+      '/',
+      async ({ headers, body }) => {
+        const admin = await requireUser(db, headers, { roles: ['admin'] });
+        const nama = body.nama.trim();
+        const email = body.email.trim().toLowerCase();
+        const noHp = body.noHp?.trim() || null;
+        const nomorStr = body.nomorStr.trim();
+        const spesialisasi = body.spesialisasi?.trim() || 'Dokter Umum';
+        const instansi = body.instansi?.trim() || 'Puskesmas / Klinik';
+        const tempPassword = body.passwordSementara?.trim() || generateTempPassword();
+
+        if (nama.length < 2 || nama.length > 100) throw badRequest('Nama lengkap wajib diisi (2-100 karakter).');
+        if (!EMAIL_RE.test(email)) throw badRequest('Format email tidak valid.');
+        if (noHp && !/^\+?\d{9,15}$/.test(noHp.replace(/[\s-]/g, ''))) {
+          throw badRequest('Nomor HP tidak valid (9-15 digit).');
+        }
+        const strDigits = nomorStr.replace(/\D/g, '');
+        if (strDigits.length < 6 || strDigits.length > 20) {
+          throw badRequest('Nomor STR wajib diisi (6-20 digit angka).');
+        }
+        validateTempPassword(tempPassword);
+
+        const dup = await db.query('SELECT 1 FROM users WHERE email = $1', [email]);
+        if (dup.rows.length > 0) throw conflict('Email sudah terdaftar. Gunakan email lain.');
+
+        const initialStatus: DoctorVerificationStatus = body.statusVerifikasi === 'PENDING' ? 'PENDING' : 'VERIFIED';
+
+        const userId = await db.transaction(async (tx) => {
+          const ins = await tx.query<{ id: number }>(
+            `INSERT INTO users (nama, email, no_hp, password_hash, peran, kelompok_rentan_manual,
+                                pengingat_aktif, disclaimer_disetujui, disclaimer_waktu, aktif, wajib_ganti_sandi)
+             VALUES ($1, $2, $3, $4, 'dokter', FALSE, TRUE, TRUE, NOW(), TRUE, TRUE)
+             RETURNING id`,
+            [nama, email, noHp, hashPassword(tempPassword)]
+          );
+          const id = ins.rows[0].id;
+          await tx.query(
+            `INSERT INTO profil_dokter (user_id, nomor_str, spesialisasi, instansi, status_verifikasi, verified_by, verified_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+            [
+              id,
+              nomorStr,
+              spesialisasi,
+              instansi,
+              initialStatus,
+              initialStatus === 'VERIFIED' ? admin.id : null,
+              initialStatus === 'VERIFIED' ? new Date().toISOString() : null,
+            ]
+          );
+          await writeAuditLog(tx, {
+            userId: admin.id,
+            peran: admin.peran,
+            aksi: 'Membuat Akun Pakar',
+            entitas: nama,
+            entitasId: id,
+            detail: `Pelaku: ${admin.nama}. Akun Pakar ${nama} (${email}, STR ${nomorStr}, status ${initialStatus}) dibuat oleh Admin dengan wajib ganti sandi awal`,
+            ip: clientIp(headers),
+          });
+          return id;
+        });
+
+        const item = (await loadStaffItem(db, userId, admin.id))!;
+        return {
+          ok: true,
+          item,
+          temporaryPassword: tempPassword,
+          message: `Akun Pakar ${item.nama} berhasil dibuat. Serahkan email dan kata sandi sementara secara langsung.`,
+        };
+      },
+      {
+        body: t.Object({
+          nama: t.String(),
+          email: t.String(),
+          noHp: t.Optional(t.String()),
+          nomorStr: t.String(),
+          spesialisasi: t.Optional(t.String()),
+          instansi: t.Optional(t.String()),
+          passwordSementara: t.Optional(t.String()),
+          statusVerifikasi: t.Optional(t.Union([t.Literal('VERIFIED'), t.Literal('PENDING')])),
+        }),
+      }
+    )
+    .post(
+      '/:userId/reset-password',
+      async ({ headers, params, body }) => {
+        const admin = await requireUser(db, headers, { roles: ['admin'] });
+        const userId = parseIntParam(params.userId, 'ID pengguna');
+        if (userId === admin.id) {
+          throw badRequest('Gunakan menu ganti kata sandi untuk akun Anda sendiri.');
+        }
+        const target = await loadStaffItem(db, userId, admin.id);
+        if (!target) throw notFound('Akun staf tidak ditemukan.');
+
+        const tempPassword = body?.passwordSementara?.trim() || generateTempPassword();
+        validateTempPassword(tempPassword);
+
+        await db.transaction(async (tx) => {
+          await tx.query(
+            `UPDATE users
+             SET password_hash = $2, wajib_ganti_sandi = TRUE, sandi_diubah_pada = NOW()
+             WHERE id = $1`,
+            [userId, hashPassword(tempPassword)]
+          );
+          await revokeAllSessions(tx, userId);
+          await tx.query('DELETE FROM percobaan_login WHERE kunci = $1', [`email:${target.email.toLowerCase()}`]);
+          await writeAuditLog(tx, {
+            userId: admin.id,
+            peran: admin.peran,
+            aksi: 'Mereset Kata Sandi Staf',
+            entitas: target.nama,
+            entitasId: userId,
+            detail: `Pelaku: ${admin.nama}. Kata sandi sementara diterbitkan ulang untuk ${target.nama} (${target.email}) dan sesi lama dicabut`,
+            ip: clientIp(headers),
+          });
+        });
+
+        const updated = (await loadStaffItem(db, userId, admin.id))!;
+        return {
+          ok: true,
+          item: updated,
+          temporaryPassword: tempPassword,
+          message: `Kata sandi ${updated.nama} berhasil direset. Staf wajib mengganti sandi saat login berikutnya.`,
+        };
+      },
+      {
+        body: t.Optional(
+          t.Object({
+            passwordSementara: t.Optional(t.String()),
+          })
+        ),
+      }
+    )
     .post('/:userId/approve-str', async ({ headers, params }) => {
       const admin = await requireUser(db, headers, { roles: ['admin'] });
       const userId = parseIntParam(params.userId, 'ID pengguna');
@@ -168,7 +316,7 @@ export const adminUsersRoutes = ({ db }: AppContext) =>
           aksi: 'Menyetujui Verifikasi STR',
           entitas: target.nama,
           entitasId: userId,
-          detail: `Pelaku: ${admin.nama} — STR ${target.nomorStr ?? '-'} disetujui untuk ${target.nama} (${target.email})`,
+          detail: `Pelaku: ${admin.nama}. STR ${target.nomorStr ?? '-'} disetujui untuk ${target.nama} (${target.email})`,
           ip: clientIp(headers),
         });
       });
@@ -212,7 +360,7 @@ export const adminUsersRoutes = ({ db }: AppContext) =>
             aksi: 'Menolak Verifikasi STR',
             entitas: target.nama,
             entitasId: userId,
-            detail: `Pelaku: ${admin.nama} — Menolak STR ${target.nomorStr ?? '-'} untuk ${target.nama}: ${reason}`,
+            detail: `Pelaku: ${admin.nama}. Menolak STR ${target.nomorStr ?? '-'} untuk ${target.nama}: ${reason}`,
             ip: clientIp(headers),
           });
         });
@@ -256,7 +404,7 @@ export const adminUsersRoutes = ({ db }: AppContext) =>
             aksi: 'Menonaktifkan Akun',
             entitas: target.nama,
             entitasId: userId,
-            detail: `Pelaku: ${admin.nama} — Menonaktifkan akun ${target.nama} (${target.peran === 'dokter' ? 'Pakar' : 'Admin'}): ${reason}`,
+            detail: `Pelaku: ${admin.nama}. Menonaktifkan akun ${target.nama} (${target.peran === 'dokter' ? 'Pakar' : 'Admin'}): ${reason}`,
             ip: clientIp(headers),
           });
         });
@@ -297,7 +445,7 @@ export const adminUsersRoutes = ({ db }: AppContext) =>
           aksi: 'Mengaktifkan Kembali Akun',
           entitas: target.nama,
           entitasId: userId,
-          detail: `Pelaku: ${admin.nama} — Mengaktifkan kembali akun ${target.nama} (${target.peran === 'dokter' ? 'Pakar' : 'Admin'})`,
+          detail: `Pelaku: ${admin.nama}. Mengaktifkan kembali akun ${target.nama} (${target.peran === 'dokter' ? 'Pakar' : 'Admin'})`,
           ip: clientIp(headers),
         });
       });
@@ -346,7 +494,7 @@ export const adminUsersRoutes = ({ db }: AppContext) =>
           aksi: 'Menghapus Akun Pakar',
           entitas: target.nama,
           entitasId: userId,
-          detail: `Pelaku: ${admin.nama} — Menghapus akun Pakar ${target.nama} (${target.email}) yang berstatus Nonaktif`,
+          detail: `Pelaku: ${admin.nama}. Menghapus akun Pakar ${target.nama} (${target.email}) yang berstatus Nonaktif`,
           ip: clientIp(headers),
         });
       });

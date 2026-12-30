@@ -27,7 +27,7 @@ function sanitizeAnswers(kb: KnowledgeBase, answers: Record<string, boolean>): R
 }
 
 function sanitizeDuration(d: number): number {
-  if (!Number.isFinite(d) || d < 0 || d > 365) throw badRequest('Durasi gejala harus 0–365 hari.');
+  if (!Number.isFinite(d) || d < 0 || d > 365) throw badRequest('Durasi gejala harus 0-365 hari.');
   return Math.round(d);
 }
 
@@ -57,6 +57,20 @@ export const screeningRoutes = ({ db, kb }: AppContext) =>
         }
         const answers = sanitizeAnswers(kb.kb, body.answers);
         if (Object.keys(answers).length === 0) throw badRequest('Jawaban skrining kosong.');
+
+        // Idempotensi sinkronisasi offline (T23): bila clientUuid sudah pernah tersimpan, kembalikan sesi lama.
+        const clientUuid = body.clientUuid?.trim() || null;
+        if (clientUuid) {
+          const existing = await db.query<{ id: number }>(
+            'SELECT id FROM sesi_skrining WHERE user_id = $1 AND client_uuid = $2 LIMIT 1',
+            [user.id, clientUuid]
+          );
+          if (existing.rows[0]) {
+            const detail = await loadSessionDetail(db, kb.kb, existing.rows[0].id, user.pengingatAktif);
+            return { id: detail.summary.id, result: detail.result };
+          }
+        }
+
         const { sessionId, result } = await db.transaction(async (tx) => {
           const saved = await saveScreeningSessionWithResult(tx, kb.engine, {
             userId: user.id,
@@ -66,6 +80,12 @@ export const screeningRoutes = ({ db, kb }: AppContext) =>
             hasAlarmSigns: body.hasAlarmSigns,
             durationSeconds: Math.max(1, Math.min(3600, Math.round(body.durationSeconds ?? 60))),
             answers,
+            clientUuid,
+            painLocation: body.painLocation ?? null,
+            lastMealTime: body.lastMealTime ?? null,
+            secondaryComplaint: body.secondaryComplaintCategory
+              ? complaintLabel(body.secondaryComplaintCategory)
+              : null,
           });
           await writeAuditLog(tx, {
             userId: user.id,
@@ -86,6 +106,10 @@ export const screeningRoutes = ({ db, kb }: AppContext) =>
           complaintCategory: t.String(),
           durationSeconds: t.Optional(t.Number()),
           consent: t.Boolean(),
+          clientUuid: t.Optional(t.String()),
+          painLocation: t.Optional(t.String()),
+          lastMealTime: t.Optional(t.String()),
+          secondaryComplaintCategory: t.Optional(t.String()),
         }),
       }
     )
