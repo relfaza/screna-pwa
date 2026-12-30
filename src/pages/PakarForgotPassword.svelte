@@ -288,7 +288,6 @@
     display: grid;
     place-items: center;
     flex-shrink: 0;
-    box-shadow: 0 6px 16px rgba(10, 127, 157, 0.2);
   }
 
   .brand-text {

@@ -236,7 +236,6 @@
     display: grid;
     place-items: center;
     flex-shrink: 0;
-    box-shadow: 0 8px 18px rgba(14, 165, 233, 0.24);
   }
 
   .brand-copy {

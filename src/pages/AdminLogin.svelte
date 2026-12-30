@@ -53,6 +53,11 @@
   let resubmitError = $state<string | null>(null);
   let resubmitBusy = $state(false);
 
+  const showDemoHelpers =
+    import.meta.env.DEV ||
+    (typeof window !== 'undefined' &&
+      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'));
+
   const demoAccounts = [
     { label: 'Admin Sistem', identitas: 'admin@healio.id', tag: 'Admin', tone: 'admin' },
     { label: 'Dokter Terverifikasi, dr. Sari', identitas: 'sari@healio.id', tag: 'Terverifikasi', tone: 'verified' },
@@ -290,7 +295,7 @@
         <header class="brand-header">
           <div class="brand-row">
             <div class="brand-mark" aria-hidden="true">
-              <BrandLogo size={44} />
+              <BrandLogo size={48} variant="circle" />
             </div>
             <div class="brand-titles">
               <span class="brand-name">Screna</span>
@@ -419,25 +424,27 @@
         </form>
       </section>
 
-      <details class="demo-acc" open>
-        <summary>Akun demo (lokal)</summary>
-        <div class="demo-body">
-          <p class="demo-pw">Kata sandi akun demo: <code>Healio123!</code></p>
-          <div class="demo-list">
-            {#each demoAccounts as account (account.identitas)}
-              <button
-                type="button"
-                class="demo-btn"
-                disabled={busy}
-                onclick={() => fillDemo(account.identitas)}
-              >
-                <span>{account.label}</span>
-                <span class={`demo-tag ${account.tone}`}>{account.tag}</span>
-              </button>
-            {/each}
+      {#if showDemoHelpers}
+        <details class="demo-acc" open>
+          <summary>Akun demo (lokal)</summary>
+          <div class="demo-body">
+            <p class="demo-pw">Kata sandi akun demo: <code>Healio123!</code></p>
+            <div class="demo-list">
+              {#each demoAccounts as account (account.identitas)}
+                <button
+                  type="button"
+                  class="demo-btn"
+                  disabled={busy}
+                  onclick={() => fillDemo(account.identitas)}
+                >
+                  <span>{account.label}</span>
+                  <span class={`demo-tag ${account.tone}`}>{account.tag}</span>
+                </button>
+              {/each}
+            </div>
           </div>
-        </div>
-      </details>
+        </details>
+      {/if}
     {:else if screen.kind === 'force-password'}
       <section class="status-card force-pw" aria-labelledby="force-pw-title">
         <span class="status-pill sky">Keamanan Akun Staf</span>
@@ -709,13 +716,12 @@
   }
 
   .brand-mark {
-    width: 44px;
-    height: 44px;
+    width: 48px;
+    height: 48px;
     flex-shrink: 0;
-    border-radius: 13px;
+    border-radius: 50%;
     display: grid;
     place-items: center;
-    box-shadow: 0 8px 20px rgba(14, 165, 233, 0.25);
   }
 
   .brand-titles {

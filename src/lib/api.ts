@@ -10,16 +10,31 @@ export class ApiError extends Error {
   }
 }
 
+const REQUEST_TIMEOUT_MS = 20_000;
+
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = {};
   if (body !== undefined) headers['content-type'] = 'application/json';
   if (session.token) headers.authorization = `Bearer ${session.token}`;
 
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
   let res: Response;
   try {
-    res = await fetch(url, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined });
-  } catch {
-    throw new ApiError(0, 'Tidak dapat terhubung ke server Healio. Periksa koneksi atau pastikan API berjalan.');
+    res = await fetch(url, {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal: controller.signal,
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new ApiError(0, 'Permintaan ke server Screna melebihi batas waktu. Silakan coba lagi.');
+    }
+    throw new ApiError(0, 'Tidak dapat terhubung ke server Screna. Periksa koneksi atau pastikan API berjalan.');
+  } finally {
+    clearTimeout(timeoutId);
   }
   const data = await res.json().catch(() => null);
   if (!res.ok) {

@@ -49,7 +49,10 @@
     <h1 class="page-title">{title}</h1>
 
     {#if activeVersion !== null}
-      <span class="ver-pill">Versi {activeVersion} Aktif</span>
+      <span class="ver-pill" title="Basis pengetahuan aktif dan tersinkron ke aplikasi Android">
+        <span class="ver-dot" aria-hidden="true"></span>
+        <span>Versi {activeVersion} - Sinkron Android</span>
+      </span>
     {/if}
   </div>
 
@@ -236,13 +239,23 @@
   .ver-pill {
     display: inline-flex;
     align-items: center;
-    padding: 0.22rem 0.65rem;
+    gap: 0.42rem;
+    padding: 0.22rem 0.68rem;
     border-radius: 999px;
     background: var(--t3-latar);
     color: var(--t3-teks);
+    border: 1px solid var(--t3-garis);
     font-size: 0.73rem;
     font-weight: 700;
     white-space: nowrap;
+  }
+
+  .ver-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: var(--t3);
+    flex-shrink: 0;
   }
 
   .topbar-right {

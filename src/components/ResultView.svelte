@@ -118,7 +118,7 @@
         {#if result.hasRedFlag}
           Penilaian kondisi dihentikan karena tanda bahaya diprioritaskan. Utamakan pertolongan medis segera.
         {:else}
-          Kombinasi gejala tidak mengarah ke salah satu dari 5 kondisi yang dikenali Healio (GERD, gastritis, diare akut,
+          Kombinasi gejala tidak mengarah ke salah satu dari 5 kondisi yang dikenali Screna (GERD, gastritis, diare akut,
           konstipasi, apendisitis). Pantau gejala dan konsultasikan ke dokter bila menetap atau memburuk.
         {/if}
       </p>
@@ -192,7 +192,7 @@
         </span>
       </summary>
       <p class="small muted why-intro">
-        Healio memakai sistem pakar berbasis aturan (forward chaining): setiap aturan yang syaratnya terpenuhi oleh jawaban
+        Screna memakai sistem pakar berbasis aturan (forward chaining): setiap aturan yang syaratnya terpenuhi oleh jawaban
         Anda menghasilkan kesimpulan baru, sampai tingkat urgensi ditentukan.
       </p>
       {#if result.firedRules.length === 0}

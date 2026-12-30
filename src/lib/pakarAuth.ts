@@ -56,7 +56,7 @@ export function validatePakarIdentity(raw: string): string | null {
     return EMAIL_RE.test(value) ? null : 'Format email tidak valid. Contoh: dokter@screna.id';
   }
   const compact = value.replace(/[\s\-().]/g, '');
-  return PHONE_RE.test(compact) ? null : 'Format nomor HP tidak valid (9–15 digit angka).';
+  return PHONE_RE.test(compact) ? null : 'Format nomor HP tidak valid (9-15 digit angka).';
 }
 
 export function validatePakarEmail(raw: string): string | null {
@@ -68,7 +68,7 @@ export function validatePakarEmail(raw: string): string | null {
 export function validatePakarPhone(raw: string): string | null {
   const compact = raw.trim().replace(/[\s\-().]/g, '');
   if (!compact) return 'Nomor HP wajib diisi.';
-  return PHONE_RE.test(compact) ? null : 'Nomor HP tidak valid (9–15 digit angka).';
+  return PHONE_RE.test(compact) ? null : 'Nomor HP tidak valid (9-15 digit angka).';
 }
 
 export function validatePakarPassword(pw: string): string | null {
@@ -84,7 +84,7 @@ export function validatePakarStr(raw: string): string | null {
   const digits = cleaned.replace(/\D/g, '');
   if (!cleaned) return 'Nomor STR wajib diisi.';
   if (digits.length < 6 || digits.length > 20 || cleaned.length > 32) {
-    return 'Nomor STR harus terdiri dari 6–20 digit angka (contoh: 31.1.1.100.4.24.209184).';
+    return 'Nomor STR harus terdiri dari 6-20 digit angka (contoh: 31.1.1.100.4.24.209184).';
   }
   return null;
 }
