@@ -195,6 +195,62 @@ function parseRuleOrder(code: string): number {
   return m ? Number(m[1]) : 9999;
 }
 
+/**
+ * Suplemen tanda bahaya klinis K10/K13 (G21 kardiak, G22 obstetri, G23 anafilaksis).
+ * Aktif otomatis bila KB yang dimuat belum mendefinisikan aturan RED_FLAG untuk kode tersebut,
+ * sehingga hasil T1 dari aplikasi Android tidak pernah diturunkan oleh server v1.
+ */
+export const SUPPLEMENTAL_RED_FLAGS: Record<
+  string,
+  {
+    code: string;
+    ruleCode: string;
+    label: string;
+    question: string;
+    conclusionLabel: string;
+    explanation: string;
+    painRegion: string | null;
+    complaintCategories: string[];
+  }
+> = {
+  G21: {
+    code: 'G21',
+    ruleCode: 'R02b',
+    label: 'Nyeri dada berat / curiga kardiak',
+    question:
+      'Apakah Anda mengalami nyeri dada berat seperti ditekan/diremas yang menjalar ke lengan, bahu, leher, rahang, atau punggung, atau disertai sesak napas dan keringat dingin?',
+    conclusionLabel: 'Tanda Bahaya Jantung / Nyeri Dada Berat (Segera ke IGD)',
+    explanation:
+      'Nyeri dada berat seperti ditekan disertai penjalaran, sesak napas, atau keringat dingin merupakan tanda bahaya kardiak yang memerlukan evaluasi IGD segera.',
+    painRegion: 'chest',
+    complaintCategories: ['RED_FLAG'],
+  },
+  G22: {
+    code: 'G22',
+    ruleCode: 'R02c',
+    label: 'Nyeri perut bawah tajam disertai telat haid / hamil',
+    question:
+      'Apakah Anda mengalami nyeri perut bagian bawah yang tajam/hebat disertai terlambat haid, kemungkinan hamil, atau perdarahan dari jalan lahir?',
+    conclusionLabel: 'Tanda Bahaya Obstetri / Kehamilan Ektopik (Segera ke IGD)',
+    explanation:
+      'Nyeri perut bawah akut pada perempuan usia reproduktif yang disertai keterlambatan haid atau perdarahan jalan lahir memerlukan evaluasi darurat IGD.',
+    painRegion: 'lower_abdomen',
+    complaintCategories: ['RED_FLAG'],
+  },
+  G23: {
+    code: 'G23',
+    ruleCode: 'R02d',
+    label: 'Curiga reaksi alergi berat / anafilaksis',
+    question:
+      'Apakah keluhan pencernaan muncul cepat setelah makan/minum disertai sesak napas, mengi, bengkak di bibir/wajah/lidah, biduran luas, atau pusing seperti mau pingsan?',
+    conclusionLabel: 'Curiga Reaksi Alergi Berat / Anafilaksis (Segera ke IGD)',
+    explanation:
+      'Gejala saluran cerna mendadak yang disertai gangguan napas, pembengkakan wajah/bibir, atau penurunan kesadaran adalah kondisi gawat darurat anafilaksis.',
+    painRegion: null,
+    complaintCategories: ['RED_FLAG'],
+  },
+};
+
 export class ForwardChainingEngine {
   private readonly kbVersion: number;
   private readonly diseases: Map<string, DiseaseInfo>;
@@ -210,7 +266,32 @@ export class ForwardChainingEngine {
     this.diseases = new Map((kb.diseases ?? []).map((d) => [d.code, d]));
     this.symptoms = new Map((kb.symptoms ?? []).map((s) => [s.code, s]));
     this.triageLevels = new Map((kb.triageLevels ?? []).map((t) => [t.code, t]));
-    this.rules = kb.rules.map(createRuleInstance);
+    const baseRules = kb.rules.map(createRuleInstance);
+    const coveredRedFlags = new Set<string>();
+    for (const r of kb.rules) {
+      if (r.type === 'RED_FLAG') {
+        for (const p of r.premises ?? []) {
+          coveredRedFlags.add(p.factCode.toUpperCase());
+        }
+      }
+    }
+    for (const sup of Object.values(SUPPLEMENTAL_RED_FLAGS)) {
+      if (!coveredRedFlags.has(sup.code)) {
+        baseRules.push(
+          new RedFlagRule({
+            code: sup.ruleCode,
+            type: 'RED_FLAG',
+            priority: 1,
+            expression: sup.code,
+            conclusion: 'T1',
+            conclusionLabel: sup.conclusionLabel,
+            explanation: sup.explanation,
+            premises: [{ clauseGroup: 1, factCode: sup.code, operator: 'EQ', value: 'true' }],
+          })
+        );
+      }
+    }
+    this.rules = baseRules;
   }
 
   public infer(input: Partial<ScreeningInput> = {}): ScreeningResult {
@@ -318,12 +399,15 @@ export class ForwardChainingEngine {
     const redFlagCodes = Array.from(this.symptoms.values())
       .filter((s) => s.isRedFlag)
       .map((s) => s.code);
-    const activeRedFlagCodes = redFlagCodes.length > 0 ? redFlagCodes : ['G17', 'G18', 'G19', 'G20'];
-    const triggeredRedFlagSymptoms = activeRedFlagCodes
+    const activeRedFlagSet = new Set(redFlagCodes.length > 0 ? redFlagCodes : ['G17', 'G18', 'G19', 'G20']);
+    for (const supCode of Object.keys(SUPPLEMENTAL_RED_FLAGS)) {
+      activeRedFlagSet.add(supCode);
+    }
+    const triggeredRedFlagSymptoms = Array.from(activeRedFlagSet)
       .filter((code) => Boolean(wm.answers[code]))
       .map((code) => ({
         code,
-        label: this.symptoms.get(code)?.label ?? code,
+        label: this.symptoms.get(code)?.label ?? SUPPLEMENTAL_RED_FLAGS[code]?.label ?? code,
       }));
 
     return {

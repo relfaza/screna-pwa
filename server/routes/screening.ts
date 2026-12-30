@@ -2,6 +2,7 @@ import { Elysia, t } from 'elysia';
 import type { AppContext } from '../context';
 import type { DoctorListItem, SessionSummary } from '../../shared/api';
 import { COMPLAINT_CATEGORIES, complaintLabel } from '../../shared/complaints';
+import { SUPPLEMENTAL_RED_FLAGS } from '../../shared/forwardChainingEngine';
 import type { KnowledgeBase, ScreeningResult } from '../../shared/types';
 import { saveScreeningSessionWithResult } from '../db/seed';
 import { writeAuditLog } from '../lib/auth';
@@ -15,9 +16,10 @@ const inferBody = {
   hasAlarmSigns: t.Boolean(),
 };
 
-/** Hanya kode gejala yang dikenal basis pengetahuan yang diteruskan ke mesin inferensi. */
+/** Hanya kode gejala yang dikenal basis pengetahuan (termasuk suplemen red flag G21-G23) yang diteruskan ke mesin inferensi. */
 function sanitizeAnswers(kb: KnowledgeBase, answers: Record<string, boolean>): Record<string, boolean> {
   const known = new Set(kb.symptoms.map((s) => s.code));
+  for (const supCode of Object.keys(SUPPLEMENTAL_RED_FLAGS)) known.add(supCode);
   const out: Record<string, boolean> = {};
   for (const [k, v] of Object.entries(answers)) {
     const code = k.trim().toUpperCase();

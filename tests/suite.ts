@@ -1408,6 +1408,32 @@ const apiSuite: Suite = {
         );
         assert.ok(liveKb.body.educationGuides?.some((g) => g.code === 'EDU01'));
         assert.ok(!liveKb.body.educationGuides?.some((g) => g.code === 'EDU02'));
+
+        // 5. Keselamatan red flag K10/K13 (G21 kardiak, G22 obstetri, G23 anafilaksis) selalu T1 di server
+        for (const [rfCode, expectedRule] of [
+          ['G21', 'R02b'],
+          ['G22', 'R02c'],
+          ['G23', 'R02d'],
+        ] as const) {
+          const rfRes = await api<{ id: number; result: ScreeningResult }>('POST', '/api/screenings', {
+            token: budi,
+            body: {
+              clientUuid: `uuid-rf-${rfCode}`,
+              complaintCategory: 'CHEST_EPIGASTRIC',
+              answers: { [rfCode]: true },
+              durationDays: 1,
+              isVulnerable: false,
+              hasAlarmSigns: false,
+              clinicalMetadata: { skippedAfterRedFlag: true },
+              consent: true,
+            },
+          });
+          assert.equal(rfRes.status, 200, JSON.stringify(rfRes.body));
+          assert.equal(rfRes.body.result.triageCode, 'T1', `${rfCode} wajib menghasilkan T1`);
+          assert.equal(rfRes.body.result.hasRedFlag, true);
+          assert.ok(rfRes.body.result.firedRules.some((r) => r.code === expectedRule || r.type === 'RED_FLAG'));
+          assert.ok(rfRes.body.result.triggeredRedFlagSymptoms.some((s) => s.code === rfCode));
+        }
       },
     },
     {

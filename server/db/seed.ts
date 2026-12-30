@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { PgDatabase } from './client';
-import { ForwardChainingEngine } from '../../shared/forwardChainingEngine';
+import { ForwardChainingEngine, SUPPLEMENTAL_RED_FLAGS } from '../../shared/forwardChainingEngine';
 import type {
   ContextFact,
   DiseaseInfo,
@@ -117,6 +117,16 @@ export async function saveScreeningSessionWithResult(
   let order = 0;
   for (const [symCode, val] of Object.entries(payload.answers)) {
     if (typeof val === 'boolean') {
+      const sup = SUPPLEMENTAL_RED_FLAGS[symCode];
+      if (sup) {
+        // Pastikan suplemen red flag K10/K13 (G21-G23) terdaftar di registri gejala agar FK jawaban_skrining aman.
+        await db.query(
+          `INSERT INTO gejala (kode, pertanyaan, label, penjelasan, is_red_flag, lokasi_nyeri, kategori_keluhan)
+           VALUES ($1, $2, $3, $4, TRUE, $5, $6::jsonb)
+           ON CONFLICT (kode) DO NOTHING`,
+          [sup.code, sup.question, sup.label, sup.explanation, sup.painRegion, JSON.stringify(sup.complaintCategories)]
+        );
+      }
       order += 1;
       await db.query(
         `INSERT INTO jawaban_skrining (sesi_id, kode_gejala, jawaban, urutan)
