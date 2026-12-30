@@ -36,7 +36,7 @@
   }
 </script>
 
-<Modal title="Ubah {initial.code} · {initial.label}" {onclose}>
+<Modal title="Ubah {initial.label}" {onclose}>
   <form class="stack" onsubmit={save}>
     <label class="field">Label <input type="text" required bind:value={label} /></label>
     <label class="field">Penjelasan untuk pasien <span class="hint">opsional</span><textarea rows="3" bind:value={description}></textarea></label>
@@ -45,7 +45,7 @@
       <div class="stack tight">
         <strong>Pilihan cepat durasi</strong>
         <span class="small muted">
-          Pasien memilih salah satu; nilai hari yang dikirim ke mesin harus jatuh di rentang ambang aturan F01 yang
+          Pasien memilih salah satu; nilai hari yang dikirim ke mesin harus jatuh di rentang ambang aturan batas lama keluhan yang
           dimaksud (mis. pilihan "3-13 hari" bernilai antara 3 dan 13). Urutkan dari terkecil.
         </span>
         <div class="table-wrap">

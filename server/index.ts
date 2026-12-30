@@ -6,15 +6,21 @@ import { seedDatabaseIfEmpty } from './db/seed';
 import { KbService } from './services/kbService';
 import { createApp } from './app';
 import { serveWithNode } from './lib/nodeServer';
+import { assertProductionSecurityConfig } from './lib/security';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 const bun = (globalThis as { Bun?: unknown }).Bun;
 
-// Bun memuat .env otomatis; di Node kita muat manual (Node ≥ 20.12).
+// Bun memuat .env otomatis; di Node kita muat manual (Node >= 20.12).
 const envFile = path.join(ROOT, '.env');
 if (!bun && fs.existsSync(envFile) && typeof process.loadEnvFile === 'function') {
   process.loadEnvFile(envFile);
+}
+
+const securityCheck = assertProductionSecurityConfig();
+for (const warning of securityCheck.warnings) {
+  console.warn(`[Screna API] Peringatan keamanan: ${warning}`);
 }
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -33,7 +39,7 @@ if (bun) {
 }
 
 console.log(
-  `[Healio API] Siap di http://localhost:${PORT} — runtime ${bun ? 'Bun' : 'Node.js'}, ` +
+  `[Screna API] Siap di http://localhost:${PORT} - runtime ${bun ? 'Bun' : 'Node.js'}, ` +
     `database ${db.mode === 'postgres' ? 'PostgreSQL' : 'PGlite (fallback)'}, basis pengetahuan v${kb.kb.version}`
 );
 

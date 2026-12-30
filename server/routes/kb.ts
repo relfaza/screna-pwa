@@ -1,6 +1,7 @@
 import { Elysia, t } from 'elysia';
 import type { AppContext } from '../context';
 import type {
+  ContextFactCreateRequest,
   ContextFactUpdateRequest,
   DiseaseUpdateRequest,
   EducationGuideUpsertRequest,
@@ -135,6 +136,11 @@ const contextFactSchema = t.Object({
   ),
 });
 
+const contextFactCreateSchema = t.Object({
+  label: t.String({ minLength: 3, maxLength: 120 }),
+  description: t.Optional(t.String({ maxLength: 600 })),
+});
+
 /** Pakar = dokter dengan STR terverifikasi. Hanya pakar yang menyusun & mengubah isi klinis. */
 const PAKAR = { roles: ['dokter' as const], verifiedDoctor: true };
 const PAKAR_ATAU_ADMIN = { roles: ['admin' as const, 'dokter' as const], verifiedDoctor: true };
@@ -220,6 +226,18 @@ export const kbRoutes = ({ db, kb }: AppContext) =>
             return kb.updateTriage(parseIntParam(params.v, 'Versi'), actor, params.code, body as TriageUpdateRequest);
           },
           { body: triageSchema }
+        )
+        .post(
+          '/versions/:v/context-facts',
+          async ({ headers, params, body }) => {
+            const actor = await requireUser(db, headers, PAKAR);
+            return kb.createContextFact(
+              parseIntParam(params.v, 'Versi'),
+              actor,
+              body as ContextFactCreateRequest
+            );
+          },
+          { body: contextFactCreateSchema }
         )
         .put(
           '/versions/:v/context-facts/:code',

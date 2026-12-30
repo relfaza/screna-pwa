@@ -1,4 +1,12 @@
 import type { KbVersionDetail } from '../../shared/api';
+import {
+  buildHumanLookup,
+  cleanTechnicalCodes,
+  factHumanName,
+  formatConclusionHuman,
+  formatRuleSentence,
+  formatTriageRangeHuman,
+} from '../../shared/clinicalLabels';
 import { CATEGORY_LABEL, PAIN_REGION_LABEL, RULE_TYPE_LABEL } from './kbLabels';
 
 export type ChangeKind = 'tambah' | 'hapus' | 'ubah';
@@ -47,10 +55,14 @@ type Content = Pick<KbVersionDetail, 'symptoms' | 'diseases' | 'triageLevels' | 
 type FieldSpec<T> = [label: string, get: (x: T) => unknown];
 
 function show(v: unknown): string {
-  if (v === null || v === undefined || v === '') return '—';
-  if (Array.isArray(v)) return v.length ? v.map((x) => `• ${typeof x === 'string' ? x : JSON.stringify(x)}`).join('\n') : '—';
+  if (v === null || v === undefined || v === '') return '-';
+  if (Array.isArray(v)) {
+    return v.length
+      ? v.map((x) => `- ${typeof x === 'string' ? cleanTechnicalCodes(x) : JSON.stringify(x)}`).join('\n')
+      : '-';
+  }
   if (typeof v === 'boolean') return v ? 'Ya' : 'Tidak';
-  return String(v);
+  return cleanTechnicalCodes(String(v));
 }
 
 function compare<T extends { code: string }>(
@@ -83,12 +95,19 @@ function compare<T extends { code: string }>(
   for (const [code, b] of old) {
     if (!now.has(code)) out.push({ area, code, title: title(b), kind: 'hapus', fields: [] });
   }
-  return out.sort((x, y) => x.code.localeCompare(y.code, 'id', { numeric: true }));
+  return out.sort((x, y) => x.title.localeCompare(y.title, 'id'));
 }
 
 /** Daftar perubahan isi klinis dari versi acuan (biasanya versi terbit) ke versi yang ditinjau. */
 export function diffKb(base: Content, next: Content): KbChange[] {
-  const cats = (xs: string[]) => xs.map((c) => CATEGORY_LABEL[c] ?? c);
+  const cats = (xs: string[]) => xs.map((c) => CATEGORY_LABEL[c] ?? cleanTechnicalCodes(c));
+  const lookup = buildHumanLookup(
+    [...base.symptoms, ...next.symptoms],
+    [...base.diseases, ...next.diseases],
+    [...base.triageLevels, ...next.triageLevels],
+    [...base.contextFacts, ...next.contextFacts]
+  );
+
   return [
     ...compare('Gejala', base.symptoms, next.symptoms, (s) => s.label, [
       ['Pertanyaan', (s) => s.question],
@@ -101,37 +120,43 @@ export function diffKb(base: Content, next: Content): KbChange[] {
     ...compare('Penyakit & edukasi', base.diseases, next.diseases, (d) => d.name, [
       ['Nama', (d) => d.name],
       ['Deskripsi singkat', (d) => d.shortDescription],
-      ['Rentang triase', (d) => d.triageRange],
-      ['Gejala terkait', (d) => d.relatedSymptoms],
+      ['Rentang penanganan', (d) => formatTriageRangeHuman(d.triageRange)],
+      ['Gejala terkait', (d) => d.relatedSymptoms.map((c) => factHumanName(c, lookup))],
       ['Yang dapat dilakukan', (d) => d.educationDo],
       ['Yang perlu dihindari', (d) => d.educationAvoid],
       ['Segera ke dokter bila', (d) => d.educationSeeDoctor],
     ]),
-    ...compare('Triase', base.triageLevels, next.triageLevels, (t) => t.name, [
+    ...compare('Penanganan', base.triageLevels, next.triageLevels, (t) => t.name, [
       ['Nama', (t) => t.name],
       ['Kapan bertindak', (t) => t.timeframe],
       ['Rekomendasi', (t) => t.recommendation],
       ['Pengingat (jam)', (t) => t.reminderHours],
       ['Hindari dulu', (t) => t.dontList ?? []],
     ]),
-    ...compare('Durasi & konteks', base.contextFacts, next.contextFacts, (f) => f.label, [
+    ...compare('Syarat & konteks', base.contextFacts, next.contextFacts, (f) => f.label, [
       ['Label', (f) => f.label],
       ['Penjelasan', (f) => f.description],
       ['Pilihan cepat', (f) => (f.quickChips ?? []).map((c) => `${c.label} = ${c.value} hari`)],
     ]),
-    ...compare('Aturan', base.rules, next.rules, (r) => `${RULE_TYPE_LABEL[r.type] ?? r.type} → ${r.conclusion}`, [
-      ['Jenis', (r) => RULE_TYPE_LABEL[r.type] ?? r.type],
-      ['Prioritas', (r) => r.priority],
-      ['Ekspresi', (r) => r.expression],
-      ['Konklusi', (r) => r.conclusion],
-      ['Label konklusi', (r) => r.conclusionLabel],
-      ['Penjelasan', (r) => r.explanation],
-    ]),
+    ...compare(
+      'Aturan',
+      base.rules,
+      next.rules,
+      (r) => `${RULE_TYPE_LABEL[r.type] ?? r.type} -> ${formatConclusionHuman(r, lookup)}`,
+      [
+        ['Jenis', (r) => RULE_TYPE_LABEL[r.type] ?? r.type],
+        ['Urutan', (r) => r.priority],
+        ['Syarat', (r) => formatRuleSentence(r.premises, lookup)],
+        ['Hasil', (r) => formatConclusionHuman(r, lookup)],
+        ['Label hasil', (r) => cleanTechnicalCodes(r.conclusionLabel)],
+        ['Penjelasan', (r) => cleanTechnicalCodes(r.explanation)],
+      ]
+    ),
     ...(base.disclaimer !== next.disclaimer
       ? [
           {
             area: 'Disclaimer',
-            code: '—',
+            code: '-',
             title: 'Teks disclaimer',
             kind: 'ubah' as const,
             fields: [{ field: 'Teks', before: base.disclaimer, after: next.disclaimer }],

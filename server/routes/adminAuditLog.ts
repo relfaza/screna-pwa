@@ -77,6 +77,7 @@ const LEGACY_ACTION_LABELS: Record<string, string> = {
   KB_HAPUS_PANDUAN: 'Menghapus Panduan Edukasi',
   KB_EDUKASI_UBAH: 'Memperbarui Panduan Edukasi',
   KB_UBAH_TRIASE: 'Memperbarui Tingkat Penanganan',
+  KB_TAMBAH_SYARAT_KONTEKS: 'Menambahkan Syarat Klinis Baru',
   KB_UBAH_FAKTA_KONTEKS: 'Memperbarui Konteks Skrining',
   BERBAGI_BUAT: 'Berbagi Ringkasan Skrining',
   BERBAGI_DIBUKA: 'Membuka Ringkasan Pasien',

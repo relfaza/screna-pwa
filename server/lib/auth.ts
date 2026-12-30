@@ -1,11 +1,7 @@
 import crypto from 'node:crypto';
 import type { PgDatabase } from '../db/client';
 import type { DoctorVerificationStatus, UserProfile, UserRole } from '../../shared/types';
-
-const TOKEN_SECRET =
-  process.env.SCRENA_JWT_SECRET ||
-  process.env.HEALIO_JWT_SECRET ||
-  'screna-paim-pab-pitipiwpiw-uupdp-secret-2026';
+import { getJwtSecret } from './security';
 
 export function hashPassword(plainPassword: string): string {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -33,7 +29,7 @@ export interface TokenPayload {
 
 /** HMAC untuk kode OTP & refresh token: yang tersimpan di database hanya hash-nya. */
 export function secretHash(value: string): string {
-  return crypto.createHmac('sha256', TOKEN_SECRET).update(value).digest('hex');
+  return crypto.createHmac('sha256', getJwtSecret()).update(value).digest('hex');
 }
 
 export function signAuthToken(payload: { userId: number; peran: UserRole; tv?: number }, expiresInHours = 24): string {
@@ -41,7 +37,7 @@ export function signAuthToken(payload: { userId: number; peran: UserRole; tv?: n
   const exp = Math.floor(Date.now() / 1000) + expiresInHours * 3600;
   const body = Buffer.from(JSON.stringify({ ...payload, exp })).toString('base64url');
   const sig = crypto
-    .createHmac('sha256', TOKEN_SECRET)
+    .createHmac('sha256', getJwtSecret())
     .update(`${header}.${body}`)
     .digest('base64url');
   return `${header}.${body}.${sig}`;
@@ -53,7 +49,7 @@ export function verifyAuthToken(token: string | null | undefined): TokenPayload 
   if (parts.length !== 3) return null;
   const [header, body, sig] = parts;
   const expectedSig = crypto
-    .createHmac('sha256', TOKEN_SECRET)
+    .createHmac('sha256', getJwtSecret())
     .update(`${header}.${body}`)
     .digest('base64url');
 

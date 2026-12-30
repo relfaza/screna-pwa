@@ -202,16 +202,14 @@
           {#each result.firedRules as f (f.step)}
             <li>
               <div class="row" style="gap:.4rem">
-                <span class="badge gray">{f.code}</span>
                 <span class="badge {typeClass[f.type]}">{typeLabel[f.type] ?? f.type}</span>
-                <code>{f.expression}</code>
-                <span class="small muted">→ {f.conclusionLabel}</span>
+                <strong>{f.conclusionLabel}</strong>
               </div>
               <p class="small" style="margin:.35rem 0 0">{f.explanation}</p>
               {#if f.matchedFacts.length}
                 <div class="row" style="gap:.3rem;margin-top:.35rem">
                   {#each f.matchedFacts as fact (fact)}
-                    <span class="chip" title={fact}>{factLabel(fact)}</span>
+                    <span class="chip">{factLabel(fact)}</span>
                   {/each}
                 </div>
               {/if}
@@ -230,7 +228,6 @@
           <tbody>
             {#each answers as a (a.code)}
               <tr>
-                <td style="width:56px"><span class="badge gray">{a.code}</span></td>
                 <td>{a.label}{#if a.isRedFlag}&nbsp;<span class="badge red">tanda bahaya</span>{/if}</td>
                 <td style="width:70px"><strong class={{ yes: a.answer }}>{a.answer ? 'Ya' : 'Tidak'}</strong></td>
               </tr>

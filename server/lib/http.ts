@@ -50,10 +50,13 @@ export async function optionalUser(
   return extractUserFromHeader(headers.authorization, db);
 }
 
-/** IP klien untuk log audit (header proksi bila ada; jembatan Node mengisi x-real-ip). */
+/** IP klien untuk log audit. Header x-forwarded-for hanya dipercaya bila SCRENA_TRUST_PROXY=1/true. */
 export function clientIp(headers: Record<string, string | undefined>): string {
-  const fwd = headers['x-forwarded-for'];
-  if (fwd) return fwd.split(',')[0].trim();
+  const trustProxy = (process.env.SCRENA_TRUST_PROXY ?? '').trim().toLowerCase();
+  if (trustProxy === '1' || trustProxy === 'true') {
+    const fwd = headers['x-forwarded-for'];
+    if (fwd) return fwd.split(',')[0].trim();
+  }
   return headers['x-real-ip'] ?? 'lokal';
 }
 

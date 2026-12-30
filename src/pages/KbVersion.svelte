@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { buildHumanLookup, formatRuleSentence, formatTriageRangeHuman, factHumanName } from '../../shared/clinicalLabels';
   import type { KbVersionDetail, KbVersionMeta } from '../../shared/api';
   import type {
     ContextFact,
@@ -284,7 +285,7 @@
             {#each changes.filter((c) => c.area === area) as c (c.area + c.code)}
               <article class="card flat change">
                 <div class="row between">
-                  <strong>{c.code} · {c.title}</strong>
+                  <strong>{c.title}</strong>
                   <span class="badge {kindClass[c.kind]}">{kindLabel[c.kind]}</span>
                 </div>
                 {#if c.fields.length}
@@ -332,18 +333,18 @@
         <div class="table-wrap">
           <table>
             <thead>
-              <tr><th>Kode</th><th>Jenis</th><th>Prio</th><th>Ekspresi → konklusi</th>{#if canEdit}<th><span class="visually-hidden">Aksi</span></th>{/if}</tr>
+              <tr><th>Jenis</th><th>Urutan</th><th>Ringkasan Aturan</th>{#if canEdit}<th><span class="visually-hidden">Aksi</span></th>{/if}</tr>
             </thead>
             <tbody>
               {#each rules as r (r.code)}
+                {@const lookup = buildHumanLookup(detail.symptoms, detail.diseases, detail.triageLevels, detail.contextFacts)}
                 <tr>
-                  <td><strong>{r.code}</strong></td>
                   <td><span class="badge {typeClass[r.type]}">{RULE_TYPE_LABEL[r.type]}</span></td>
                   <td>{r.priority}</td>
                   <td>
-                    <code>{r.expression}</code> → <strong>{r.conclusion}</strong>
+                    <div>Bila <strong>{formatRuleSentence(r.premises, lookup)}</strong></div>
                     {#if r.cfPakar !== undefined}
-                      <span class="badge" style="margin-left:0.35rem">CF {r.cfPakar}</span>
+                      <span class="badge" style="margin-top:0.25rem">Keyakinan {Math.round(r.cfPakar * 100)}%</span>
                     {/if}
                     <div class="small muted">{r.conclusionLabel}</div>
                   </td>
@@ -368,12 +369,11 @@
         <div class="table-wrap">
           <table>
             <thead>
-              <tr><th>Kode</th><th>Pertanyaan</th><th>Ditanyakan untuk</th>{#if canEdit}<th><span class="visually-hidden">Aksi</span></th>{/if}</tr>
+              <tr><th>Pertanyaan</th><th>Ditanyakan untuk</th>{#if canEdit}<th><span class="visually-hidden">Aksi</span></th>{/if}</tr>
             </thead>
             <tbody>
               {#each symptoms as s (s.code)}
                 <tr>
-                  <td><strong>{s.code}</strong></td>
                   <td>
                     {s.question}
                     <div class="small muted">
@@ -397,14 +397,15 @@
     {:else if activeTab === 'penyakit'}
       <section class="stack" aria-label="Penyakit dan edukasi">
         {#each detail.diseases as d (d.code)}
+          {@const lookup = buildHumanLookup(detail.symptoms, detail.diseases, detail.triageLevels, detail.contextFacts)}
           <article class="card flat stack tight">
             <div class="row between">
-              <h2 class="sub">{d.code} · {d.name}</h2>
+              <h2 class="sub">{d.name}</h2>
               {#if canEdit}<button class="btn ghost sm" onclick={() => (editing = { kind: 'disease', disease: d })}>Ubah</button>{/if}
             </div>
             <p style="margin:0">{d.shortDescription}</p>
             <p class="small muted" style="margin:0">
-              Rentang triase {d.triageRange} · gejala terkait {d.relatedSymptoms.join(', ')}
+              Rentang penanganan {formatTriageRangeHuman(d.triageRange)} · gejala terkait {d.relatedSymptoms.map((c) => factHumanName(c, lookup)).join(', ')}
             </p>
             <div class="edu">
               {#each eduSections(d) as sec (sec.title)}
@@ -426,7 +427,7 @@
         {#each detail.triageLevels as t (t.code)}
           <article class="card flat triage" style="--tc:{t.colorHex}">
             <div class="row between">
-              <h2 class="sub">{t.code} · {t.name}</h2>
+              <h2 class="sub">{t.name}</h2>
               {#if canEdit}<button class="btn ghost sm" onclick={() => (editing = { kind: 'triage', triage: t })}>Ubah</button>{/if}
             </div>
             <p style="margin:0"><strong>Kapan bertindak:</strong> {t.timeframe}</p>
@@ -445,18 +446,18 @@
         <div class="card flat stack tight">
           <h2 class="sub">Ambang durasi di aturan</h2>
           <p class="small muted" style="margin:0">
-            Batas hari yang menentukan triase ada di premis F01 aturan berikut. Ubah lewat tab Aturan.
+            Batas hari yang menentukan penanganan diatur di syarat aturan lama keluhan berikut. Ubah lewat tab Aturan.
           </p>
           <ul class="small" style="margin:0">
             {#each durationRules as r (r.code)}
-              <li><strong>{r.code}</strong> durasi {premiseText(r)} → {r.conclusion} <span class="muted">({r.conclusionLabel})</span></li>
+              <li>Durasi {premiseText(r)} - <span class="muted">{r.conclusionLabel}</span></li>
             {/each}
           </ul>
         </div>
         {#each detail.contextFacts as f (f.code)}
           <article class="card flat stack tight">
             <div class="row between">
-              <h2 class="sub">{f.code} · {f.label}</h2>
+              <h2 class="sub">{f.label}</h2>
               {#if canEdit}<button class="btn ghost sm" onclick={() => (editing = { kind: 'fact', fact: f })}>Ubah</button>{/if}
             </div>
             {#if f.description}<p style="margin:0">{f.description}</p>{/if}

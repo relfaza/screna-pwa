@@ -3,6 +3,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { PgDatabase } from './client';
 import { ForwardChainingEngine, SUPPLEMENTAL_RED_FLAGS } from '../../shared/forwardChainingEngine';
+import {
+  buildHybridInputFromPayload,
+  hasHybridPayloadSignals,
+  HybridScreeningEvaluator,
+} from '../../shared/hybridScreeningEvaluator';
 import type {
   ContextFact,
   DiseaseInfo,
@@ -21,6 +26,7 @@ import type {
 } from '../../shared/types';
 import type { ScreeningClinicalMetadata } from '../../shared/api';
 import { generateShareToken, hashPassword, writeAuditLog } from '../lib/auth';
+import { isProductionEnv } from '../lib/security';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const SEED_KB_PATH = path.resolve(__dirname, '../../kb/knowledge_base.json');
@@ -62,14 +68,34 @@ export async function saveScreeningSessionWithResult(
     lastMealTime?: string | null;
     secondaryComplaint?: string | null;
     clinicalMetadata?: ScreeningClinicalMetadata | null;
+    hasDrugRiskFactor?: boolean;
+    kb?: KnowledgeBase;
   }
 ): Promise<{ sessionId: number; result: ScreeningResult }> {
-  const result = engine.infer({
-    answers: payload.answers,
-    durationDays: payload.durationDays,
-    isVulnerable: payload.isVulnerable,
-    hasAlarmSigns: payload.hasAlarmSigns,
-  });
+  const useHybrid =
+    Boolean(payload.kb) && hasHybridPayloadSignals(payload.clinicalMetadata, payload.hasDrugRiskFactor);
+
+  const hybridEval = useHybrid
+    ? new HybridScreeningEvaluator(payload.kb!).evaluate(
+        buildHybridInputFromPayload({
+          answers: payload.answers,
+          durationDays: payload.durationDays,
+          isVulnerable: payload.isVulnerable,
+          hasAlarmSigns: payload.hasAlarmSigns,
+          hasDrugRiskFactor: payload.hasDrugRiskFactor,
+          clinicalMetadata: payload.clinicalMetadata,
+        })
+      )
+    : null;
+
+  const result =
+    hybridEval?.baseResult ??
+    engine.infer({
+      answers: payload.answers,
+      durationDays: payload.durationDays,
+      isVulnerable: payload.isVulnerable,
+      hasAlarmSigns: payload.hasAlarmSigns,
+    });
 
   const redFlagText = result.hasRedFlag
     ? result.triggeredRedFlagSymptoms.map((s) => s.label).join('; ') ||
@@ -77,9 +103,29 @@ export async function saveScreeningSessionWithResult(
     : null;
 
   const cfFinal =
-    typeof payload.clinicalMetadata?.cfFinal === 'number' && Number.isFinite(payload.clinicalMetadata.cfFinal)
-      ? Math.max(0, Math.min(1, payload.clinicalMetadata.cfFinal))
-      : null;
+    hybridEval !== null
+      ? hybridEval.cfFinal
+      : typeof payload.clinicalMetadata?.cfFinal === 'number' &&
+          Number.isFinite(payload.clinicalMetadata.cfFinal)
+        ? Math.max(0, Math.min(1, payload.clinicalMetadata.cfFinal))
+        : null;
+
+  const storedMetadata: ScreeningClinicalMetadata | null = payload.clinicalMetadata
+    ? {
+        ...payload.clinicalMetadata,
+        ...(hybridEval
+          ? {
+              cfFinal: hybridEval.cfFinal,
+              hasDrugRiskFactor: hybridEval.hasDrugRiskFactor,
+              suspectedCf: hybridEval.suspectedWithCf.map((s) => ({
+                code: s.code,
+                name: s.name,
+                cf: s.cfScore,
+              })),
+            }
+          : {}),
+      }
+    : null;
 
   const sessionIns = await db.query<{ id: number }>(
     `INSERT INTO sesi_skrining (
@@ -108,7 +154,7 @@ export async function saveScreeningSessionWithResult(
       payload.lastMealTime?.trim() || null,
       payload.secondaryComplaint?.trim() || null,
       cfFinal,
-      payload.clinicalMetadata ? JSON.stringify(payload.clinicalMetadata) : null,
+      storedMetadata ? JSON.stringify(storedMetadata) : null,
     ]
   );
 
@@ -159,16 +205,27 @@ export async function saveScreeningSessionWithResult(
   return { sessionId, result };
 }
 
+function validateEnvAdminPassword(pw: string): boolean {
+  return pw.length >= 12 && /[A-Za-z]/.test(pw) && /\d/.test(pw);
+}
+
 export async function seedDatabaseIfEmpty(db: PgDatabase): Promise<void> {
-  const existing = await db.query<{ cnt: string | number }>(
+  const existingKb = await db.query<{ cnt: string | number }>(
     'SELECT COUNT(*) AS cnt FROM versi_kb'
   );
-  if (Number(existing.rows[0]?.cnt ?? 0) > 0) {
+  const existingUsers = await db.query<{ cnt: string | number }>(
+    'SELECT COUNT(*) AS cnt FROM users'
+  );
+  const hasKb = Number(existingKb.rows[0]?.cnt ?? 0) > 0;
+  const hasUsers = Number(existingUsers.rows[0]?.cnt ?? 0) > 0;
+  if (hasKb) {
     return;
   }
 
   const kb = loadSeedKnowledgeBase();
-  const pwHash = hashPassword('Healio123!');
+  const isProd = isProductionEnv();
+  const allowDemoSeed = (process.env.SCRENA_ALLOW_DEMO_SEED ?? '').trim().toLowerCase() === 'true';
+  const seedDemoData = !isProd || allowDemoSeed;
 
   await db.transaction(async (tx) => {
     const insertUser = async (
@@ -177,33 +234,75 @@ export async function seedDatabaseIfEmpty(db: PgDatabase): Promise<void> {
       noHp: string,
       peran: string,
       tahunLahir: number,
-      rentan: boolean
+      rentan: boolean,
+      passwordHash: string
     ): Promise<number> => {
       const r = await tx.query<{ id: number }>(
         `INSERT INTO users (nama, email, no_hp, password_hash, peran, tahun_lahir, kelompok_rentan_manual, pengingat_aktif, disclaimer_disetujui, disclaimer_waktu)
          VALUES ($1, $2, $3, $4, $5, $6, $7, TRUE, TRUE, NOW())
          RETURNING id`,
-        [nama, email, noHp, pwHash, peran, tahunLahir, rentan]
+        [nama, email, noHp, passwordHash, peran, tahunLahir, rentan]
       );
       return r.rows[0].id;
     };
 
-    const adminId = await insertUser('Admin Sistem Screna', 'admin@healio.id', '0811000001', 'admin', 1995, false);
-    const drSariId = await insertUser('dr. Sari Rahmawati', 'sari@healio.id', '0812000002', 'dokter', 1989, false);
-    const drHendraId = await insertUser('dr. Hendra Pratama, Sp.PD', 'hendra@healio.id', '0812000003', 'dokter', 1984, false);
-    const dinaId = await insertUser('Dina Maharani', 'dina@healio.id', '0813000004', 'pasien', 2006, false);
-    const budiId = await insertUser('Pak Budi Santoso', 'budi@healio.id', '0813000005', 'pasien', 1964, true);
+    let adminId: number | null = null;
+    let drSariId: number | null = null;
+    let dinaId: number | null = null;
+    let budiId: number | null = null;
 
-    await tx.query(
-      `INSERT INTO profil_dokter (user_id, nomor_str, spesialisasi, instansi, status_verifikasi, verified_by, verified_at)
-       VALUES ($1, '3121100224198765', 'Dokter Umum', 'Puskesmas Sukamaju', 'VERIFIED', $2, NOW())`,
-      [drSariId, adminId]
-    );
-    await tx.query(
-      `INSERT INTO profil_dokter (user_id, nomor_str, spesialisasi, instansi, status_verifikasi)
-       VALUES ($1, '3411401225110432', 'Spesialis Penyakit Dalam', 'RSUD Kota Harapan', 'PENDING')`,
-      [drHendraId]
-    );
+    if (seedDemoData) {
+      const pwHash = hashPassword('Healio123!');
+      adminId = await insertUser('Admin Sistem Screna', 'admin@healio.id', '0811000001', 'admin', 1995, false, pwHash);
+      drSariId = await insertUser('dr. Sari Rahmawati', 'sari@healio.id', '0812000002', 'dokter', 1989, false, pwHash);
+      const drHendraId = await insertUser('dr. Hendra Pratama, Sp.PD', 'hendra@healio.id', '0812000003', 'dokter', 1984, false, pwHash);
+      dinaId = await insertUser('Dina Maharani', 'dina@healio.id', '0813000004', 'pasien', 2006, false, pwHash);
+      budiId = await insertUser('Pak Budi Santoso', 'budi@healio.id', '0813000005', 'pasien', 1964, true, pwHash);
+
+      await tx.query(
+        `INSERT INTO profil_dokter (user_id, nomor_str, spesialisasi, instansi, status_verifikasi, verified_by, verified_at)
+         VALUES ($1, '3121100224198765', 'Dokter Umum', 'Puskesmas Sukamaju', 'VERIFIED', $2, NOW())`,
+        [drSariId, adminId]
+      );
+      await tx.query(
+        `INSERT INTO profil_dokter (user_id, nomor_str, spesialisasi, instansi, status_verifikasi)
+         VALUES ($1, '3411401225110432', 'Spesialis Penyakit Dalam', 'RSUD Kota Harapan', 'PENDING')`,
+        [drHendraId]
+      );
+    } else if (!hasUsers) {
+      const envEmail = (process.env.SCRENA_ADMIN_EMAIL ?? '').trim().toLowerCase();
+      const envPassword = process.env.SCRENA_ADMIN_PASSWORD ?? '';
+      const envName = (process.env.SCRENA_ADMIN_NAME ?? 'Admin Sistem Screna').trim() || 'Admin Sistem Screna';
+
+      if (envEmail && envPassword) {
+        if (!validateEnvAdminPassword(envPassword)) {
+          throw new Error(
+            'SCRENA_ADMIN_PASSWORD harus minimal 12 karakter dan mengandung huruf serta angka.'
+          );
+        }
+        adminId = await insertUser(
+          envName,
+          envEmail,
+          '',
+          'admin',
+          1995,
+          false,
+          hashPassword(envPassword)
+        );
+        await writeAuditLog(tx, {
+          userId: adminId,
+          peran: 'admin',
+          aksi: 'SEED_ADMIN_PRODUKSI',
+          entitas: 'users',
+          entitasId: adminId,
+          detail: 'Akun admin awal dibuat dari konfigurasi lingkungan produksi',
+        });
+      } else {
+        console.warn(
+          '[Screna API] Peringatan: mode produksi tanpa akun admin awal. Set SCRENA_ADMIN_EMAIL dan SCRENA_ADMIN_PASSWORD untuk membuat admin pertama.'
+        );
+      }
+    }
 
     for (const t of kb.triageLevels) {
       await tx.query(
@@ -294,56 +393,58 @@ export async function seedDatabaseIfEmpty(db: PgDatabase): Promise<void> {
       }
     }
 
-    const engine = new ForwardChainingEngine(kb);
+    if (seedDemoData && dinaId !== null && budiId !== null && drSariId !== null && adminId !== null) {
+      const engine = new ForwardChainingEngine(kb);
 
-    await saveScreeningSessionToPg(tx, engine, {
-      userId: dinaId,
-      chiefComplaint: 'Dada / Ulu Hati',
-      durationDays: 2,
-      isVulnerable: false,
-      hasAlarmSigns: false,
-      durationSeconds: 74,
-      answers: {
-        G17: false, G18: false, G19: false, G20: false,
-        G05: true, G06: true, G07: true, G08: false, G01: false, G02: false,
-      },
-    });
+      await saveScreeningSessionToPg(tx, engine, {
+        userId: dinaId,
+        chiefComplaint: 'Dada / Ulu Hati',
+        durationDays: 2,
+        isVulnerable: false,
+        hasAlarmSigns: false,
+        durationSeconds: 74,
+        answers: {
+          G17: false, G18: false, G19: false, G20: false,
+          G05: true, G06: true, G07: true, G08: false, G01: false, G02: false,
+        },
+      });
 
-    const budiSessionId = await saveScreeningSessionToPg(tx, engine, {
-      userId: budiId,
-      chiefComplaint: 'BAB Cair / Diare',
-      durationDays: 1,
-      isVulnerable: true,
-      hasAlarmSigns: false,
-      durationSeconds: 82,
-      answers: {
-        G17: false, G18: false, G19: false, G20: false,
-        G09: true, G10: true, G06: true, G11: false,
-      },
-    });
+      const budiSessionId = await saveScreeningSessionToPg(tx, engine, {
+        userId: budiId,
+        chiefComplaint: 'BAB Cair / Diare',
+        durationDays: 1,
+        isVulnerable: true,
+        hasAlarmSigns: false,
+        durationSeconds: 82,
+        answers: {
+          G17: false, G18: false, G19: false, G20: false,
+          G09: true, G10: true, G06: true, G11: false,
+        },
+      });
 
-    const expiresAt = new Date(Date.now() + 3 * 86400 * 1000).toISOString();
-    await tx.query(
-      `INSERT INTO berbagi_hasil (sesi_id, pasien_id, dokter_id, token_akses, opsi_data, durasi_hari, kedaluwarsa)
-       VALUES ($1, $2, $3, $4, $5::jsonb, 3, $6)`,
-      [
-        budiSessionId,
-        budiId,
-        drSariId,
-        generateShareToken(),
-        JSON.stringify({ jawaban: true, jejakAturan: true, konteks: true }),
-        expiresAt,
-      ]
-    );
+      const expiresAt = new Date(Date.now() + 3 * 86400 * 1000).toISOString();
+      await tx.query(
+        `INSERT INTO berbagi_hasil (sesi_id, pasien_id, dokter_id, token_akses, opsi_data, durasi_hari, kedaluwarsa)
+         VALUES ($1, $2, $3, $4, $5::jsonb, 3, $6)`,
+        [
+          budiSessionId,
+          budiId,
+          drSariId,
+          generateShareToken(),
+          JSON.stringify({ jawaban: true, jejakAturan: true, konteks: true }),
+          expiresAt,
+        ]
+      );
 
-    await writeAuditLog(tx, {
-      userId: adminId,
-      peran: 'admin',
-      aksi: 'SEED_POSTGRES_SYSTEM',
-      entitas: 'versi_kb',
-      entitasId: 1,
-      detail: 'Inisialisasi basis pengetahuan v1 dan akun persona PRD di PostgreSQL',
-    });
+      await writeAuditLog(tx, {
+        userId: adminId,
+        peran: 'admin',
+        aksi: 'SEED_POSTGRES_SYSTEM',
+        entitas: 'versi_kb',
+        entitasId: 1,
+        detail: 'Inisialisasi basis pengetahuan awal dan akun contoh di database',
+      });
+    }
   });
 }
 

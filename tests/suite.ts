@@ -28,9 +28,23 @@ import { initPostgresDatabase, type PgDatabase } from '../server/db/client';
 import { buildKnowledgeBaseFromPg, seedDatabaseIfEmpty } from '../server/db/seed';
 import { KbService } from '../server/services/kbService';
 import { createApp, type HealioApp } from '../server/app';
+import {
+  CF_THRESHOLD,
+  cfToPercent,
+  combineAnd,
+  combineOr,
+  combineSequential,
+  ruleCf,
+} from '../shared/certaintyFactor';
+import { HybridScreeningEvaluator, type HybridSymptomAnswer } from '../shared/hybridScreeningEvaluator';
+import { SlidingWindowRateLimiter } from '../server/lib/rateLimit';
+import { assertProductionSecurityConfig, resolveCorsOrigin } from '../server/lib/security';
+import { otpDevMode } from '../server/services/authService';
 
 // Kode OTP uji tidak perlu dicetak ke konsol saat pengujian.
 process.env.HEALIO_OTP_LOG ??= '0';
+process.env.SCRENA_OTP_LOG ??= '0';
+process.env.SCRENA_DISABLE_RATE_LIMIT ??= '1';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const KB_JSON: KnowledgeBase = JSON.parse(
@@ -1954,6 +1968,86 @@ const apiSuite: Suite = {
       },
     },
     {
+      name: 'Syarat klinis baru dari Dokter -> validasi rekan dokter -> persetujuan Admin -> aktif di aplikasi',
+      fn: async () => {
+        const admin = await login('admin@healio.id');
+        const sari = await login('sari@healio.id');
+        const hendra = await login('hendra@healio.id');
+
+        const draft = await api<{ versi: number }>('POST', '/api/kb-admin/versions', {
+          token: sari,
+          body: { catatan: 'Uji tambah syarat klinis baru dari dokter' },
+        });
+        assert.equal(draft.status, 200, JSON.stringify(draft.body));
+        const v = draft.body.versi;
+        const base = `/api/kb-admin/versions/${v}`;
+
+        // Admin tidak boleh menambah syarat klinis langsung (403)
+        const adminForbidden = await api('POST', `${base}/context-facts`, {
+          token: admin,
+          body: { label: 'Riwayat operasi perut baru-baru ini' },
+        });
+        assert.equal(adminForbidden.status, 403);
+
+        // Dokter menambahkan syarat konteks baru
+        const created = await api<KbVersionDetail>('POST', `${base}/context-facts`, {
+          token: sari,
+          body: {
+            label: 'Riwayat operasi perut dalam 1 bulan terakhir',
+            description: 'Meningkatkan kewaspadaan evaluasi nyeri perut pascaoperasi.',
+          },
+        });
+        assert.equal(created.status, 200, JSON.stringify(created.body));
+        const newFact = created.body.contextFacts.find(
+          (f) => f.label === 'Riwayat operasi perut dalam 1 bulan terakhir'
+        );
+        assert.ok(newFact, 'Syarat klinis baru harus tersimpan di contextFacts');
+        assert.match(newFact.code, /^F\d{2,}$/);
+
+        // Duplikat nama syarat ditolak (409)
+        const dup = await api('POST', `${base}/context-facts`, {
+          token: sari,
+          body: { label: 'riwayat operasi perut dalam 1 bulan terakhir' },
+        });
+        assert.equal(dup.status, 409);
+
+        // Syarat baru dapat dipakai di aturan baru
+        const ruleRes = await api<KbVersionDetail>('POST', `${base}/rules`, {
+          token: sari,
+          body: {
+            type: 'TRIAGE',
+            priority: 4,
+            conclusion: 'T2',
+            conclusionLabel: 'Konsultasi Dokter (pascaoperasi)',
+            explanation: 'Keluhan perut dengan riwayat operasi baru-baru ini perlu diperiksa dokter.',
+            premises: [{ clauseGroup: 1, factCode: newFact.code, operator: 'EQ', value: 'true' }],
+          },
+        });
+        assert.equal(ruleRes.status, 200, JSON.stringify(ruleRes.body));
+        assert.equal(ruleRes.body.meta.status, 'DRAFT');
+
+        // Admin belum dapat menerbitkan sebelum uji keamanan dan validasi rekan dokter (409)
+        const earlyPub = await api('POST', `${base}/publish`, { token: admin });
+        assert.equal(earlyPub.status, 409);
+
+        // Uji keamanan lulus -> rekan dokter (Hendra) memvalidasi -> Admin menerbitkan
+        const reg = await api<{ passed: boolean }>('POST', `${base}/regression`, { token: hendra });
+        assert.equal(reg.status, 200);
+        assert.equal(reg.body.passed, true);
+
+        const validated = await api('POST', `${base}/validate`, { token: hendra });
+        assert.equal(validated.status, 200, JSON.stringify(validated.body));
+
+        const published = await api('POST', `${base}/publish`, { token: admin });
+        assert.equal(published.status, 200, JSON.stringify(published.body));
+
+        const live = await api<KnowledgeBase>('GET', '/api/kb');
+        assert.equal(live.status, 200);
+        assert.ok(live.body.contextFacts?.some((f) => f.code === newFact.code));
+        assert.ok(live.body.rules.some((r) => r.premises.some((p) => p.factCode === newFact.code)));
+      },
+    },
+    {
       name: 'Endpoint API tak dikenal → 404 JSON; rute SPA → HTML',
       fn: async () => {
         const r = await api('GET', '/api/tidak-ada');
@@ -1967,4 +2061,398 @@ const apiSuite: Suite = {
   ],
 };
 
-export const suites: Suite[] = [engineSuite, engineBehaviourSuite, dbSuite, apiSuite];
+const ans = (cfUser: number, label = ''): HybridSymptomAnswer => ({
+  cfUser,
+  asBoolean: cfUser >= CF_THRESHOLD,
+  rawLabel: label,
+});
+
+const hybridParitySuite: Suite = {
+  name: 'Paritas Mesin Hybrid & Certainty Factor (Kotlin <-> TypeScript)',
+  tests: [
+    {
+      name: 'Rumus Certainty Factor: AND=min, OR=max, ambang 0.2, CF combine berurutan',
+      fn: () => {
+        assert.equal(combineAnd([0.8, 0.4, 0.9]), 0.4);
+        assert.equal(combineAnd([]), 0);
+        assert.equal(combineOr([0.3, 0.7, 0.5]), 0.7);
+        assert.equal(combineOr([]), 0);
+        assert.equal(ruleCf(0.19, 0.9), 0);
+        assert.ok(Math.abs(ruleCf(0.2, 0.8) - 0.16) < 1e-9);
+        assert.ok(Math.abs(combineSequential(0.85, 0.75) - 0.9625) < 1e-9);
+        assert.equal(cfToPercent(0.9625), 96);
+      },
+    },
+    {
+      name: 'Sensitivitas red flag G17-G23 = 100% dan selalu menghasilkan T1 tanpa CF',
+      fn: () => {
+        const evaluator = new HybridScreeningEvaluator(KB_JSON);
+        for (const rfCode of ['G17', 'G18', 'G19', 'G20', 'G21', 'G22', 'G23']) {
+          const res = evaluator.evaluate({
+            answers: { [rfCode]: ans(1.0) },
+            durationDays: 1,
+            isVulnerable: false,
+            hasAlarmSigns: false,
+          });
+          assert.equal(res.baseResult.triageCode, 'T1', `${rfCode} wajib menghasilkan T1`);
+          assert.equal(res.baseResult.hasRedFlag, true);
+          assert.ok(res.baseResult.triggeredRedFlagSymptoms.some((s) => s.code === rfCode));
+        }
+      },
+    },
+    {
+      name: 'K6 tanpa berhenti dini: red flag G19 tetap menghitung dugaan P03 (96%)',
+      fn: () => {
+        const evaluator = new HybridScreeningEvaluator(KB_JSON);
+        const res = evaluator.evaluate({
+          answers: {
+            G19: ans(1.0),
+            G09: ans(1.0),
+            G10: ans(1.0),
+            G06: ans(1.0),
+          },
+          durationDays: 1,
+          isVulnerable: false,
+          hasAlarmSigns: false,
+        });
+        assert.equal(res.baseResult.triageCode, 'T1');
+        assert.equal(res.baseResult.hasRedFlag, true);
+        const p03 = res.suspectedWithCf.find((s) => s.code === 'P03');
+        assert.ok(p03, 'P03 wajib tetap terhitung walau ada red flag');
+        assert.equal(p03.cfPercent, 96);
+      },
+    },
+    {
+      name: 'Faktor obat F04 menaikkan dugaan maag/GERD ke T2 (TC18)',
+      fn: () => {
+        const evaluator = new HybridScreeningEvaluator(KB_JSON);
+        const res = evaluator.evaluate({
+          answers: {
+            G05: ans(1.0),
+            G06: ans(1.0),
+          },
+          durationDays: 2,
+          isVulnerable: false,
+          hasAlarmSigns: false,
+          hasDrugRiskFactor: true,
+        });
+        assert.equal(res.baseResult.triageCode, 'T2');
+        assert.ok(res.ruleTraces.some((t) => t.code === 'R14' && t.matchedFacts.includes('F04')));
+      },
+    },
+    {
+      name: 'Skor CF sedang (TC19 & TC23 = 51%) dan konflik P05 diurutkan pertama (TC13)',
+      fn: () => {
+        const evaluator = new HybridScreeningEvaluator(KB_JSON);
+        const r19 = evaluator.evaluate({
+          answers: {
+            G01: ans(0.6),
+            G02: ans(0.8),
+          },
+          durationDays: 2,
+          isVulnerable: false,
+          hasAlarmSigns: false,
+        });
+        const p01 = r19.suspectedWithCf.find((s) => s.code === 'P01');
+        assert.ok(p01);
+        assert.equal(p01.cfPercent, 51);
+
+        const r13 = evaluator.evaluate({
+          answers: {
+            G16: ans(1.0),
+            G11: ans(1.0),
+            G09: ans(1.0),
+            G10: ans(1.0),
+          },
+          durationDays: 1,
+          isVulnerable: false,
+          hasAlarmSigns: false,
+        });
+        assert.equal(r13.baseResult.triageCode, 'T1');
+        assert.equal(r13.suspectedWithCf[0]?.code, 'P05');
+        assert.ok(r13.suspectedWithCf.some((s) => s.code === 'P03'));
+      },
+    },
+    {
+      name: 'Default R20 berbasis usia: usia 25 -> T3, usia 65 -> T2 (TC12/TC21)',
+      fn: () => {
+        const evaluator = new HybridScreeningEvaluator(KB_JSON);
+        const young = evaluator.evaluate({
+          answers: { G06: ans(0.4) },
+          durationDays: 1,
+          isVulnerable: false,
+          hasAlarmSigns: false,
+          subjectAge: 25,
+        });
+        assert.equal(young.baseResult.unidentified, true);
+        assert.equal(young.baseResult.triageCode, 'T3');
+
+        const elderly = evaluator.evaluate({
+          answers: { G06: ans(0.4) },
+          durationDays: 1,
+          isVulnerable: false,
+          hasAlarmSigns: false,
+          subjectAge: 65,
+        });
+        assert.equal(elderly.baseResult.unidentified, true);
+        assert.equal(elderly.baseResult.triageCode, 'T2');
+        assert.equal(elderly.baseResult.contextSummary.isVulnerable, true);
+      },
+    },
+    {
+      name: 'Faktor pemicu E01-E11 (TC26-TC29): menaikkan skor/triase, tidak membentuk dugaan sendirian',
+      fn: () => {
+        const evaluator = new HybridScreeningEvaluator(KB_JSON);
+
+        // TC26: G09=1.0 + E01 -> P03 kombinasi R08 (0.70) + R08b (0.60) = 0.88; jika R07+R08b = 0.94
+        const tc26 = evaluator.evaluate({
+          answers: { G09: ans(1.0), G10: ans(1.0) },
+          durationDays: 1,
+          isVulnerable: false,
+          hasAlarmSigns: false,
+          triggers: ['E01'],
+        });
+        const p03 = tc26.suspectedWithCf.find((s) => s.code === 'P03');
+        assert.ok(p03);
+        assert.equal(p03.cfPercent, 94);
+
+        // TC27/TC28: E02 / E05 menaikkan diare ke T2
+        for (const trig of ['E02', 'E05']) {
+          const esc = evaluator.evaluate({
+            answers: { G09: ans(1.0) },
+            durationDays: 1,
+            isVulnerable: false,
+            hasAlarmSigns: false,
+            triggers: [trig],
+          });
+          assert.equal(esc.baseResult.triageCode, 'T2', `${trig} wajib menaikkan P03 ke T2`);
+        }
+
+        // TC29: E10 tanpa E11 -> T2, tanpa membentuk dugaan penyakit sendirian
+        const tc29 = evaluator.evaluate({
+          answers: {},
+          durationDays: 1,
+          isVulnerable: false,
+          hasAlarmSigns: false,
+          triggers: ['E10'],
+        });
+        assert.equal(tc29.suspectedWithCf.length, 0);
+        assert.equal(tc29.baseResult.triageCode, 'T2');
+        assert.ok(tc29.ruleTraces.some((t) => t.code === 'R21'));
+
+        // Pemicu E01 saja tanpa gejala tidak membentuk dugaan penyakit
+        const alone = evaluator.evaluate({
+          answers: {},
+          durationDays: 1,
+          isVulnerable: false,
+          hasAlarmSigns: false,
+          triggers: ['E01'],
+        });
+        assert.equal(alone.suspectedWithCf.length, 0);
+      },
+    },
+    {
+      name: 'Endpoint POST /api/screening/infer-hybrid dan penilaian ulang hybrid di POST /api/screenings',
+      fn: async () => {
+        const res = await api<{
+          baseResult: ScreeningResult;
+          cfFinal: number | null;
+          suspectedWithCf: Array<{ code: string; cfPercent: number }>;
+        }>('POST', '/api/screening/infer-hybrid', {
+          body: {
+            answers: { G01: true, G02: true, G17: false },
+            durationDays: 2,
+            isVulnerable: false,
+            hasAlarmSigns: false,
+            clinicalMetadata: {
+              rawAnswers: {
+                G01: { label: 'Sering', cfUser: 0.6 },
+                G02: { label: 'Ya, sangat jelas', cfUser: 0.8 },
+              },
+            },
+          },
+        });
+        assert.equal(res.status, 200, JSON.stringify(res.body));
+        assert.equal(res.body.suspectedWithCf[0]?.code, 'P01');
+        assert.equal(res.body.suspectedWithCf[0]?.cfPercent, 51);
+        assert.ok(typeof res.body.cfFinal === 'number' && Math.abs(res.body.cfFinal - 0.51) < 0.01);
+
+        // Pasien mengirim cfFinal palsu 0.01 -> server menilai ulang secara otoritatif
+        const budi = await login('budi@healio.id');
+        const saved = await api<{ id: number; result: ScreeningResult }>('POST', '/api/screenings', {
+          token: budi,
+          body: {
+            clientUuid: 'uuid-hybrid-auth-rescore-001',
+            complaintCategory: 'CHEST_EPIGASTRIC',
+            answers: { G01: true, G02: true, G17: false, G18: false, G19: false, G20: false },
+            durationDays: 2,
+            isVulnerable: false,
+            hasAlarmSigns: false,
+            consent: true,
+            clinicalMetadata: {
+              cfFinal: 0.01,
+              rawAnswers: {
+                G01: { label: 'Sering', cfUser: 0.6 },
+                G02: { label: 'Ya, sangat jelas', cfUser: 0.8 },
+              },
+            },
+          },
+        });
+        assert.equal(saved.status, 200, JSON.stringify(saved.body));
+        assert.equal(saved.body.result.primarySuspected?.code, 'P01');
+        assert.equal(saved.body.result.primarySuspected?.matchPercentage, 51);
+
+        const { db } = await fixture();
+        const row = await db.query<{ cf_dugaan_akhir: number | null }>(
+          'SELECT cf_dugaan_akhir FROM sesi_skrining WHERE id = $1',
+          [saved.body.id]
+        );
+        assert.ok(Math.abs(Number(row.rows[0]?.cf_dugaan_akhir) - 0.51) < 0.01);
+      },
+    },
+  ],
+};
+
+const productionSecuritySuite: Suite = {
+  name: 'Keamanan Produksi (JWT, Seeder Env, Security Headers, Rate Limiter, OTP Guard)',
+  tests: [
+    {
+      name: 'assertProductionSecurityConfig menolak secret kosong/pendek/bawaan di produksi',
+      fn: () => {
+        const prevEnv = process.env.NODE_ENV;
+        const prevSecret = process.env.SCRENA_JWT_SECRET;
+        const prevHealioSecret = process.env.HEALIO_JWT_SECRET;
+        try {
+          process.env.NODE_ENV = 'production';
+          delete process.env.SCRENA_JWT_SECRET;
+          delete process.env.HEALIO_JWT_SECRET;
+          assert.throws(() => assertProductionSecurityConfig(), /wajib diisi/i);
+
+          process.env.SCRENA_JWT_SECRET = 'pendek123';
+          assert.throws(() => assertProductionSecurityConfig(), /terlalu pendek/i);
+
+          process.env.SCRENA_JWT_SECRET = 'screna-paim-pab-pitipiwpiw-uupdp-secret-2026';
+          assert.throws(() => assertProductionSecurityConfig(), /bawaan|contoh/i);
+
+          process.env.SCRENA_JWT_SECRET = 'KunciProduksiAcakSangatKuat_2026_Screna_9f8a7b6c5d4e';
+          const ok = assertProductionSecurityConfig();
+          assert.ok(Array.isArray(ok.warnings));
+        } finally {
+          if (prevEnv === undefined) delete process.env.NODE_ENV;
+          else process.env.NODE_ENV = prevEnv;
+          if (prevSecret === undefined) delete process.env.SCRENA_JWT_SECRET;
+          else process.env.SCRENA_JWT_SECRET = prevSecret;
+          if (prevHealioSecret === undefined) delete process.env.HEALIO_JWT_SECRET;
+          else process.env.HEALIO_JWT_SECRET = prevHealioSecret;
+        }
+      },
+    },
+    {
+      name: 'otpDevMode selalu false di produksi meskipun SCRENA_OTP_DEV=1',
+      fn: () => {
+        const prevEnv = process.env.NODE_ENV;
+        const prevOtp = process.env.SCRENA_OTP_DEV;
+        try {
+          process.env.NODE_ENV = 'production';
+          process.env.SCRENA_OTP_DEV = '1';
+          assert.equal(otpDevMode(), false);
+        } finally {
+          if (prevEnv === undefined) delete process.env.NODE_ENV;
+          else process.env.NODE_ENV = prevEnv;
+          if (prevOtp === undefined) delete process.env.SCRENA_OTP_DEV;
+          else process.env.SCRENA_OTP_DEV = prevOtp;
+        }
+      },
+    },
+    {
+      name: 'CORS allowlist menolak origin asing di produksi dan menerima origin terdaftar',
+      fn: () => {
+        const prevEnv = process.env.NODE_ENV;
+        const prevOrigins = process.env.SCRENA_CORS_ORIGINS;
+        try {
+          process.env.NODE_ENV = 'production';
+          process.env.SCRENA_CORS_ORIGINS = 'https://portal.screna.id,https://admin.screna.id/';
+          assert.equal(resolveCorsOrigin('https://portal.screna.id'), 'https://portal.screna.id');
+          assert.equal(resolveCorsOrigin('https://admin.screna.id'), 'https://admin.screna.id');
+          assert.equal(resolveCorsOrigin('https://jahat.example.com'), null);
+          assert.equal(resolveCorsOrigin('http://localhost:5173'), null);
+        } finally {
+          if (prevEnv === undefined) delete process.env.NODE_ENV;
+          else process.env.NODE_ENV = prevEnv;
+          if (prevOrigins === undefined) delete process.env.SCRENA_CORS_ORIGINS;
+          else process.env.SCRENA_CORS_ORIGINS = prevOrigins;
+        }
+      },
+    },
+    {
+      name: 'seedDatabaseIfEmpty di produksi tidak membuat akun demo, hanya admin dari env dan KB v1',
+      fn: async () => {
+        const prevEnv = process.env.NODE_ENV;
+        const prevAllow = process.env.SCRENA_ALLOW_DEMO_SEED;
+        const prevEmail = process.env.SCRENA_ADMIN_EMAIL;
+        const prevPass = process.env.SCRENA_ADMIN_PASSWORD;
+        const prevName = process.env.SCRENA_ADMIN_NAME;
+        const prodDb = await initPostgresDatabase({ useMemoryPglite: true });
+        try {
+          process.env.NODE_ENV = 'production';
+          delete process.env.SCRENA_ALLOW_DEMO_SEED;
+          process.env.SCRENA_ADMIN_EMAIL = 'admin-prod@screna.id';
+          process.env.SCRENA_ADMIN_PASSWORD = 'AdminProdPassword123';
+          process.env.SCRENA_ADMIN_NAME = 'Admin Produksi';
+
+          await seedDatabaseIfEmpty(prodDb);
+
+          const users = await prodDb.query<{ email: string; peran: string }>(
+            'SELECT email, peran FROM users ORDER BY id ASC'
+          );
+          assert.equal(users.rows.length, 1);
+          assert.equal(users.rows[0].email, 'admin-prod@screna.id');
+          assert.equal(users.rows[0].peran, 'admin');
+
+          const kbRows = await prodDb.query<{ cnt: string | number }>('SELECT COUNT(*) AS cnt FROM versi_kb');
+          assert.equal(Number(kbRows.rows[0].cnt), 1);
+        } finally {
+          await prodDb.close();
+          if (prevEnv === undefined) delete process.env.NODE_ENV;
+          else process.env.NODE_ENV = prevEnv;
+          if (prevAllow === undefined) delete process.env.SCRENA_ALLOW_DEMO_SEED;
+          else process.env.SCRENA_ALLOW_DEMO_SEED = prevAllow;
+          if (prevEmail === undefined) delete process.env.SCRENA_ADMIN_EMAIL;
+          else process.env.SCRENA_ADMIN_EMAIL = prevEmail;
+          if (prevPass === undefined) delete process.env.SCRENA_ADMIN_PASSWORD;
+          else process.env.SCRENA_ADMIN_PASSWORD = prevPass;
+          if (prevName === undefined) delete process.env.SCRENA_ADMIN_NAME;
+          else process.env.SCRENA_ADMIN_NAME = prevName;
+        }
+      },
+    },
+    {
+      name: 'Security headers terpasang pada respons API dan rate limiter mengembalikan batas retry-after',
+      fn: async () => {
+        const { app } = await fixture();
+        const res = await app.handle(new Request('http://localhost/api/health'));
+        assert.equal(res.status, 200);
+        assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+        assert.equal(res.headers.get('x-frame-options'), 'DENY');
+        assert.equal(res.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
+        assert.ok(res.headers.get('content-security-policy')?.includes("default-src 'self'"));
+
+        const limiter = new SlidingWindowRateLimiter();
+        assert.equal(limiter.check('ip:1', 2, 60_000, 1000).allowed, true);
+        assert.equal(limiter.check('ip:1', 2, 60_000, 2000).allowed, true);
+        const blocked = limiter.check('ip:1', 2, 60_000, 3000);
+        assert.equal(blocked.allowed, false);
+        assert.ok(blocked.retryAfterSeconds >= 1);
+      },
+    },
+  ],
+};
+
+export const suites: Suite[] = [
+  engineSuite,
+  engineBehaviourSuite,
+  dbSuite,
+  apiSuite,
+  hybridParitySuite,
+  productionSecuritySuite,
+];

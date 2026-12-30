@@ -769,7 +769,7 @@
 
   .btn-primary {
     border: none;
-    background: var(--screna-primary-gradient);
+    background: var(--screna-primary);
     color: #ffffff;
     box-shadow: 0 8px 18px rgba(14, 165, 233, 0.24);
   }
@@ -854,7 +854,7 @@
 
   .gb-btn {
     border: none;
-    background: var(--screna-primary-gradient);
+    background: var(--screna-primary);
     color: #ffffff;
   }
 
@@ -1334,11 +1334,11 @@
   }
 
   .h-bar-fill.sky {
-    background: var(--screna-primary-gradient);
+    background: var(--screna-primary);
   }
 
   .h-bar-fill.indigo {
-    background: linear-gradient(90deg, #38bdf8, #0284c7);
+    background: var(--nila-tua);
   }
 
   .h-bar-fill.danger {

@@ -1307,7 +1307,7 @@
   }
 
   .segmented button.active {
-    background: var(--screna-primary-gradient);
+    background: var(--screna-primary);
     color: #ffffff;
     box-shadow: 0 4px 12px rgba(14, 165, 233, 0.25);
   }
@@ -1677,7 +1677,7 @@
 
   .btn-primary {
     border: none;
-    background: var(--screna-primary-gradient);
+    background: var(--screna-primary);
     color: #ffffff;
     box-shadow: 0 8px 18px rgba(14, 165, 233, 0.24);
   }

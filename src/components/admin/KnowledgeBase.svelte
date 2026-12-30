@@ -11,6 +11,7 @@
     formatConclusionHuman,
     formatGateSentence,
     formatRuleSentence,
+    formatTriageRangeHuman,
     hydrateEffectiveKb,
     resolveAnswerTypeCode,
   } from '../../../shared/clinicalLabels';
@@ -62,7 +63,12 @@
 
   const humanLookup = $derived(
     hydratedInspected
-      ? buildHumanLookup(hydratedInspected.symptoms, hydratedInspected.diseases, hydratedInspected.triageLevels)
+      ? buildHumanLookup(
+          hydratedInspected.symptoms,
+          hydratedInspected.diseases,
+          hydratedInspected.triageLevels,
+          hydratedInspected.contextFacts ?? []
+        )
       : null
   );
 
@@ -127,6 +133,18 @@
       return prev.name !== t.name || prev.timeframe !== t.timeframe || prev.recommendation !== t.recommendation || JSON.stringify(prev.dontList) !== JSON.stringify(t.dontList);
     });
 
+    const baseContext = new Map((hydratedPublished.contextFacts ?? []).map((f) => [f.code, f]));
+    const newContextFacts = (hydratedInspected.contextFacts ?? []).filter((f) => !baseContext.has(f.code));
+    const editedContextFacts = (hydratedInspected.contextFacts ?? []).filter((f) => {
+      const prev = baseContext.get(f.code);
+      if (!prev) return false;
+      return (
+        prev.label !== f.label ||
+        (prev.description ?? '') !== (f.description ?? '') ||
+        JSON.stringify(prev.quickChips ?? []) !== JSON.stringify(f.quickChips ?? [])
+      );
+    });
+
     const totalChanges =
       newSym.length +
       editedSym.length +
@@ -137,7 +155,9 @@
       newGuides.length +
       editedGuides.length +
       editedPathways.length +
-      editedTriage.length;
+      editedTriage.length +
+      newContextFacts.length +
+      editedContextFacts.length;
 
     return {
       newSym,
@@ -150,6 +170,8 @@
       editedGuides,
       editedPathways,
       editedTriage,
+      newContextFacts,
+      editedContextFacts,
       totalChanges,
     };
   });
@@ -619,6 +641,18 @@
           </p>
         {:else}
           <div class="diff-grid">
+            {#if diffSummary.newContextFacts.length > 0 || diffSummary.editedContextFacts.length > 0}
+              <div class="diff-card">
+                <h4>Syarat &amp; Faktor Klinis Baru</h4>
+                <p>{diffSummary.newContextFacts.length} baru · {diffSummary.editedContextFacts.length} diubah</p>
+                {#each [...diffSummary.newContextFacts, ...diffSummary.editedContextFacts] as cf (cf.code)}
+                  <div class="diff-item">
+                    <strong>{cleanTechnicalCodes(cf.label)}</strong>
+                    <span>{cf.description ? cleanTechnicalCodes(cf.description) : 'Faktor konteks klinis untuk penentuan logika'}</span>
+                  </div>
+                {/each}
+              </div>
+            {/if}
             <div class="diff-card">
               <h4>Pertanyaan Skrining</h4>
               <p>{diffSummary.newSym.length} baru · {diffSummary.editedSym.length} diubah · {diffSummary.removedSym.length} dihapus</p>
@@ -764,7 +798,7 @@
                     <strong>{cleanTechnicalCodes(d.name)}</strong>
                     <span>{cleanTechnicalCodes(d.shortDescription)}</span>
                   </div>
-                  <span class="meta-chip">{d.educationDo.length} lakukan · {d.educationAvoid.length} hindari</span>
+                  <span class="meta-chip">{formatTriageRangeHuman(d.triageRange)}</span>
                 </summary>
                 <div class="edu-body">
                   {#if d.overview}
@@ -1126,7 +1160,7 @@
 
   .btn-primary {
     border: none;
-    background: var(--screna-primary-gradient);
+    background: var(--screna-primary);
     color: #ffffff;
     box-shadow: 0 6px 16px rgba(14, 165, 233, 0.22);
   }

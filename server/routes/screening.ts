@@ -3,6 +3,11 @@ import type { AppContext } from '../context';
 import type { DoctorListItem, SessionSummary } from '../../shared/api';
 import { COMPLAINT_CATEGORIES, complaintLabel } from '../../shared/complaints';
 import { SUPPLEMENTAL_RED_FLAGS } from '../../shared/forwardChainingEngine';
+import {
+  buildHybridInputFromPayload,
+  HybridScreeningEvaluator,
+  type HybridScreeningResult,
+} from '../../shared/hybridScreeningEvaluator';
 import type { KnowledgeBase, ScreeningResult } from '../../shared/types';
 import { saveScreeningSessionWithResult } from '../db/seed';
 import { writeAuditLog } from '../lib/auth';
@@ -47,6 +52,61 @@ export const screeningRoutes = ({ db, kb }: AppContext) =>
         }),
       { body: t.Object(inferBody) }
     )
+    // Inferensi hybrid + Certainty Factor tanpa menyimpan (paritas dengan Android).
+    .post(
+      '/screening/infer-hybrid',
+      ({ body }): HybridScreeningResult => {
+        const answers = sanitizeAnswers(kb.kb, body.answers);
+        const evaluator = new HybridScreeningEvaluator(kb.kb);
+        return evaluator.evaluate(
+          buildHybridInputFromPayload({
+            answers,
+            durationDays: sanitizeDuration(body.durationDays),
+            isVulnerable: body.isVulnerable,
+            hasAlarmSigns: body.hasAlarmSigns,
+            hasDrugRiskFactor: body.hasDrugRiskFactor,
+            clinicalMetadata: body.clinicalMetadata ?? null,
+          })
+        );
+      },
+      {
+        body: t.Object({
+          ...inferBody,
+          hasDrugRiskFactor: t.Optional(t.Boolean()),
+          clinicalMetadata: t.Optional(
+            t.Object({
+              subjectType: t.Optional(t.Union([t.Literal('SELF'), t.Literal('FAMILY')])),
+              subjectLabel: t.Optional(t.String({ maxLength: 80 })),
+              subjectAge: t.Optional(t.Union([t.Number(), t.Null()])),
+              subjectGender: t.Optional(t.Union([t.Literal('L'), t.Literal('P'), t.Null()])),
+              hasDrugRiskFactor: t.Optional(t.Boolean()),
+              triggers: t.Optional(t.Array(t.String({ maxLength: 60 }), { maxItems: 20 })),
+              rawAnswers: t.Optional(
+                t.Record(
+                  t.String(),
+                  t.Object({
+                    label: t.String({ maxLength: 120 }),
+                    cfUser: t.Number(),
+                  })
+                )
+              ),
+              cfFinal: t.Optional(t.Union([t.Number(), t.Null()])),
+              suspectedCf: t.Optional(
+                t.Array(
+                  t.Object({
+                    code: t.String({ maxLength: 20 }),
+                    name: t.String({ maxLength: 120 }),
+                    cf: t.Number(),
+                  }),
+                  { maxItems: 10 }
+                )
+              ),
+              skippedAfterRedFlag: t.Optional(t.Boolean()),
+            })
+          ),
+        }),
+      }
+    )
     .post(
       '/screenings',
       async ({ body, headers }) => {
@@ -89,6 +149,8 @@ export const screeningRoutes = ({ db, kb }: AppContext) =>
               ? complaintLabel(body.secondaryComplaintCategory)
               : null,
             clinicalMetadata: body.clinicalMetadata ?? null,
+            hasDrugRiskFactor: body.clinicalMetadata?.hasDrugRiskFactor,
+            kb: kb.kb,
           });
           await writeAuditLog(tx, {
             userId: user.id,
@@ -96,7 +158,7 @@ export const screeningRoutes = ({ db, kb }: AppContext) =>
             aksi: 'SKRINING_SIMPAN',
             entitas: 'sesi_skrining',
             entitasId: saved.sessionId,
-            detail: `Triase ${saved.result.triageCode}${saved.result.hasRedFlag ? ' (RED FLAG)' : ''}, KB v${saved.result.kbVersion}`,
+            detail: `Triase ${saved.result.triageCode}, versi ${saved.result.kbVersion}`,
             ip: clientIp(headers),
           });
           return saved;
@@ -119,6 +181,7 @@ export const screeningRoutes = ({ db, kb }: AppContext) =>
               subjectLabel: t.Optional(t.String({ maxLength: 80 })),
               subjectAge: t.Optional(t.Union([t.Number(), t.Null()])),
               subjectGender: t.Optional(t.Union([t.Literal('L'), t.Literal('P'), t.Null()])),
+              hasDrugRiskFactor: t.Optional(t.Boolean()),
               triggers: t.Optional(t.Array(t.String({ maxLength: 60 }), { maxItems: 20 })),
               rawAnswers: t.Optional(
                 t.Record(

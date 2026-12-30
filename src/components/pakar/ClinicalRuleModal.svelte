@@ -1,12 +1,17 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import type { KbVersionDetail, RuleUpsertRequest } from '../../../shared/api';
+  import type { KbVersionDetail, RuleUpsertRequest, SymptomUpsertRequest } from '../../../shared/api';
   import type { KnowledgeBase, RuleDefinition, RulePremise, RuleType } from '../../../shared/types';
   import {
+    COMPLAINT_HUMAN_LABEL,
     RULE_TYPE_HUMAN,
+    TRIGGER_HUMAN_LABEL,
     buildHumanLookup,
     formatRuleSentence,
+    generateNextSymptomCode,
+    hydrateEffectiveKb,
   } from '../../../shared/clinicalLabels';
+  import { ANSWER_TYPE_PRESETS } from '../../../shared/mobileScreeningPreset';
   import { api, errorMessage } from '../../lib/api';
 
   interface Props {
@@ -16,15 +21,31 @@
     defaultSymptomCode?: string | null;
     onclose: () => void;
     onsaved: (detail: KbVersionDetail, isEdit: boolean) => void;
+    onkbupdated?: (detail: KbVersionDetail) => void;
   }
 
-  let { versi, kb, rule = null, defaultSymptomCode = null, onclose, onsaved }: Props = $props();
+  let {
+    versi,
+    kb,
+    rule = null,
+    defaultSymptomCode = null,
+    onclose,
+    onsaved,
+    onkbupdated,
+  }: Props = $props();
+
+  let localKb = $state<KnowledgeBase>(untrack(() => kb));
+  $effect(() => {
+    localKb = kb;
+  });
 
   const initial = untrack(() => $state.snapshot(rule));
   const initialSym = untrack(() => defaultSymptomCode);
   const initialDiseaseCode = untrack(() => kb.diseases[0]?.code ?? 'P01');
   const initialFallbackSymptom = untrack(() => kb.symptoms.find((s) => !s.isRedFlag)?.code ?? 'G01');
-  const lookup = $derived(buildHumanLookup(kb.symptoms, kb.diseases, kb.triageLevels));
+  const lookup = $derived(
+    buildHumanLookup(localKb.symptoms, localKb.diseases, localKb.triageLevels, localKb.contextFacts ?? [])
+  );
 
   interface ConditionRow {
     factCode: string;
@@ -91,42 +112,87 @@
   let groups = $state<ConditionGroup[]>(toGroups(initial?.premises));
   let saving = $state(false);
   let error = $state<string | null>(null);
+  let notice = $state<string | null>(null);
+
+  // Form inline untuk dokter menambahkan syarat baru (menuju validasi & persetujuan Admin)
+  type NewSyaratKind = 'SYMPTOM' | 'RED_FLAG' | 'CONTEXT';
+  let showNewSyarat = $state(false);
+  let newSyaratTarget = $state<{ gIdx: number; rIdx: number } | null>(null);
+  let newKind = $state<NewSyaratKind>('CONTEXT');
+  let newLabel = $state('');
+  let newQuestion = $state('');
+  let newDescription = $state('');
+  let newCategories = $state<string[]>(['CHEST_EPIGASTRIC']);
+  let creatingSyarat = $state(false);
+  let newSyaratError = $state<string | null>(null);
+
+  const COMPLAINT_KEYS = ['CHEST_EPIGASTRIC', 'DIARRHEA', 'CONSTIPATION', 'ABDOMINAL_PAIN'] as const;
+
+  const sortByLabel = <T extends { label: string }>(arr: T[]): T[] =>
+    [...arr].sort((a, b) => a.label.localeCompare(b.label, 'id'));
 
   const conclusionOptions = $derived(
     type === 'DIAGNOSIS'
-      ? kb.diseases.map((d) => ({ value: d.code, label: d.name }))
-      : kb.triageLevels.map((t) => ({ value: t.code, label: t.name }))
+      ? [...localKb.diseases]
+          .sort((a, b) => a.name.localeCompare(b.name, 'id'))
+          .map((d) => ({ value: d.code, label: d.name }))
+      : localKb.triageLevels.map((t) => ({ value: t.code, label: t.name }))
   );
 
-  const factOptionGroups = $derived([
-    {
-      label: 'Tanda Bahaya Darurat',
-      items: kb.symptoms.filter((s) => s.isRedFlag).map((s) => ({ code: s.code, label: s.label })),
-    },
-    {
-      label: 'Keluhan & Gejala Pasien',
-      items: kb.symptoms.filter((s) => !s.isRedFlag).map((s) => ({ code: s.code, label: s.label })),
-    },
-    {
-      label: 'Konteks Pasien',
-      items: [
-        { code: 'F01', label: 'Lama keluhan (hari)' },
-        { code: 'F02', label: 'Termasuk kelompok rentan' },
-        { code: 'F03', label: 'Memiliki tanda waspada tambahan' },
-      ],
-    },
-    {
-      label: 'Kondisi Dugaan yang Terdeteksi',
-      items: kb.diseases.map((d) => ({ code: d.code, label: `Dugaan ${d.name}` })),
-    },
-    {
-      label: 'Kondisi Khusus',
-      items: [
-        { code: 'NO_DIAGNOSIS', label: 'Belum mengarah ke kondisi spesifik' },
-        { code: 'NO_RED_FLAG', label: 'Tidak ada tanda bahaya darurat' },
-      ],
-    },
-  ]);
+  const factOptionGroups = $derived.by(() => {
+    const baseContext: Array<{ code: string; label: string }> = [
+      { code: 'F01', label: 'Lama keluhan (hari)' },
+      { code: 'F02', label: 'Termasuk kelompok rentan' },
+      { code: 'F03', label: 'Memiliki tanda waspada tambahan' },
+      { code: 'F04', label: 'Rutin memakai obat pereda nyeri tertentu' },
+    ];
+    const seenCtx = new Set(baseContext.map((x) => x.code));
+    const customCtx: Array<{ code: string; label: string }> = [];
+    for (const f of localKb.contextFacts ?? []) {
+      const code = f.code.trim().toUpperCase();
+      if (!seenCtx.has(code)) {
+        seenCtx.add(code);
+        customCtx.push({ code, label: f.label });
+      }
+    }
+    const sortedRestCtx = sortByLabel([...baseContext.slice(1), ...customCtx]);
+
+    return [
+      {
+        label: 'Tanda Bahaya Darurat',
+        items: sortByLabel(
+          localKb.symptoms.filter((s) => s.isRedFlag).map((s) => ({ code: s.code, label: s.label }))
+        ),
+      },
+      {
+        label: 'Keluhan & Gejala Pasien',
+        items: sortByLabel(
+          localKb.symptoms.filter((s) => !s.isRedFlag).map((s) => ({ code: s.code, label: s.label }))
+        ),
+      },
+      {
+        label: 'Konteks & Faktor Risiko Pasien',
+        items: [baseContext[0], ...sortedRestCtx],
+      },
+      {
+        label: 'Faktor Pemicu & Kebiasaan',
+        items: sortByLabel(
+          Object.entries(TRIGGER_HUMAN_LABEL).map(([code, label]) => ({ code, label }))
+        ),
+      },
+      {
+        label: 'Kondisi Dugaan yang Terdeteksi',
+        items: sortByLabel(localKb.diseases.map((d) => ({ code: d.code, label: `Dugaan ${d.name}` }))),
+      },
+      {
+        label: 'Kondisi Khusus',
+        items: [
+          { code: 'NO_DIAGNOSIS', label: 'Belum mengarah ke kondisi spesifik' },
+          { code: 'NO_RED_FLAG', label: 'Tidak ada tanda bahaya darurat' },
+        ],
+      },
+    ];
+  });
 
   const flatPremises = $derived.by((): RulePremise[] => {
     const out: RulePremise[] = [];
@@ -163,7 +229,9 @@
       conclusion = 'T1';
       priority = 1;
     } else if (type === 'DIAGNOSIS') {
-      if (!kb.diseases.some((d) => d.code === conclusion)) conclusion = kb.diseases[0]?.code ?? 'P01';
+      if (!localKb.diseases.some((d) => d.code === conclusion)) {
+        conclusion = localKb.diseases[0]?.code ?? 'P01';
+      }
       if (priority < 2) priority = 2;
     } else {
       if (!['T1', 'T2', 'T3'].includes(conclusion)) conclusion = type === 'DEFAULT' ? 'T3' : 'T2';
@@ -182,12 +250,12 @@
 
   function addGroup() {
     const nextId = Math.max(0, ...groups.map((g) => g.id)) + 1;
-    const fallbackCode = kb.symptoms.find((s) => !s.isRedFlag)?.code ?? 'G01';
+    const fallbackCode = localKb.symptoms.find((s) => !s.isRedFlag)?.code ?? 'G01';
     groups = [...groups, { id: nextId, items: [{ factCode: fallbackCode, mode: 'YES', days: 7 }] }];
   }
 
   function addItemToGroup(gIdx: number) {
-    const fallbackCode = kb.symptoms.find((s) => !s.isRedFlag)?.code ?? 'G01';
+    const fallbackCode = localKb.symptoms.find((s) => !s.isRedFlag)?.code ?? 'G01';
     groups[gIdx].items = [...groups[gIdx].items, { factCode: fallbackCode, mode: 'YES', days: 7 }];
   }
 
@@ -196,6 +264,116 @@
       groups[gIdx].items = groups[gIdx].items.filter((_, i) => i !== rIdx);
     } else if (groups.length > 1) {
       groups = groups.filter((_, i) => i !== gIdx);
+    }
+  }
+
+  function toggleNewCategory(cat: string) {
+    if (newCategories.includes(cat)) {
+      if (newCategories.length > 1) {
+        newCategories = newCategories.filter((c) => c !== cat);
+      }
+    } else {
+      newCategories = [...newCategories, cat];
+    }
+  }
+
+  function openNewSyaratForm(gIdx?: number, rIdx?: number) {
+    const lastG = groups.length - 1;
+    const lastR = Math.max(0, (groups[lastG]?.items.length ?? 1) - 1);
+    newSyaratTarget = {
+      gIdx: gIdx ?? lastG,
+      rIdx: rIdx ?? lastR,
+    };
+    newSyaratError = null;
+    newLabel = '';
+    newQuestion = '';
+    newDescription = '';
+    showNewSyarat = true;
+  }
+
+  function cancelNewSyarat() {
+    if (creatingSyarat) return;
+    showNewSyarat = false;
+    newSyaratError = null;
+  }
+
+  async function submitNewSyarat() {
+    if (creatingSyarat) return;
+    newSyaratError = null;
+    const trimmedLabel = newLabel.trim();
+    if (trimmedLabel.length < 3) {
+      newSyaratError = 'Nama singkat syarat minimal 3 karakter.';
+      return;
+    }
+
+    if (newKind !== 'CONTEXT') {
+      if (newQuestion.trim().length < 6) {
+        newSyaratError = 'Tuliskan pertanyaan singkat untuk pasien (minimal 6 karakter).';
+        return;
+      }
+      if (newDescription.trim().length < 6) {
+        newSyaratError = 'Tuliskan penjelasan singkat agar pasien memahami pertanyaan ini.';
+        return;
+      }
+    }
+
+    creatingSyarat = true;
+    try {
+      let updated: KbVersionDetail;
+      let createdCode = '';
+
+      if (newKind === 'CONTEXT') {
+        const prevCodes = new Set((localKb.contextFacts ?? []).map((f) => f.code.toUpperCase()));
+        updated = await api.post<KbVersionDetail>(`/api/kb-admin/versions/${versi}/context-facts`, {
+          label: trimmedLabel,
+          ...(newDescription.trim() ? { description: newDescription.trim() } : {}),
+        });
+        const foundNew = (updated.contextFacts ?? []).find(
+          (f) => !prevCodes.has(f.code.toUpperCase())
+        );
+        createdCode =
+          foundNew?.code.toUpperCase() ??
+          (updated.contextFacts ?? []).find(
+            (f) => f.label.trim().toLowerCase() === trimmedLabel.toLowerCase()
+          )?.code.toUpperCase() ??
+          '';
+      } else {
+        const nextSymCode = generateNextSymptomCode(localKb.symptoms);
+        const isRedFlag = newKind === 'RED_FLAG';
+        const symBody: SymptomUpsertRequest = {
+          label: trimmedLabel,
+          question: newQuestion.trim(),
+          explanation: newDescription.trim(),
+          isRedFlag,
+          painRegion: null,
+          complaintCategories: isRedFlag ? ['RED_FLAG'] : newCategories,
+          answerType: 'YES_NO',
+          options: ANSWER_TYPE_PRESETS.YES_NO.map((o) => ({ ...o })),
+        };
+        updated = await api.put<KbVersionDetail>(
+          `/api/kb-admin/versions/${versi}/symptoms/${nextSymCode}`,
+          symBody
+        );
+        createdCode = nextSymCode.toUpperCase();
+      }
+
+      localKb = hydrateEffectiveKb(updated).kb;
+      onkbupdated?.(updated);
+
+      if (createdCode && newSyaratTarget) {
+        const { gIdx, rIdx } = newSyaratTarget;
+        if (groups[gIdx]?.items[rIdx]) {
+          groups[gIdx].items[rIdx].factCode = createdCode;
+          groups[gIdx].items[rIdx].mode = 'YES';
+        }
+      }
+
+      showNewSyarat = false;
+      notice = `Syarat baru "${trimmedLabel}" ditambahkan ke Draf Versi ${versi}. Simpan logika, lalu lanjutkan uji keamanan dan validasi rekan dokter untuk persetujuan Admin.`;
+    } catch (err) {
+      newSyaratError = errorMessage(err);
+    } finally {
+      creatingSyarat = false;
     }
   }
 
@@ -236,7 +414,7 @@
   class="backdrop"
   role="presentation"
   onclick={(e) => {
-    if (e.target === e.currentTarget && !saving) onclose();
+    if (e.target === e.currentTarget && !saving && !creatingSyarat) onclose();
   }}
 >
   <div class="modal-shell" role="dialog" aria-modal="true" aria-labelledby="clinical-rule-title">
@@ -244,10 +422,19 @@
       <header class="modal-head">
         <div>
           <h3 id="clinical-rule-title">{initial ? 'Sunting Logika Penentuan' : 'Tambah Logika Penentuan Baru'}</h3>
-          <p class="modal-sub">Susun syarat dengan bahasa klinis. Perubahan akan diuji keamanan sebelum bisa diterbitkan.</p>
+          <p class="modal-sub">
+            Susun syarat dengan bahasa klinis. Perubahan akan diuji keamanan dan diajukan untuk persetujuan Admin.
+          </p>
         </div>
-        <button type="button" class="close-btn" aria-label="Tutup dialog" onclick={onclose} disabled={saving}>&times;</button>
+        <button type="button" class="close-btn" aria-label="Tutup dialog" onclick={onclose} disabled={saving || creatingSyarat}>&times;</button>
       </header>
+
+      {#if notice}
+        <div class="notice-box" role="status">
+          <span>{notice}</span>
+          <button type="button" class="mini-close" aria-label="Tutup pemberitahuan" onclick={() => (notice = null)}>&times;</button>
+        </div>
+      {/if}
 
       <div class="preview-card">
         <div class="prev-row">
@@ -328,8 +515,133 @@
             <strong>Syarat Penentuan</strong>
             <span>Semua kelompok wajib terpenuhi (DAN). Di dalam satu kelompok, cukup salah satu saja (ATAU).</span>
           </div>
-          <button type="button" class="btn-soft sm" onclick={addGroup}>+ Tambah Kelompok (DAN)</button>
+          <div class="cond-actions">
+            <button type="button" class="btn-soft sm" onclick={() => openNewSyaratForm()}>
+              + Buat Syarat Baru
+            </button>
+            <button type="button" class="btn-outline sm" onclick={addGroup}>
+              + Kelompok (DAN)
+            </button>
+          </div>
         </div>
+
+        {#if showNewSyarat}
+          <div class="new-syarat-panel" role="region" aria-label="Buat syarat baru">
+            <div class="ns-head">
+              <div>
+                <strong>Usulkan Syarat Klinis Baru</strong>
+                <span>Akan masuk ke Draf Versi {versi} dan melewati validasi rekan dokter serta persetujuan Admin sebelum aktif di aplikasi.</span>
+              </div>
+              <button type="button" class="mini-close" aria-label="Tutup form syarat baru" onclick={cancelNewSyarat}>&times;</button>
+            </div>
+
+            <div class="segmented" role="tablist" aria-label="Jenis syarat baru">
+              <button
+                type="button"
+                role="tab"
+                class="seg-btn"
+                class:active={newKind === 'CONTEXT'}
+                aria-selected={newKind === 'CONTEXT'}
+                onclick={() => (newKind = 'CONTEXT')}
+              >
+                Faktor Konteks / Risiko
+              </button>
+              <button
+                type="button"
+                role="tab"
+                class="seg-btn"
+                class:active={newKind === 'SYMPTOM'}
+                aria-selected={newKind === 'SYMPTOM'}
+                onclick={() => (newKind = 'SYMPTOM')}
+              >
+                Gejala / Keluhan
+              </button>
+              <button
+                type="button"
+                role="tab"
+                class="seg-btn"
+                class:active={newKind === 'RED_FLAG'}
+                aria-selected={newKind === 'RED_FLAG'}
+                onclick={() => (newKind = 'RED_FLAG')}
+              >
+                Tanda Bahaya
+              </button>
+            </div>
+
+            <label class="field">
+              <span>Nama Singkat Syarat</span>
+              <input
+                type="text"
+                placeholder={newKind === 'CONTEXT'
+                  ? 'Contoh: Riwayat operasi perut dalam 1 bulan terakhir'
+                  : newKind === 'RED_FLAG'
+                    ? 'Contoh: Penurunan kesadaran atau sangat mengantuk'
+                    : 'Contoh: Sendawa asam berulang setelah makan malam'}
+                bind:value={newLabel}
+              />
+            </label>
+
+            {#if newKind !== 'CONTEXT'}
+              <label class="field">
+                <span>Pertanyaan untuk Pasien</span>
+                <textarea
+                  rows="2"
+                  placeholder="Tuliskan pertanyaan dengan bahasa awam yang mudah dijawab ya atau tidak..."
+                  bind:value={newQuestion}
+                ></textarea>
+              </label>
+
+              <label class="field">
+                <span>Penjelasan Singkat untuk Pasien</span>
+                <textarea
+                  rows="2"
+                  placeholder="Jelaskan singkat mengapa pertanyaan ini penting..."
+                  bind:value={newDescription}
+                ></textarea>
+              </label>
+
+              {#if newKind === 'SYMPTOM'}
+                <div class="field">
+                  <span>Berlaku untuk Jalur Keluhan</span>
+                  <div class="cat-pills">
+                    {#each COMPLAINT_KEYS as cat (cat)}
+                      <button
+                        type="button"
+                        class="cat-pill"
+                        class:on={newCategories.includes(cat)}
+                        onclick={() => toggleNewCategory(cat)}
+                      >
+                        {COMPLAINT_HUMAN_LABEL[cat]}
+                      </button>
+                    {/each}
+                  </div>
+                </div>
+              {/if}
+            {:else}
+              <label class="field">
+                <span>Penjelasan Klinis (Opsional)</span>
+                <textarea
+                  rows="2"
+                  placeholder="Catatan konteks medis untuk tinjauan rekan dokter dan Admin..."
+                  bind:value={newDescription}
+                ></textarea>
+              </label>
+            {/if}
+
+            {#if newSyaratError}
+              <div class="error-box" role="alert">{newSyaratError}</div>
+            {/if}
+
+            <div class="ns-foot">
+              <button type="button" class="btn-outline sm" onclick={cancelNewSyarat} disabled={creatingSyarat}>
+                Batal
+              </button>
+              <button type="button" class="btn-primary sm" onclick={submitNewSyarat} disabled={creatingSyarat}>
+                {creatingSyarat ? 'Menambahkan...' : 'Tambahkan ke Draf & Pilih'}
+              </button>
+            </div>
+          </div>
+        {/if}
 
         <div class="groups-stack">
           {#each groups as grp, gIdx (grp.id)}
@@ -410,8 +722,8 @@
       {/if}
 
       <footer class="modal-foot">
-        <button type="button" class="btn-outline" onclick={onclose} disabled={saving}>Batal</button>
-        <button type="submit" class="btn-primary" disabled={saving}>
+        <button type="button" class="btn-outline" onclick={onclose} disabled={saving || creatingSyarat}>Batal</button>
+        <button type="submit" class="btn-primary" disabled={saving || creatingSyarat}>
           {saving ? 'Menyimpan...' : 'Simpan Logika'}
         </button>
       </footer>
@@ -423,8 +735,9 @@
   .backdrop {
     position: fixed;
     inset: 0;
-    background: rgba(15, 23, 42, 0.45);
-    backdrop-filter: blur(8px);
+    background: rgba(12, 15, 20, 0.44);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
     display: grid;
     place-items: center;
     padding: 1rem;
@@ -433,14 +746,16 @@
   }
 
   .modal-shell {
-    width: min(760px, 100%);
+    width: min(780px, 100%);
     max-height: 92vh;
     overflow-y: auto;
-    background: var(--screna-surface);
-    border: 1px solid var(--screna-border);
+    background: var(--screna-glass-strong);
+    backdrop-filter: blur(22px);
+    -webkit-backdrop-filter: blur(22px);
+    border: 1px solid var(--screna-glass-border);
     border-radius: 24px;
     padding: 1.5rem;
-    box-shadow: 0 28px 70px rgba(15, 23, 42, 0.28);
+    box-shadow: 0 24px 60px rgba(12, 15, 20, 0.22);
   }
 
   .modal-form {
@@ -469,16 +784,45 @@
     color: var(--screna-text-secondary);
   }
 
-  .close-btn {
+  .close-btn,
+  .mini-close {
     border: none;
     background: var(--screna-surface-2);
     color: var(--screna-text-secondary);
-    width: 34px;
-    height: 34px;
+    width: 32px;
+    height: 32px;
     border-radius: 999px;
-    font-size: 1.3rem;
+    font-size: 1.2rem;
+    line-height: 1;
     cursor: pointer;
     flex-shrink: 0;
+    transition: background-color 0.15s ease, color 0.15s ease;
+  }
+
+  .close-btn:hover,
+  .mini-close:hover {
+    color: var(--screna-text);
+  }
+
+  .notice-box {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.72rem 0.95rem;
+    border-radius: 14px;
+    background: var(--t3-latar);
+    border: 1px solid var(--t3-garis);
+    color: var(--t3-teks);
+    font-size: 0.82rem;
+    font-weight: 600;
+  }
+
+  .notice-box .mini-close {
+    background: transparent;
+    color: var(--t3-teks);
+    width: 26px;
+    height: 26px;
   }
 
   .preview-card {
@@ -563,6 +907,7 @@
     padding: 0;
     border: none;
     background: transparent;
+    accent-color: var(--screna-primary);
   }
 
   .pct-pill {
@@ -603,6 +948,101 @@
     display: block;
     font-size: 0.76rem;
     color: var(--screna-text-secondary);
+  }
+
+  .cond-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+  }
+
+  .new-syarat-panel {
+    background: var(--screna-surface);
+    border: 1px solid var(--screna-accent-border);
+    border-radius: 16px;
+    padding: 0.95rem 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .ns-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .ns-head strong {
+    display: block;
+    font-size: 0.88rem;
+    color: var(--screna-text);
+  }
+
+  .ns-head span {
+    display: block;
+    font-size: 0.75rem;
+    color: var(--screna-text-secondary);
+    line-height: 1.4;
+  }
+
+  .segmented {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    padding: 0.25rem;
+    border-radius: 12px;
+    background: var(--screna-surface-2);
+    border: 1px solid var(--screna-border);
+    align-self: flex-start;
+  }
+
+  .seg-btn {
+    border: none;
+    background: transparent;
+    color: var(--screna-text-secondary);
+    padding: 0.4rem 0.8rem;
+    border-radius: 9px;
+    font: 600 0.78rem/1.2 var(--screna-font);
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+  }
+
+  .seg-btn.active {
+    background: var(--screna-surface);
+    color: var(--screna-primary);
+    box-shadow: 0 1px 2px rgba(12, 15, 20, 0.08);
+  }
+
+  .cat-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  .cat-pill {
+    border: 1px solid var(--screna-border);
+    background: var(--screna-surface-2);
+    color: var(--screna-text-secondary);
+    padding: 0.34rem 0.78rem;
+    border-radius: 999px;
+    font: 600 0.76rem/1 var(--screna-font);
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  }
+
+  .cat-pill.on {
+    background: var(--screna-accent-bg);
+    border-color: var(--screna-accent-border);
+    color: var(--nila-gelap);
+  }
+
+  .ns-foot {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    padding-top: 0.35rem;
   }
 
   .groups-stack {
@@ -730,6 +1170,7 @@
     border-radius: 999px;
     font: 700 0.83rem/1 var(--screna-font);
     cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
   }
 
   .btn-outline {
@@ -746,17 +1187,24 @@
 
   .btn-primary {
     border: none;
-    background: var(--screna-primary-gradient);
+    background: var(--screna-primary);
     color: #ffffff;
   }
 
-  .btn-soft.sm {
+  .btn-primary:hover:not(:disabled) {
+    background: var(--screna-primary-hover);
+  }
+
+  .btn-outline.sm,
+  .btn-soft.sm,
+  .btn-primary.sm {
     min-height: 32px;
-    padding: 0.32rem 0.8rem;
+    padding: 0.34rem 0.82rem;
     font-size: 0.76rem;
   }
 
   .btn-outline:disabled,
+  .btn-soft:disabled,
   .btn-primary:disabled {
     opacity: 0.5;
     cursor: not-allowed;

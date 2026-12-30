@@ -1,7 +1,3 @@
-<script module lang="ts">
-  let nextLogoId = 0;
-</script>
-
 <script lang="ts">
   interface Props {
     size?: number;
@@ -9,7 +5,6 @@
   }
 
   let { size = 36, class: className = '' }: Props = $props();
-  const gradId = `screna-logo-grad-${++nextLogoId}`;
 </script>
 
 <svg
@@ -21,14 +16,7 @@
   xmlns="http://www.w3.org/2000/svg"
   aria-hidden="true"
 >
-  <defs>
-    <linearGradient id={gradId} x1="0" y1="0" x2="48" y2="48" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#38BDF8" />
-      <stop offset="52%" stop-color="#0EA5E9" />
-      <stop offset="100%" stop-color="#0284C7" />
-    </linearGradient>
-  </defs>
-  <rect width="48" height="48" rx="13" fill="url(#{gradId})" />
+  <rect width="48" height="48" rx="13" fill="var(--screna-primary, #1677C2)" />
   <rect
     x="12.5"
     y="18.25"

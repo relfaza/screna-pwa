@@ -32,11 +32,21 @@ export function serveWithNode(
       response.headers.forEach((value, key) => res.setHeader(key, value));
       res.end(Buffer.from(await response.arrayBuffer()));
     } catch (err) {
-      console.error('[Healio API] Galat jembatan Node:', err);
+      console.error('[Screna API] Galat jembatan Node:', err);
       res.statusCode = 500;
       res.setHeader('content-type', 'application/json');
       res.end(JSON.stringify({ error: 'Terjadi kesalahan pada server.' }));
     }
+  });
+  server.on('error', (err: NodeJS.ErrnoException) => {
+    if (err.code === 'EADDRINUSE') {
+      console.error(
+        `[Screna API] Port ${port} sudah dipakai proses lain. Hentikan server lama atau gunakan variabel PORT berbeda.`
+      );
+      process.exit(1);
+    }
+    console.error('[Screna API] Galat server HTTP:', err);
+    process.exit(1);
   });
   server.listen(port, '0.0.0.0');
   return server;

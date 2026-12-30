@@ -1,6 +1,7 @@
 import type { KbVersionDetail } from './api';
 import type {
   AnswerTypeCode,
+  ContextFact,
   DiseaseInfo,
   KnowledgeBase,
   PathwayDefinition,
@@ -398,28 +399,45 @@ export interface HumanLookup {
   symptomLabel: Map<string, string>;
   diseaseLabel: Map<string, string>;
   triageLabel: Map<string, string>;
+  contextFactLabel: Map<string, string>;
 }
 
 export function buildHumanLookup(
   symptoms: SymptomInfo[],
   diseases: DiseaseInfo[],
-  triageLevels: TriageInfo[]
+  triageLevels: TriageInfo[],
+  contextFacts: ContextFact[] = []
 ): HumanLookup {
   return {
     symptomLabel: new Map(symptoms.map((s) => [s.code, s.label])),
     diseaseLabel: new Map(diseases.map((d) => [d.code, d.name])),
     triageLabel: new Map(triageLevels.map((t) => [t.code, t.name])),
+    contextFactLabel: new Map(contextFacts.map((f) => [f.code.trim().toUpperCase(), f.label])),
   };
 }
 
 export function factHumanName(factCode: string, lookup: HumanLookup): string {
   const code = factCode.trim().toUpperCase();
+  if (lookup.contextFactLabel.has(code)) return lookup.contextFactLabel.get(code)!;
   if (CONTEXT_FACT_HUMAN[code]) return CONTEXT_FACT_HUMAN[code];
   if (lookup.symptomLabel.has(code)) return lookup.symptomLabel.get(code)!;
   if (lookup.diseaseLabel.has(code)) return `Dugaan ${lookup.diseaseLabel.get(code)!}`;
   if (lookup.triageLabel.has(code)) return lookup.triageLabel.get(code)!;
   if (TRIGGER_HUMAN_LABEL[code]) return TRIGGER_HUMAN_LABEL[code];
   return 'Faktor klinis terkait';
+}
+
+/** Mengubah teks rentang penanganan seperti "T3 sampai T2" menjadi bahasa awam bebas kode. */
+export function formatTriageRangeHuman(raw: string | null | undefined): string {
+  const text = (raw ?? '').trim();
+  if (!text) return '-';
+  return cleanTechnicalCodes(
+    text
+      .replace(/\bT1\b/gi, 'Gawat Darurat')
+      .replace(/\bT2\b/gi, 'Konsultasi Dokter')
+      .replace(/\bT3\b/gi, 'Perawatan Mandiri')
+      .replace(/\bT0\b/gi, 'Pemantauan Awal')
+  );
 }
 
 export function formatRuleSentence(
@@ -525,15 +543,17 @@ export function cleanTechnicalCodes(text: string): string {
     .replace(/\bEDU\d{2,3}\b/gi, 'panduan')
     .replace(/\s*\[(?:YES_NO|INTENSITY_3|FREQUENCY|TEMPERATURE|BRISTOL)\]/gi, '')
     .replace(/\b(?:YES_NO|INTENSITY_3|FREQUENCY|TEMPERATURE|BRISTOL)\b/gi, '')
-    .replace(/\b[GPFER]\d{2,3}[a-z]?\s*[-]\s*[GPFER]\d{2,3}[a-z]?\b/gi, '')
+    .replace(/\bTC\d{2,3}\b/gi, '')
+    .replace(/\b[GPFER]\d{1,3}[a-z]?\s*[-]\s*[GPFER]\d{1,3}[a-z]?\b/gi, '')
     .replace(/\bK\d{1,2}(?:\s*\/\s*K\d{1,2})+\b/gi, '')
     .replace(/\s*\([GPFER]\d+[a-z]?\)/gi, '')
     .replace(/\s*\(K\d+\)/gi, '')
     .replace(/\s*\(Red Flag\)/gi, '')
-    .replace(/\b[GPFER]\d{2,3}[a-z]?\b/g, '')
+    .replace(/\b[GPFER]\d{1,3}[a-z]?\b/g, '')
     .replace(/\bK\d{1,2}\b/g, '')
     .replace(/\bCF_user\b/gi, 'bobot jawaban')
     .replace(/\bCF_pakar\b/gi, 'bobot dokter')
+    .replace(/\b(T0)\b/g, 'Pemantauan Awal')
     .replace(/\b(T1)\b/g, 'Gawat Darurat')
     .replace(/\b(T2)\b/g, 'Konsultasi Dokter')
     .replace(/\b(T3)\b/g, 'Perawatan Mandiri')

@@ -21,7 +21,11 @@ export const OTP_MAX_ATTEMPTS = 5;
 
 /** Kode OTP ikut dikirim di respons hanya selama pengembangan (belum ada layanan email/SMS). */
 export function otpDevMode(): boolean {
-  return process.env.NODE_ENV !== 'production' && process.env.HEALIO_OTP_DEV !== '0';
+  return (
+    process.env.NODE_ENV !== 'production' &&
+    process.env.SCRENA_OTP_DEV !== '0' &&
+    process.env.HEALIO_OTP_DEV !== '0'
+  );
 }
 
 // ---------------------------------------------------------------- identitas
@@ -254,7 +258,11 @@ const otpHash = (ref: string, kode: string) => secretHash(`otp:${ref}:${kode}`);
 
 /** "Mengirim" OTP. Belum ada layanan email/SMS: pada mode pengembangan kode dicatat di log server. */
 function deliverOtp(purpose: OtpPurpose, to: string, kode: string): void {
-  if (otpDevMode() && process.env.HEALIO_OTP_LOG !== '0') {
+  if (
+    otpDevMode() &&
+    process.env.SCRENA_OTP_LOG !== '0' &&
+    process.env.HEALIO_OTP_LOG !== '0'
+  ) {
     console.info(`[OTP ${purpose}] ${to}: ${kode} (berlaku ${OTP_MINUTES} menit)`);
   }
 }

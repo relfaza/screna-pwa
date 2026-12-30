@@ -1,7 +1,9 @@
 import { Elysia } from 'elysia';
 import { cors } from '@elysiajs/cors';
 import type { AppContext } from './context';
-import { HttpError } from './lib/http';
+import { clientIp, HttpError } from './lib/http';
+import { checkRequestRateLimit } from './lib/rateLimit';
+import { applySecurityHeaders, resolveCorsOrigin } from './lib/security';
 import { serveStatic } from './lib/static';
 import { authRoutes } from './routes/auth';
 import { homeRoutes } from './routes/home';
@@ -22,8 +24,42 @@ const isBun = typeof (globalThis as { Bun?: unknown }).Bun !== 'undefined';
 /** Membangun aplikasi Elysia tanpa listen, dipakai server (Bun/Node) maupun pengujian (app.handle). */
 export function createApp(ctx: AppContext) {
   return new Elysia()
-    .use(cors())
-    .onError({ as: 'global' }, ({ code, error, set }) => {
+    .use(
+      cors({
+        origin: (request) => {
+          const origin = request.headers.get('origin');
+          return Boolean(resolveCorsOrigin(origin));
+        },
+        credentials: true,
+        methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+        allowedHeaders: ['Content-Type', 'Authorization'],
+      })
+    )
+    .onBeforeHandle({ as: 'global' }, ({ request, headers, set }) => {
+      const pathname = new URL(request.url).pathname;
+      const decision = checkRequestRateLimit(pathname, request.method, clientIp(headers));
+      if (decision && !decision.allowed) {
+        set.status = 429;
+        set.headers['retry-after'] = String(decision.retryAfterSeconds);
+        applySecurityHeaders(pathname, set.headers);
+        return {
+          error: 'Terlalu banyak permintaan dalam waktu singkat. Silakan tunggu sebentar lalu coba lagi.',
+        };
+      }
+    })
+    .onAfterHandle({ as: 'global' }, ({ request, set }) => {
+      const pathname = new URL(request.url).pathname;
+      applySecurityHeaders(pathname, set.headers);
+    })
+    .onError({ as: 'global' }, ({ code, error, request, set }) => {
+      const pathname = (() => {
+        try {
+          return new URL(request.url).pathname;
+        } catch {
+          return '/api/';
+        }
+      })();
+      applySecurityHeaders(pathname, set.headers);
       if (error instanceof HttpError) {
         set.status = error.status;
         return error.detail === undefined ? { error: error.message } : { error: error.message, detail: error.detail };

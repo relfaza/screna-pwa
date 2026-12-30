@@ -243,9 +243,7 @@
   .pakar-shell {
     min-height: 100vh;
     width: 100%;
-    background:
-      radial-gradient(circle at 50% -10%, var(--screna-accent-bg) 0%, transparent 52%),
-      var(--screna-page-bg);
+    background: var(--screna-page-bg);
     color: var(--screna-text);
     font-family: var(--screna-font);
     display: flex;
@@ -366,7 +364,7 @@
     padding: 0.82rem 0.95rem;
     border-radius: 10px;
     background: var(--screna-error-bg);
-    border: 1px solid #f5c6cb;
+    border: 1px solid var(--t1-garis);
     color: var(--screna-error);
     font-size: 0.86rem;
     font-weight: 600;
@@ -375,7 +373,7 @@
 
   .otp-info {
     background: var(--screna-accent-bg);
-    border: 1px solid #bce1eb;
+    border: 1px solid var(--screna-accent-border);
     border-radius: 11px;
     padding: 0.85rem 0.95rem;
     margin-bottom: 1rem;
@@ -400,7 +398,7 @@
     color: var(--screna-primary);
     padding: 0.14rem 0.45rem;
     border-radius: 6px;
-    border: 1px solid #a8d8e5;
+    border: 1px solid var(--screna-accent-border);
     font-size: 0.95rem;
     letter-spacing: 0.08em;
   }
@@ -473,7 +471,7 @@
     min-height: 46px;
     border: none;
     border-radius: 999px;
-    background: var(--screna-primary-gradient);
+    background: var(--screna-primary);
     color: #ffffff;
     font: 700 0.94rem/1 var(--screna-font);
     cursor: pointer;

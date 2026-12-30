@@ -59,14 +59,8 @@
   }
 </script>
 
-<Modal title={initial ? `Ubah gejala ${initial.code}` : 'Gejala baru'} {onclose}>
+<Modal title={initial ? 'Sunting Pertanyaan' : 'Pertanyaan Baru'} {onclose}>
   <form class="stack" onsubmit={save}>
-    {#if !initial}
-      <label class="field" style="max-width:12rem">
-        Kode <span class="hint">G diikuti angka</span>
-        <input type="text" required bind:value={code} />
-      </label>
-    {/if}
     <label class="field">
       Pertanyaan untuk pasien <span class="hint">dijawab ya/tidak</span>
       <textarea required rows="2" bind:value={question}></textarea>

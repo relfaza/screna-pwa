@@ -387,7 +387,7 @@
 
   .btn-primary {
     border: none;
-    background: var(--screna-primary-gradient);
+    background: var(--screna-primary);
     color: #ffffff;
     box-shadow: 0 8px 20px rgba(14, 165, 233, 0.24);
   }

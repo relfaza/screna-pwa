@@ -5,61 +5,57 @@
  */
 :root,
 :root[data-theme='light'] {
-  /* Merek & Sky Medical Blue */
-  --nila: #0ea5e9;
-  --nila-tua: #0284c7;
-  --nila-gelap: #0369a1;
-  --nila-muda: #e0f2fe;
-  --nila-garis: #bae6fd;
+  /* Merek & Soft Natural Apple Sky Blue */
+  --nila: #1677c2;
+  --nila-tua: #1263a3;
+  --nila-gelap: #0e5085;
+  --nila-muda: #ebf4fc;
+  --nila-garis: #94c0e6;
 
   /* Netral Apple HIG Light */
   --tinta: #0f172a;
-  --abu: #64748b;
-  --kertas: #f2f2f7;
+  --abu: #525e6f;
+  --kertas: #e9eef4;
   --putih: #ffffff;
-  --garis: #e5e5ea;
-  --garis-lembut: #ececf2;
+  --garis: #c7d1de;
+  --garis-lembut: #d5dde8;
 
-  /* Token Portal Screna */
-  --screna-primary: #0ea5e9;
-  --screna-primary-hover: #0284c7;
-  --screna-primary-active: #0369a1;
-  --screna-primary-gradient: linear-gradient(135deg, #38bdf8 0%, #0ea5e9 55%, #0284c7 100%);
-  --screna-accent-bg: #e0f2fe;
-  --screna-accent-soft: #f0f9ff;
-  --screna-accent-border: #bae6fd;
-  --screna-page-bg: #f2f2f7;
+  /* Token Portal Screna (1 warna solid per komponen, tanpa gradasi) */
+  --screna-primary: #1677c2;
+  --screna-primary-hover: #1263a3;
+  --screna-primary-active: #0e5085;
+  --screna-accent-bg: #e4f0fb;
+  --screna-accent-soft: #f1f7fd;
+  --screna-accent-border: #94c0e6;
+  --screna-page-bg: #e9eef4;
   --screna-surface: #ffffff;
-  --screna-surface-2: #f8fafc;
-  --screna-glass: rgba(255, 255, 255, 0.82);
-  --screna-glass-card: rgba(255, 255, 255, 0.78);
-  --screna-glass-strong: rgba(255, 255, 255, 0.88);
-  --screna-glass-hairline: rgba(255, 255, 255, 0.65);
-  --screna-glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.78);
-  --screna-glass-border: rgba(229, 229, 234, 0.9);
-  --screna-ambient-bg:
-    radial-gradient(ellipse 80% 50% at 15% 0%, rgba(56, 189, 248, 0.14), transparent 60%),
-    radial-gradient(ellipse 70% 45% at 88% 8%, rgba(14, 165, 233, 0.1), transparent 55%),
-    linear-gradient(180deg, #f0f6fc 0%, #f2f2f7 42%, #f5f7fa 100%);
+  --screna-surface-2: #edf1f6;
+  --screna-glass: rgba(255, 255, 255, 0.86);
+  --screna-glass-card: rgba(255, 255, 255, 0.94);
+  --screna-glass-strong: rgba(255, 255, 255, 0.97);
+  --screna-glass-hairline: rgba(15, 23, 42, 0.12);
+  --screna-glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --screna-glass-border: rgba(15, 23, 42, 0.16);
+  --screna-ambient-bg: #e9eef4;
   --screna-text: #0f172a;
-  --screna-text-secondary: #64748b;
-  --screna-border: #e5e5ea;
-  --screna-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
-  --screna-shadow-md: 0 8px 24px rgba(15, 23, 42, 0.06);
+  --screna-text-secondary: #525e6f;
+  --screna-border: #c7d1de;
+  --screna-shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 1px rgba(15, 23, 42, 0.04);
+  --screna-shadow-md: 0 10px 28px rgba(15, 23, 42, 0.1), 0 2px 6px rgba(15, 23, 42, 0.05);
 
-  /* Triase & Semantik */
-  --t1: #dc2626;
-  --t1-teks: #b91c1c;
-  --t1-latar: #fef2f2;
-  --t1-garis: #fecaca;
-  --t2: #d97706;
-  --t2-teks: #92400e;
-  --t2-latar: #fffbeb;
-  --t2-garis: #fde68a;
-  --t3: #16a34a;
-  --t3-teks: #15803d;
-  --t3-latar: #f0fdf4;
-  --t3-garis: #bbf7d0;
+  /* Triase & Semantik Lembut Natural */
+  --t1: #c93b3b;
+  --t1-teks: #a62b2b;
+  --t1-latar: #fdf2f2;
+  --t1-garis: #e5a1a1;
+  --t2: #c27a1a;
+  --t2-teks: #8f570e;
+  --t2-latar: #fdf7ec;
+  --t2-garis: #dfb97c;
+  --t3: #238653;
+  --t3-teks: #196b40;
+  --t3-latar: #eef8f2;
+  --t3-garis: #92cca9;
 
   /* Alias kompatibilitas */
   --primary: var(--nila);
@@ -95,57 +91,53 @@
 }
 
 :root[data-theme='dark'] {
-  --nila: #38bdf8;
-  --nila-tua: #0ea5e9;
-  --nila-gelap: #7dd3fc;
-  --nila-muda: rgba(56, 189, 248, 0.16);
-  --nila-garis: rgba(56, 189, 248, 0.34);
+  --nila: #2680c2;
+  --nila-tua: #1f6fa9;
+  --nila-gelap: #7ec0f2;
+  --nila-muda: rgba(56, 152, 224, 0.16);
+  --nila-garis: rgba(126, 192, 242, 0.38);
 
-  --tinta: #f8fafc;
+  --tinta: #f1f5f9;
   --abu: #94a3b8;
-  --kertas: #000000;
-  --putih: #1c1c1e;
-  --garis: #2c2c2e;
-  --garis-lembut: #242426;
+  --kertas: #0a0d12;
+  --putih: #151b23;
+  --garis: #333e50;
+  --garis-lembut: #273142;
 
-  --screna-primary: #38bdf8;
-  --screna-primary-hover: #0ea5e9;
-  --screna-primary-active: #0284c7;
-  --screna-primary-gradient: linear-gradient(135deg, #38bdf8 0%, #0ea5e9 55%, #0284c7 100%);
-  --screna-accent-bg: rgba(56, 189, 248, 0.16);
-  --screna-accent-soft: rgba(56, 189, 248, 0.09);
-  --screna-accent-border: rgba(56, 189, 248, 0.32);
-  --screna-page-bg: #000000;
-  --screna-surface: #1c1c1e;
-  --screna-surface-2: #242426;
-  --screna-glass: rgba(28, 28, 30, 0.82);
-  --screna-glass-card: rgba(28, 28, 30, 0.72);
-  --screna-glass-strong: rgba(28, 28, 30, 0.84);
-  --screna-glass-hairline: rgba(255, 255, 255, 0.12);
+  --screna-primary: #2680c2;
+  --screna-primary-hover: #1f6fa9;
+  --screna-primary-active: #185e90;
+  --screna-accent-bg: rgba(56, 152, 224, 0.16);
+  --screna-accent-soft: rgba(56, 152, 224, 0.09);
+  --screna-accent-border: rgba(126, 192, 242, 0.38);
+  --screna-page-bg: #0a0d12;
+  --screna-surface: #151b23;
+  --screna-surface-2: #1d2430;
+  --screna-glass: rgba(21, 27, 35, 0.82);
+  --screna-glass-card: rgba(21, 27, 35, 0.88);
+  --screna-glass-strong: rgba(21, 27, 35, 0.94);
+  --screna-glass-hairline: rgba(255, 255, 255, 0.14);
   --screna-glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  --screna-glass-border: rgba(255, 255, 255, 0.12);
-  --screna-ambient-bg:
-    radial-gradient(ellipse 80% 50% at 18% 0%, rgba(14, 165, 233, 0.18), transparent 60%),
-    radial-gradient(ellipse 70% 45% at 85% 10%, rgba(56, 189, 248, 0.1), transparent 55%),
-    linear-gradient(180deg, #050a14 0%, #000000 48%, #04070d 100%);
-  --screna-text: #f8fafc;
+  --screna-glass-border: rgba(255, 255, 255, 0.16);
+  --screna-ambient-bg: #0a0d12;
+  --screna-text: #f1f5f9;
   --screna-text-secondary: #94a3b8;
-  --screna-border: #2c2c2e;
-  --screna-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
-  --screna-shadow-md: 0 12px 32px rgba(0, 0, 0, 0.45);
+  --screna-border: #333e50;
+  --screna-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.36);
+  --screna-shadow-md: 0 12px 32px rgba(0, 0, 0, 0.48);
 
-  --t1: #f87171;
-  --t1-teks: #fca5a5;
-  --t1-latar: rgba(239, 68, 68, 0.15);
-  --t1-garis: rgba(248, 113, 113, 0.35);
-  --t2: #fbbf24;
-  --t2-teks: #fcd34d;
-  --t2-latar: rgba(245, 158, 11, 0.16);
-  --t2-garis: rgba(251, 191, 36, 0.35);
-  --t3: #4ade80;
-  --t3-teks: #86efac;
-  --t3-latar: rgba(34, 197, 94, 0.15);
-  --t3-garis: rgba(74, 222, 128, 0.35);
+  --t1: #e06c6c;
+  --t1-teks: #f2a3a3;
+  --t1-latar: rgba(224, 108, 108, 0.14);
+  --t1-garis: rgba(224, 108, 108, 0.42);
+  --t2: #e2a34b;
+  --t2-teks: #f0c47f;
+  --t2-latar: rgba(226, 163, 75, 0.14);
+  --t2-garis: rgba(226, 163, 75, 0.42);
+  --t3: #4bb57d;
+  --t3-teks: #89d6ac;
+  --t3-latar: rgba(75, 181, 125, 0.14);
+  --t3-garis: rgba(75, 181, 125, 0.42);
 
   color-scheme: dark;
 }
@@ -295,7 +287,7 @@ code {
 /* Panel */
 .card {
   background: var(--putih);
-  border: 1px solid var(--garis);
+  border: 1.25px solid var(--garis);
   border-radius: var(--r-panel);
   padding: 1.5rem;
   box-shadow: var(--screna-shadow-sm);
@@ -410,7 +402,7 @@ textarea {
   color: var(--tinta);
   padding: 0.65rem 0.88rem;
   min-height: 44px;
-  border: 1px solid var(--garis);
+  border: 1.25px solid var(--garis);
   border-radius: var(--r-ctrl);
   background: var(--putih);
   width: 100%;

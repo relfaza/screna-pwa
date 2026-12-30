@@ -9,11 +9,10 @@
   }: { active?: string | null; compact?: boolean; youLabel?: string } = $props();
 </script>
 
-<ol class={['scale', { compact, focused: active !== null }]} aria-label="Tingkat triase Healio">
+<ol class={['scale', { compact, focused: active !== null }]} aria-label="Tingkat penanganan Screna">
   {#each TRIAGE_LEVELS as t (t.code)}
     <li class={['lvl', t.code.toLowerCase(), { on: t.code === (active as TriageCode | null) }]} aria-current={t.code === active ? 'true' : undefined}>
       <span class="bar" aria-hidden="true"></span>
-      <span class="code">{t.code}</span>
       <span class="txt">
         <strong>{t.name}</strong>
         {#if !compact}<span class="act">{t.action}</span>{/if}
@@ -36,7 +35,7 @@
     --ct: var(--t3-teks);
     --bg: var(--t3-latar);
     display: grid;
-    grid-template-columns: 6px 2.6rem 1fr auto;
+    grid-template-columns: 6px 1fr auto;
     align-items: center;
     gap: 0 0.85rem;
     padding: 0.85rem 1rem 0.85rem 0;
@@ -62,11 +61,6 @@
     align-self: stretch;
     margin: -0.85rem 0;
     background: var(--c);
-  }
-  .code {
-    font: 800 1.15rem/1 var(--font-head);
-    color: var(--ct);
-    text-align: center;
   }
   .txt {
     display: flex;
@@ -101,7 +95,6 @@
   .focused .lvl:not(.on) .bar {
     opacity: 0.35;
   }
-  .focused .lvl:not(.on) .code,
   .focused .lvl:not(.on) strong {
     color: var(--abu);
     font-weight: 500;
@@ -112,10 +105,10 @@
   }
   @media (max-width: 420px) {
     .lvl {
-      grid-template-columns: 6px 2.2rem 1fr;
+      grid-template-columns: 6px 1fr;
     }
     .you {
-      grid-column: 3;
+      grid-column: 2;
       justify-self: start;
       margin-top: 0.35rem;
     }

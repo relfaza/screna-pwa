@@ -611,7 +611,7 @@
     padding: 0.45rem 1.1rem;
     border-radius: 999px;
     border: none;
-    background: var(--screna-primary-gradient);
+    background: var(--screna-primary);
     color: #ffffff;
     font: 700 0.84rem/1 var(--screna-font);
     cursor: pointer;

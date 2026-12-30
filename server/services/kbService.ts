@@ -4,6 +4,7 @@ import { ForwardChainingEngine } from '../../shared/forwardChainingEngine';
 import { runRegressionSuite } from '../../shared/clinicalVignettes';
 import { formatExpression, KNOWN_OPERATORS } from '../../shared/expression';
 import type {
+  ContextFactCreateRequest,
   ContextFactUpdateRequest,
   DiseaseUpdateRequest,
   EducationGuideUpsertRequest,
@@ -17,6 +18,7 @@ import type {
 } from '../../shared/api';
 import type {
   AnswerTypeCode,
+  ContextFact,
   EducationGuideDef,
   KbStatus,
   KnowledgeBase,
@@ -299,7 +301,7 @@ export class KbService {
   private async assertEditable(versi: number): Promise<VersionRow> {
     const row = await this.getVersionRow(versi);
     if (!EDITABLE.includes(row.status)) {
-      throw conflict(`Versi v${versi} berstatus ${row.status} dan tidak dapat diubah. Buat draf baru.`);
+      throw conflict(`Versi ${versi} sudah tidak dapat diubah. Buat draf baru untuk melakukan pembaruan.`);
     }
     return row;
   }
@@ -312,6 +314,7 @@ export class KbService {
     }
     const diseaseCodes = new Set(draft.diseases.map((d) => d.code));
     const symptomCodes = new Set(draft.symptoms.map((s) => s.code));
+    const contextFactCodes = new Set((draft.contextFacts ?? []).map((f) => f.code.toUpperCase()));
     if (input.type === 'DIAGNOSIS') {
       if (!diseaseCodes.has(input.conclusion)) throw badRequest('Hasil dugaan harus merujuk pada salah satu profil penyakit yang terdaftar.');
     } else if (!['T1', 'T2', 'T3'].includes(input.conclusion)) {
@@ -324,7 +327,7 @@ export class KbService {
       throw badRequest('Label konklusi dan penjelasan untuk pengguna wajib diisi.');
     }
     if (!Array.isArray(input.premises) || input.premises.length === 0) {
-      throw badRequest('Aturan harus memiliki minimal satu premis.');
+      throw badRequest('Aturan harus memiliki minimal satu syarat.');
     }
     return input.premises.map((p, i) => {
       const factCode = String(p.factCode ?? '').trim().toUpperCase();
@@ -334,23 +337,25 @@ export class KbService {
       const known =
         symptomCodes.has(factCode) ||
         diseaseCodes.has(factCode) ||
+        contextFactCodes.has(factCode) ||
         /^T[1-3]$/.test(factCode) ||
-        /^F0[1-3]$/.test(factCode) ||
+        /^F0[1-4]$/.test(factCode) ||
+        /^E(?:0[1-9]|1[01])$/.test(factCode) ||
         factCode === 'NO_DIAGNOSIS' ||
         factCode === 'NO_RED_FLAG';
-      if (!known) throw badRequest(`Premis #${i + 1}: kode fakta "${factCode}" tidak dikenal.`);
+      if (!known) throw badRequest(`Syarat #${i + 1} tidak ditemukan pada daftar gejala atau faktor klinis versi ini.`);
       if (!(KNOWN_OPERATORS as readonly string[]).includes(operator)) {
-        throw badRequest(`Premis #${i + 1}: operator "${operator}" tidak dikenal.`);
+        throw badRequest(`Syarat #${i + 1}: pembanding tidak dikenal.`);
       }
       if (!Number.isInteger(clauseGroup) || clauseGroup < 1 || clauseGroup > 20) {
-        throw badRequest(`Premis #${i + 1}: kelompok klausa harus 1-20.`);
+        throw badRequest(`Syarat #${i + 1}: nomor kelompok syarat harus 1-20.`);
       }
       if (factCode === 'F01') {
-        if (!Number.isFinite(Number(value))) throw badRequest(`Premis #${i + 1}: F01 (durasi) butuh nilai angka.`);
+        if (!Number.isFinite(Number(value))) throw badRequest(`Syarat #${i + 1}: lama keluhan membutuhkan nilai angka hari.`);
       } else if (!['true', 'false'].includes(value.toLowerCase())) {
-        throw badRequest(`Premis #${i + 1}: nilai fakta ${factCode} harus true/false.`);
+        throw badRequest(`Syarat #${i + 1}: nilai kondisi harus ya atau tidak.`);
       } else if (!['EQ', 'NEQ'].includes(operator)) {
-        throw badRequest(`Premis #${i + 1}: fakta boolean ${factCode} hanya mendukung operator EQ/NEQ.`);
+        throw badRequest(`Syarat #${i + 1}: kondisi ya/tidak hanya mendukung pembanding sama atau berbeda.`);
       }
       return { clauseGroup, factCode, operator, value: factCode === 'F01' ? value : value.toLowerCase() };
     });
@@ -1234,9 +1239,60 @@ export class KbService {
     );
   }
 
+  /** Tambah syarat konteks / faktor risiko baru pada draf (wajib melalui uji keamanan, validasi dokter lain, dan persetujuan Admin). */
+  async createContextFact(
+    versi: number,
+    actor: UserProfile,
+    input: ContextFactCreateRequest
+  ): Promise<KbVersionDetail> {
+    const label = text(input.label, 'Nama syarat', 120);
+    const description = typeof input.description === 'string' ? input.description.trim() : '';
+    if (description.length > 600) {
+      throw badRequest('Penjelasan klinis maksimal 600 karakter.');
+    }
+    const draft = await buildKnowledgeBaseFromPg(this.db, versi);
+    const existingFacts = (draft.contextFacts ?? []).map((f) => ({ ...f }));
+    const normalized = label.toLowerCase();
+    const dupFact = existingFacts.some((f) => f.label.trim().toLowerCase() === normalized);
+    const dupSym = draft.symptoms.some((s) => s.label.trim().toLowerCase() === normalized);
+    if (dupFact || dupSym) {
+      throw conflict(`Syarat dengan nama "${label}" sudah ada pada versi ini.`);
+    }
+    const nums = existingFacts
+      .map((f) => /^F(\d+)$/i.exec(f.code.trim()))
+      .filter((m): m is RegExpExecArray => Boolean(m))
+      .map((m) => Number.parseInt(m[1], 10));
+    const nextNum = Math.max(4, ...nums) + 1;
+    const code = `F${String(nextNum).padStart(2, '0')}`;
+    const newFact: ContextFact = {
+      code,
+      label,
+      type: 'BOOLEAN',
+      ...(description ? { description } : {}),
+    };
+    const nextFacts = [...existingFacts, newFact];
+
+    return this.editContent(
+      versi,
+      actor,
+      {
+        aksi: 'KB_TAMBAH_SYARAT_KONTEKS',
+        entitas: 'fakta_konteks',
+        kode: code,
+        detail: `Syarat klinis baru: ${label}`,
+      },
+      async (tx) => {
+        await tx.query('UPDATE versi_kb SET fakta_konteks = $2::jsonb WHERE versi = $1', [
+          versi,
+          JSON.stringify(nextFacts),
+        ]);
+      }
+    );
+  }
+
   /**
-   * Ubah fakta konteks. Untuk F01 (durasi) pakar mengatur pilihan cepat ambang durasi;
-   * ambang yang dipakai inferensi tetap berada di premis aturan F01.
+   * Ubah fakta konteks. Untuk durasi pakar mengatur pilihan cepat ambang durasi;
+   * ambang yang dipakai inferensi tetap berada di syarat aturan durasi.
    */
   async updateContextFact(
     versi: number,

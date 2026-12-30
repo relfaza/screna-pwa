@@ -53,10 +53,11 @@ const LEGACY_ACTION_LABELS: Record<string, string> = {
   DOKTER_TOLAK: 'Menolak Verifikasi STR',
   AKUN_NONAKTIFKAN: 'Menonaktifkan Akun',
   AKUN_AKTIFKAN: 'Mengaktifkan Akun',
-  KB_REGRESI: 'Menjalankan Uji Regresi',
-  KB_PUBLIKASI: 'Mempublikasikan Versi',
-  KB_VALIDASI: 'Memvalidasi Versi KB',
+  KB_REGRESI: 'Menjalankan Uji Keamanan',
+  KB_PUBLIKASI: 'Menerbitkan Versi ke Aplikasi',
+  KB_VALIDASI: 'Memvalidasi Pembaruan Konten',
   KB_DRAF_BUAT: 'Mengirim Draf untuk Publikasi',
+  KB_TAMBAH_SYARAT_KONTEKS: 'Menambahkan Syarat Klinis Baru',
   SEED_POSTGRES_SYSTEM: 'Inisialisasi Sistem',
 };
 

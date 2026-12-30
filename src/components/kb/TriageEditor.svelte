@@ -44,9 +44,9 @@
   }
 </script>
 
-<Modal title="Ubah tingkat {initial.code}" {onclose}>
+<Modal title="Ubah {initial.name}" {onclose}>
   <form class="stack" onsubmit={save} style="--tc:{initial.colorHex}">
-    <p class="small muted" style="margin:0">Kode dan warna tingkat triase tetap; yang bisa diubah adalah teks untuk pasien.</p>
+    <p class="small muted" style="margin:0">Tingkat dan warna penanganan tetap; yang bisa diubah adalah teks untuk pasien.</p>
     <div class="grid">
       <label class="field">Nama <input type="text" required bind:value={name} /></label>
       <label class="field">Kapan bertindak <input type="text" required bind:value={timeframe} /></label>
@@ -54,10 +54,10 @@
     <label class="field">Rekomendasi <textarea required rows="3" bind:value={recommendation}></textarea></label>
     <label class="field" style="max-width:20rem">
       Pengingat cek ulang (jam)
-      <span class="hint">{isT1 ? 'T1 tidak memakai pengingat: pasien harus segera ke IGD' : 'kosongkan bila tanpa pengingat; 1-168'}</span>
+      <span class="hint">{isT1 ? 'Gawat Darurat tidak memakai pengingat: pasien harus segera ke IGD' : 'kosongkan bila tanpa pengingat; 1-168'}</span>
       <input type="number" min="1" max="168" disabled={isT1} bind:value={reminder} />
     </label>
-    <ListEditor bind:items={dontList} label="Hindari dulu" hint={isT1 ? 'minimal 1 butir untuk T1' : ''} />
+    <ListEditor bind:items={dontList} label="Hindari dulu" hint={isT1 ? 'minimal 1 butir untuk Gawat Darurat' : ''} />
 
     <div class="alert warn small">Menyimpan mengembalikan versi ke draf: uji regresi dan validasi pakar lain diulang.</div>
     {#if error}<div class="alert danger" role="alert">{error}</div>{/if}

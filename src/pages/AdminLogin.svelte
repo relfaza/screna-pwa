@@ -620,9 +620,7 @@
     position: relative;
     min-height: 100vh;
     width: 100%;
-    background:
-      radial-gradient(circle at 50% -10%, var(--screna-accent-bg) 0%, transparent 52%),
-      var(--screna-page-bg);
+    background: var(--screna-page-bg);
     color: var(--screna-text);
     font-family: var(--screna-font);
     display: flex;
@@ -921,7 +919,7 @@
     min-height: 48px;
     border: none;
     border-radius: 999px;
-    background: var(--screna-primary-gradient);
+    background: var(--screna-primary);
     color: #ffffff;
     font: 700 0.95rem/1 var(--screna-font);
     display: inline-flex;

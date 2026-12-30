@@ -65,6 +65,7 @@ export interface ScreeningClinicalMetadata {
   subjectLabel?: string;
   subjectAge?: number | null;
   subjectGender?: 'L' | 'P' | null;
+  hasDrugRiskFactor?: boolean;
   triggers?: string[];
   rawAnswers?: Record<string, { label: string; cfUser: number }>;
   cfFinal?: number | null;
@@ -303,11 +304,18 @@ export interface TriageUpdateRequest {
   dontList: string[];
 }
 
-/** Ubah fakta konteks (mis. pilihan cepat ambang durasi F01) pada draf. */
+/** Ubah fakta konteks (mis. pilihan cepat ambang durasi) pada draf. */
 export interface ContextFactUpdateRequest {
   label: string;
   description?: string;
   quickChips?: ContextFactChip[];
+}
+
+/** Tambah syarat konteks / faktor risiko klinis baru pada draf (menuju validasi dokter lain & persetujuan Admin). */
+export interface ContextFactCreateRequest {
+  label: string;
+  description?: string;
+  type?: 'BOOLEAN';
 }
 
 export interface RuleUpsertRequest {

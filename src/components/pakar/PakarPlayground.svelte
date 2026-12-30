@@ -30,6 +30,7 @@
     formatConclusionHuman,
     formatGateSentence,
     formatRuleSentence,
+    formatTriageRangeHuman,
     generateNextGuideCode,
     generateNextSymptomCode,
     hydrateEffectiveKb,
@@ -177,8 +178,13 @@
 
   const humanLookup = $derived(
     effectiveKb
-      ? buildHumanLookup(effectiveKb.symptoms, effectiveKb.diseases, effectiveKb.triageLevels)
-      : buildHumanLookup([], [], [])
+      ? buildHumanLookup(
+          effectiveKb.symptoms,
+          effectiveKb.diseases,
+          effectiveKb.triageLevels,
+          effectiveKb.contextFacts ?? []
+        )
+      : buildHumanLookup([], [], [], [])
   );
 
   const symptomByCode = $derived.by(() => {
@@ -402,7 +408,7 @@
     dName = d.name;
     dShort = d.shortDescription;
     dOverview = d.overview ?? '';
-    dRange = d.triageRange;
+    dRange = formatTriageRangeHuman(d.triageRange);
     dRelated = [...d.relatedSymptoms];
     dTypical = (d.typicalSymptoms ?? []).join('\n');
     dCauses = (d.causesAndTriggers ?? []).join('\n');
@@ -527,7 +533,7 @@
           dName = d.name;
           dShort = d.shortDescription;
           dOverview = d.overview ?? '';
-          dRange = d.triageRange;
+          dRange = formatTriageRangeHuman(d.triageRange);
           dRelated = [...d.relatedSymptoms];
           dTypical = (d.typicalSymptoms ?? []).join('\n');
           dCauses = (d.causesAndTriggers ?? []).join('\n');
@@ -1841,7 +1847,12 @@
               </label>
               <label class="field">
                 <span>Rentang Penanganan Umum</span>
-                <input type="text" bind:value={dRange} disabled={!isEditable || busy !== null} />
+                <input
+                  type="text"
+                  placeholder="Contoh: Perawatan Mandiri sampai Konsultasi Dokter"
+                  bind:value={dRange}
+                  disabled={!isEditable || busy !== null}
+                />
               </label>
             </div>
             <label class="field">
@@ -1856,7 +1867,7 @@
             <div class="field">
               <span>Gejala yang Berkaitan dengan Kondisi Ini</span>
               <div class="check-pills">
-                {#each effectiveKb.symptoms.filter((s) => !s.isRedFlag) as sym (sym.code)}
+                {#each [...effectiveKb.symptoms.filter((s) => !s.isRedFlag)].sort((a, b) => a.label.localeCompare(b.label, 'id')) as sym (sym.code)}
                   <label class="check-pill" class:on={dRelated.includes(sym.code)}>
                     <input
                       type="checkbox"
@@ -1973,7 +1984,16 @@
                 class="btn-primary sm"
                 onclick={() => (ruleModalState = { open: true, rule: null, defaultSym: null })}
               >
-                + Tambah Logika
+                + Tambah Logika &amp; Syarat
+              </button>
+            {:else}
+              <button
+                type="button"
+                class="btn-primary sm"
+                disabled={busy !== null}
+                onclick={handleStartEditMode}
+              >
+                {busy === 'start-draft' ? 'Menyiapkan...' : 'Buat Draf untuk Tambah Syarat'}
               </button>
             {/if}
           </div>
@@ -2368,6 +2388,9 @@
       rawDetail = updated;
       notice = isEdit ? 'Logika penentuan berhasil diperbarui.' : 'Logika penentuan baru berhasil ditambahkan.';
     }}
+    onkbupdated={(updated) => {
+      rawDetail = updated;
+    }}
   />
 {/if}
 
@@ -2582,7 +2605,7 @@
   }
 
   .seg-btn.active {
-    background: var(--screna-primary-gradient);
+    background: var(--screna-primary);
     color: #ffffff;
     box-shadow: 0 4px 12px rgba(14, 165, 233, 0.24);
   }
@@ -3163,7 +3186,7 @@
     text-align: center;
     padding: 0.54rem;
     border-radius: 999px;
-    background: var(--screna-primary-gradient);
+    background: var(--screna-primary);
     color: #ffffff;
     font-size: 0.74rem;
     font-weight: 700;
@@ -3211,7 +3234,7 @@
   }
 
   .pill-sw.active {
-    background: var(--screna-primary-gradient);
+    background: var(--screna-primary);
     border-color: transparent;
     color: #ffffff;
   }
@@ -3352,7 +3375,7 @@
   .cf-fill {
     height: 100%;
     border-radius: 999px;
-    background: var(--screna-primary-gradient);
+    background: var(--screna-primary);
   }
 
   .logic-expl {
@@ -3458,7 +3481,7 @@
 
   .sim-opt-btn.chosen {
     border-color: var(--screna-primary);
-    background: var(--screna-primary-gradient);
+    background: var(--screna-primary);
     color: #ffffff;
   }
 
@@ -3663,7 +3686,7 @@
 
   .btn-primary {
     border: none;
-    background: var(--screna-primary-gradient);
+    background: var(--screna-primary);
     color: #ffffff;
   }
 

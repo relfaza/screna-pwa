@@ -767,7 +767,7 @@
 
   .btn-primary {
     border: none;
-    background: var(--screna-primary-gradient);
+    background: var(--screna-primary);
     color: #ffffff;
     box-shadow: 0 8px 20px rgba(14, 165, 233, 0.24);
   }
@@ -867,7 +867,7 @@
     border: none;
     border-radius: 999px;
     padding: 0.48rem 1.05rem;
-    background: var(--screna-primary-gradient);
+    background: var(--screna-primary);
     color: #ffffff;
     font: 700 0.8rem/1 var(--screna-font);
     cursor: pointer;
@@ -1352,7 +1352,7 @@
   }
 
   .mb-fill.primary {
-    background: var(--screna-primary-gradient);
+    background: var(--screna-primary);
   }
 
   .mb-fill.danger {

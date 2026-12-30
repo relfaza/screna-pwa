@@ -57,18 +57,18 @@
   }
 </script>
 
-<Modal title="Ubah {initial.code} · {initial.name}" {onclose} wide>
+<Modal title="Ubah {initial.name}" {onclose} wide>
   <form class="stack" onsubmit={save}>
     <div class="grid">
       <label class="field">Nama penyakit <input type="text" required bind:value={name} /></label>
-      <label class="field">Rentang triase <input type="text" required placeholder="mis. T3 sampai T2" bind:value={triageRange} /></label>
+      <label class="field">Rentang penanganan <input type="text" required placeholder="Contoh: Perawatan Mandiri sampai Konsultasi Dokter" bind:value={triageRange} /></label>
     </div>
     <label class="field">Deskripsi singkat untuk pasien <textarea required rows="3" bind:value={shortDescription}></textarea></label>
 
     <fieldset class="rel">
       <legend>Gejala terkait <span class="hint">dipakai untuk persentase kecocokan</span></legend>
-      {#each options as s (s.code)}
-        <label class="check"><input type="checkbox" value={s.code} bind:group={related} /> <span><b>{s.code}</b> {s.label}</span></label>
+      {#each [...options].sort((a, b) => a.label.localeCompare(b.label, 'id')) as s (s.code)}
+        <label class="check"><input type="checkbox" value={s.code} bind:group={related} /> <span>{s.label}</span></label>
       {/each}
     </fieldset>
 

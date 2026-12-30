@@ -1,7 +1,8 @@
 <script lang="ts">
   import type { KnowledgeBase, RuleDefinition, RulePremise, RuleType } from '../../shared/types';
   import type { KbVersionDetail, RuleUpsertRequest } from '../../shared/api';
-  import { formatExpression, KNOWN_OPERATORS } from '../../shared/expression';
+  import { KNOWN_OPERATORS } from '../../shared/expression';
+  import { RULE_TYPE_HUMAN, buildHumanLookup, formatRuleSentence } from '../../shared/clinicalLabels';
   import { untrack } from 'svelte';
   import { api, errorMessage } from '../lib/api';
 
@@ -33,30 +34,37 @@
   let error = $state<string | null>(null);
   let saving = $state(false);
 
-  const preview = $derived(formatExpression(premises));
+  const lookup = $derived(
+    buildHumanLookup(kb.symptoms, kb.diseases, kb.triageLevels, kb.contextFacts ?? [])
+  );
+  const preview = $derived(formatRuleSentence(premises, lookup));
   const conclusionOptions = $derived(
     type === 'DIAGNOSIS'
-      ? kb.diseases.map((d) => ({ value: d.code, label: `${d.code} · ${d.name}` }))
-      : kb.triageLevels.map((t) => ({ value: t.code, label: `${t.code} · ${t.name}` }))
+      ? kb.diseases.map((d) => ({ value: d.code, label: d.name }))
+      : kb.triageLevels.map((t) => ({ value: t.code, label: t.name }))
   );
 
   const factGroups = $derived([
-    { label: 'Gejala', items: kb.symptoms.map((s) => ({ code: s.code, label: `${s.code} · ${s.label}` })) },
+    { label: 'Gejala', items: [...kb.symptoms].sort((a, b) => a.label.localeCompare(b.label, 'id')).map((s) => ({ code: s.code, label: s.label })) },
     {
       label: 'Konteks',
       items: [
-        { code: 'F01', label: 'F01 · Durasi gejala (hari)' },
-        { code: 'F02', label: 'F02 · Kelompok rentan' },
-        { code: 'F03', label: 'F03 · Tanda waspada' },
+        { code: 'F01', label: 'Lama keluhan (hari)' },
+        { code: 'F02', label: 'Termasuk kelompok rentan' },
+        { code: 'F03', label: 'Memiliki tanda waspada tambahan' },
+        { code: 'F04', label: 'Rutin memakai obat pereda nyeri tertentu' },
+        ...(kb.contextFacts ?? [])
+          .filter((f) => !['F01', 'F02', 'F03', 'F04'].includes(f.code.toUpperCase()))
+          .map((f) => ({ code: f.code.toUpperCase(), label: f.label })),
       ],
     },
-    { label: 'Dugaan penyakit', items: kb.diseases.map((d) => ({ code: d.code, label: `${d.code} · ${d.name}` })) },
-    { label: 'Triase', items: kb.triageLevels.map((t) => ({ code: t.code, label: `${t.code} · ${t.name}` })) },
+    { label: 'Dugaan penyakit', items: kb.diseases.map((d) => ({ code: d.code, label: d.name })) },
+    { label: 'Penanganan', items: kb.triageLevels.map((t) => ({ code: t.code, label: t.name })) },
     {
       label: 'Khusus',
       items: [
-        { code: 'NO_DIAGNOSIS', label: 'Tidak ada dugaan' },
-        { code: 'NO_RED_FLAG', label: 'Tidak ada red flag' },
+        { code: 'NO_DIAGNOSIS', label: 'Belum mengarah ke kondisi spesifik' },
+        { code: 'NO_RED_FLAG', label: 'Tidak ada tanda bahaya darurat' },
       ],
     },
   ]);
@@ -119,18 +127,17 @@
 <div class="modal-backdrop" role="presentation">
   <form class="modal stack" onsubmit={save} aria-label="Editor aturan">
     <div class="row between">
-      <h2 style="margin:0">{initial ? `Ubah aturan ${initial.code}` : 'Aturan baru'} · v{versi}</h2>
-      <button type="button" class="btn ghost sm" onclick={onclose}>Tutup ✕</button>
+      <h2 style="margin:0">{initial ? 'Ubah Logika Penentuan' : 'Aturan Baru'}</h2>
+      <button type="button" class="btn ghost sm" onclick={onclose}>Tutup</button>
     </div>
 
     <div class="grid">
       <label class="field">
         Jenis
         <select bind:value={type} onchange={onTypeChange}>
-          <option value="RED_FLAG">RED_FLAG - tanda bahaya</option>
-          <option value="DIAGNOSIS">DIAGNOSIS - dugaan penyakit</option>
-          <option value="TRIAGE">TRIAGE - tingkat urgensi</option>
-          <option value="DEFAULT">DEFAULT - fallback</option>
+          {#each Object.entries(RULE_TYPE_HUMAN) as [key, meta] (key)}
+            <option value={key}>{meta.title}</option>
+          {/each}
         </select>
       </label>
       <label class="field">
@@ -145,7 +152,7 @@
       </label>
       {#if type === 'DIAGNOSIS'}
         <label class="field">
-          Bobot CF Pakar (K4) <span class="hint">0.0 sampai 1.0 (opsional, khusus dugaan)</span>
+          Bobot Keyakinan Pakar <span class="hint">0.0 sampai 1.0 (opsional, khusus dugaan)</span>
           <input type="number" min="0" max="1" step="0.05" placeholder="contoh: 0.80" bind:value={cfPakarInput} />
         </label>
       {/if}
@@ -202,7 +209,7 @@
         <button type="button" class="btn secondary sm" onclick={() => addPremise(false)}>+ Premis (ATAU, kelompok sama)</button>
         <button type="button" class="btn secondary sm" onclick={() => addPremise(true)}>+ Premis (DAN, kelompok baru)</button>
       </div>
-      <div class="alert info small">Ekspresi: <code>{preview}</code> → <strong>{conclusion}</strong></div>
+      <div class="alert info small">Ringkasan: Bila <strong>{preview}</strong>, maka <strong>{conclusionOptions.find((o) => o.value === conclusion)?.label ?? conclusionLabel}</strong></div>
     </div>
 
     <div class="alert warn small">
