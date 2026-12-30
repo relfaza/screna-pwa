@@ -6,7 +6,7 @@
   import ClinicalContentEditor from '../components/pakar/ClinicalContentEditor.svelte';
   import ChangePasswordModal from '../components/ChangePasswordModal.svelte';
   import { recordPakarLogoutAudit } from '../lib/pakarAuth';
-  import type { PakarSummaryDetail, PakarSummaryItem } from '../lib/pakarSummaries';
+  import type { PakarSummaryDetail, PakarSummaryItem, PakarSummaryStats } from '../lib/pakarSummaries';
   import { go } from '../lib/router.svelte';
   import { clearAuth, session } from '../lib/session.svelte';
 
@@ -16,6 +16,7 @@
   let loggingOut = $state(false);
   let selectedSummary = $state<PakarSummaryItem | null>(null);
   let summariesRefreshKey = $state(0);
+  let summaryStats = $state<PakarSummaryStats>({ totalAktif: 0, baruCount: 0, t1BaruCount: 0, ditinjauCount: 0 });
   let showPasswordModal = $state(false);
   let globalNotice = $state<string | null>(null);
 
@@ -58,6 +59,8 @@
     active={activeSection}
     user={session.user}
     hasSelectedSummary={Boolean(selectedSummary)}
+    baruCount={summaryStats.baruCount}
+    t1BaruCount={summaryStats.t1BaruCount}
     {loggingOut}
     {mobileOpen}
     onSelect={(section) => (activeSection = section)}
@@ -69,6 +72,8 @@
     <PakarTopbar
       user={session.user}
       {searchQuery}
+      baruCount={summaryStats.baruCount}
+      t1BaruCount={summaryStats.t1BaruCount}
       onSearchChange={(value) => (searchQuery = value)}
       onOpenMobileMenu={() => (mobileOpen = true)}
       onOpenChangePassword={() => (showPasswordModal = true)}
@@ -89,6 +94,7 @@
             selectedId={selectedSummary?.id ?? null}
             refreshKey={summariesRefreshKey}
             onSelectSummary={handleSelectSummary}
+            onStatsChange={(s) => (summaryStats = s)}
           />
 
           <ScreeningDetail

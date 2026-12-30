@@ -1,4 +1,4 @@
-import type { ShareOptions } from '../../shared/api';
+import type { ScreeningClinicalMetadata, ShareOptions } from '../../shared/api';
 import type { TriageCode } from '../../shared/types';
 import { api } from './api';
 
@@ -44,6 +44,8 @@ export interface PakarSummaryDetail extends PakarSummaryItem {
   riwayatAlergi: string | null;
   lokasiNyeri: string | null;
   jamMakanTerakhir: string | null;
+  cfDugaanAkhir: number | null;
+  metadataKlinis: ScreeningClinicalMetadata | null;
   jawabanGejala: PakarSymptomAnswer[];
   faktaKontekstual: {
     durasiHari: number;
@@ -58,12 +60,20 @@ export interface PakarSummaryDetail extends PakarSummaryItem {
   catatanWaktu: string | null;
 }
 
+export interface PakarSummaryStats {
+  totalAktif: number;
+  baruCount: number;
+  t1BaruCount: number;
+  ditinjauCount: number;
+}
+
 export interface PakarSummaryListResponse {
   items: PakarSummaryItem[];
   total: number;
   page: number;
   pageSize: number;
   totalPages: number;
+  stats: PakarSummaryStats;
 }
 
 export interface FetchPakarSummariesParams {

@@ -11,16 +11,14 @@ import { adminRoutes } from './routes/admin';
 import { adminAuthRoutes } from './routes/adminAuth';
 import { adminOverviewRoutes } from './routes/adminOverview';
 import { adminUsersRoutes } from './routes/adminUsers';
-import { adminKnowledgeBaseRoutes } from './routes/adminKnowledgeBase';
 import { adminAuditLogRoutes } from './routes/adminAuditLog';
 import { pakarAuthRoutes } from './routes/pakarAuth';
 import { pakarSummariesRoutes } from './routes/pakarSummaries';
-import { pakarClinicalContentRoutes } from './routes/pakarClinicalContent';
 import { kbRoutes } from './routes/kb';
 
 const isBun = typeof (globalThis as { Bun?: unknown }).Bun !== 'undefined';
 
-/** Membangun aplikasi Elysia tanpa listen — dipakai server (Bun/Node) maupun pengujian (app.handle). */
+/** Membangun aplikasi Elysia tanpa listen, dipakai server (Bun/Node) maupun pengujian (app.handle). */
 export function createApp(ctx: AppContext) {
   return new Elysia()
     .use(cors())
@@ -62,11 +60,9 @@ export function createApp(ctx: AppContext) {
     .use(adminAuthRoutes(ctx))
     .use(adminOverviewRoutes(ctx))
     .use(adminUsersRoutes(ctx))
-    .use(adminKnowledgeBaseRoutes(ctx))
     .use(adminAuditLogRoutes(ctx))
     .use(pakarAuthRoutes(ctx))
     .use(pakarSummariesRoutes(ctx))
-    .use(pakarClinicalContentRoutes(ctx))
     .get('/api/*', ({ set }) => {
       set.status = 404;
       return { error: 'Endpoint tidak ditemukan.' };

@@ -221,8 +221,20 @@
               <p class="muted-note">Fakta kontekstual rinci tidak disertakan sesuai pilihan privasi pasien.</p>
             {/if}
 
-            {#if detail.lokasiNyeri || detail.jamMakanTerakhir || detail.riwayatAlergi}
+            {#if detail.lokasiNyeri || detail.jamMakanTerakhir || detail.riwayatAlergi || detail.metadataKlinis}
               <div class="extra-clinical">
+                {#if detail.metadataKlinis?.subjectType}
+                  <div class="clinical-item">
+                    <span>Subjek Skrining</span>
+                    <strong>
+                      {detail.metadataKlinis.subjectLabel ||
+                        (detail.metadataKlinis.subjectType === 'FAMILY' ? 'Keluarga / Anak' : 'Diri sendiri')}
+                      {#if detail.metadataKlinis.subjectAge !== null && detail.metadataKlinis.subjectAge !== undefined}
+                        ({detail.metadataKlinis.subjectAge} thn{detail.metadataKlinis.subjectGender ? `, ${detail.metadataKlinis.subjectGender}` : ''})
+                      {/if}
+                    </strong>
+                  </div>
+                {/if}
                 {#if detail.lokasiNyeri}
                   <div class="clinical-item">
                     <span>Lokasi Nyeri</span>
@@ -243,6 +255,17 @@
                 {/if}
               </div>
             {/if}
+
+            {#if detail.metadataKlinis?.triggers && detail.metadataKlinis.triggers.length > 0}
+              <div class="triggers-wrap">
+                <span class="fact-label">Faktor Pemicu (3 Hari Terakhir)</span>
+                <div class="trigger-chips">
+                  {#each detail.metadataKlinis.triggers as trig (trig)}
+                    <span class="trigger-chip">{trig}</span>
+                  {/each}
+                </div>
+              </div>
+            {/if}
           </article>
         </div>
 
@@ -251,7 +274,27 @@
             <div class="triage-copy">
               <span class="triage-kicker">Hasil Triase Deterministik</span>
               <h3>{detail.kodeTriase} &bull; {detail.labelTriase}</h3>
-              <p class="suspected-line">Dugaan utama: <strong>{detail.dugaanUtama}</strong></p>
+              <p class="suspected-line">
+                Dugaan utama: <strong>{detail.dugaanUtama}</strong>
+                {#if detail.cfDugaanAkhir !== null}
+                  <span class="cf-pill">Keyakinan CF {Math.round(detail.cfDugaanAkhir * 100)}%</span>
+                {/if}
+              </p>
+              {#if detail.metadataKlinis?.skippedAfterRedFlag}
+                <p class="skip-note">Pasien melewati sisa pertanyaan setelah tanda bahaya terdeteksi (K6).</p>
+              {/if}
+              {#if detail.metadataKlinis?.suspectedCf && detail.metadataKlinis.suspectedCf.length > 0}
+                <div class="cf-list">
+                  {#each detail.metadataKlinis.suspectedCf as item (item.code)}
+                    {@const pct = Math.round(item.cf * 100)}
+                    <div class="cf-row">
+                      <span>{item.name} ({item.code})</span>
+                      <div class="cf-track"><div class="cf-fill" style={`width: ${pct}%`}></div></div>
+                      <strong>{pct}%</strong>
+                    </div>
+                  {/each}
+                </div>
+              {/if}
             </div>
           </article>
 
@@ -686,6 +729,76 @@
   .suspected-line {
     margin: 0;
     font-size: 0.88rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+
+  .cf-pill {
+    padding: 0.14rem 0.55rem;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.55);
+    font-size: 0.76rem;
+    font-weight: 800;
+  }
+
+  .skip-note {
+    margin: 0.45rem 0 0;
+    font-size: 0.8rem;
+    font-weight: 600;
+    opacity: 0.9;
+  }
+
+  .cf-list {
+    margin-top: 0.65rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+
+  .cf-row {
+    display: grid;
+    grid-template-columns: minmax(120px, 1.3fr) 1fr 40px;
+    align-items: center;
+    gap: 0.6rem;
+    font-size: 0.8rem;
+  }
+
+  .cf-track {
+    height: 7px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.12);
+    overflow: hidden;
+  }
+
+  .cf-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: currentColor;
+  }
+
+  .triggers-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    padding-top: 0.6rem;
+    border-top: 1px solid var(--garis-lembut);
+  }
+
+  .trigger-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  .trigger-chip {
+    padding: 0.22rem 0.65rem;
+    border-radius: 999px;
+    background: var(--screna-accent-bg);
+    color: var(--nila-gelap);
+    font-size: 0.76rem;
+    font-weight: 700;
   }
 
   .accordion-panel {

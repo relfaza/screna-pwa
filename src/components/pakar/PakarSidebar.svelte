@@ -8,6 +8,8 @@
     active: PakarSection;
     user: UserProfile | null;
     hasSelectedSummary?: boolean;
+    baruCount?: number;
+    t1BaruCount?: number;
     loggingOut?: boolean;
     mobileOpen?: boolean;
     onSelect: (section: PakarSection) => void;
@@ -19,6 +21,8 @@
     active,
     user,
     hasSelectedSummary = false,
+    baruCount = 0,
+    t1BaruCount = 0,
     loggingOut = false,
     mobileOpen = false,
     onSelect,
@@ -108,7 +112,11 @@
             {/if}
           </span>
           <span class="nav-label">{item.label}</span>
-          {#if item.id === 'detail' && hasSelectedSummary}
+          {#if item.id === 'ringkasan' && baruCount > 0}
+            <span class="nav-badge" class:urgent={t1BaruCount > 0} title={t1BaruCount > 0 ? `${t1BaruCount} kasus T1 belum ditinjau` : `${baruCount} ringkasan baru`}>
+              {baruCount}
+            </span>
+          {:else if item.id === 'detail' && hasSelectedSummary}
             <span class="nav-dot" title="Ringkasan terpilih"></span>
           {/if}
         </button>
@@ -287,6 +295,26 @@
     border-radius: 999px;
     background: var(--screna-primary);
     flex-shrink: 0;
+  }
+
+  .nav-badge {
+    min-width: 22px;
+    height: 22px;
+    padding: 0 0.42rem;
+    border-radius: 999px;
+    background: var(--screna-accent-bg);
+    color: var(--nila-gelap);
+    font-size: 0.72rem;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .nav-badge.urgent {
+    background: var(--t1-latar);
+    color: var(--t1-teks);
+    border: 1px solid var(--t1-garis);
   }
 
   .sidebar-bottom {

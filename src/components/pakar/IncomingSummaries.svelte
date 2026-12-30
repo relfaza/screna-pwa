@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { errorMessage } from '../../lib/api';
   import {
     fetchPakarSummaries,
@@ -7,6 +8,7 @@
     type PakarDateSort,
     type PakarStatusFilter,
     type PakarSummaryItem,
+    type PakarSummaryStats,
   } from '../../lib/pakarSummaries';
 
   interface Props {
@@ -14,9 +16,10 @@
     selectedId?: number | null;
     refreshKey?: number;
     onSelectSummary: (item: PakarSummaryItem) => void;
+    onStatsChange?: (stats: PakarSummaryStats) => void;
   }
 
-  let { searchQuery = '', selectedId = null, refreshKey = 0, onSelectSummary }: Props = $props();
+  let { searchQuery = '', selectedId = null, refreshKey = 0, onSelectSummary, onStatsChange }: Props = $props();
 
   const PAGE_SIZE = 6;
 
@@ -28,6 +31,8 @@
   let total = $state(0);
   let totalPages = $state(1);
   let loading = $state(true);
+  let refreshing = $state(false);
+  let lastSyncedLabel = $state('');
   let error = $state<string | null>(null);
   let expiredWarning = $state<string | null>(null);
 
@@ -41,9 +46,10 @@
   let didAutoSelect = false;
   let requestSeq = 0;
 
-  async function loadSummaries(targetPage = page) {
+  async function loadSummaries(targetPage = page, silent = false) {
     const seq = ++requestSeq;
-    loading = true;
+    if (silent) refreshing = true;
+    else loading = true;
     error = null;
     try {
       const res = await fetchPakarSummaries({
@@ -58,6 +64,12 @@
       total = res.total;
       page = res.page;
       totalPages = res.totalPages;
+      if (res.stats) onStatsChange?.(res.stats);
+      lastSyncedLabel = new Intl.DateTimeFormat('id-ID', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      }).format(new Date());
       if (!didAutoSelect && selectedId === null) {
         const firstActive = res.items.find((item) => !item.isExpired);
         if (firstActive) {
@@ -67,11 +79,23 @@
       }
     } catch (err) {
       if (seq !== requestSeq) return;
-      error = errorMessage(err);
+      if (!silent) error = errorMessage(err);
     } finally {
-      if (seq === requestSeq) loading = false;
+      if (seq === requestSeq) {
+        loading = false;
+        refreshing = false;
+      }
     }
   }
+
+  onMount(() => {
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void loadSummaries(page, true);
+      }
+    }, 20000);
+    return () => window.clearInterval(timer);
+  });
 
   $effect(() => {
     const key = `${statusFilter}|${searchQuery.trim()}|${sort}`;
@@ -157,6 +181,17 @@
     </div>
 
     <div class="section-controls">
+      {#if lastSyncedLabel}
+        <span class="sync-stamp">Sinkron {lastSyncedLabel}</span>
+      {/if}
+      <button
+        type="button"
+        class="sync-btn"
+        disabled={loading || refreshing}
+        onclick={() => loadSummaries(page, true)}
+      >
+        {refreshing ? 'Menyegarkan...' : 'Sinkronkan'}
+      </button>
       <label class="select-wrap">
         <span class="sr-only">Filter Status</span>
         <select aria-label="Filter Status" bind:value={statusFilter}>
@@ -422,6 +457,35 @@
     margin: 0;
     font-size: 0.86rem;
     color: var(--screna-text-secondary);
+  }
+
+  .section-controls {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    flex-wrap: wrap;
+  }
+
+  .sync-stamp {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--screna-text-secondary);
+  }
+
+  .sync-btn {
+    min-height: 38px;
+    padding: 0.4rem 0.9rem;
+    border-radius: 999px;
+    border: 1px solid var(--screna-accent-border);
+    background: var(--screna-accent-bg);
+    color: var(--nila-gelap);
+    font: 700 0.82rem/1 var(--screna-font);
+    cursor: pointer;
+  }
+
+  .sync-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
   }
 
   .select-wrap select {

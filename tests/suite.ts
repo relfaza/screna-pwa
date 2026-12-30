@@ -1219,6 +1219,198 @@ const apiSuite: Suite = {
       },
     },
     {
+      name: 'Sinkronisasi Wave 2: clinicalMetadata, statistik antrean Pakar, KB v2 educationGuides CRUD, disease lanjutan & cfPakar',
+      fn: async () => {
+        const admin = await login('admin@healio.id');
+        const sari = await login('sari@healio.id');
+        const hendra = await login('hendra@healio.id');
+        const budi = await login('budi@healio.id');
+
+        // 1. Pasien mengirim skrining dengan clinicalMetadata lengkap (K4/K10/K13)
+        const metaPayload = {
+          subjectType: 'FAMILY' as const,
+          subjectLabel: 'Anak bungsu',
+          subjectAge: 8,
+          subjectGender: 'L' as const,
+          triggers: ['E01', 'E02'],
+          cfFinal: 0.85,
+          suspectedCf: [{ code: 'P01', name: 'GERD', cf: 0.85 }],
+          skippedAfterRedFlag: false,
+        };
+        const saved = await api<{ id: number }>('POST', '/api/screenings', {
+          token: budi,
+          body: {
+            clientUuid: 'uuid-wave2-meta-001',
+            complaintCategory: 'CHEST_EPIGASTRIC',
+            painLocation: 'EPIGASTRIUM',
+            lastMealTime: '1 jam lalu',
+            answers: { G01: true, G02: true, G17: false, G18: false, G19: false, G20: false },
+            durationDays: 4,
+            isVulnerable: false,
+            hasAlarmSigns: false,
+            clinicalMetadata: metaPayload,
+            consent: true,
+          },
+        });
+        assert.equal(saved.status, 200, JSON.stringify(saved.body));
+
+        const doctors = await api<Array<{ id: number; nama: string }>>('GET', '/api/doctors', { token: budi });
+        const drSari = doctors.body.find((d) => d.nama.includes('Sari'))!;
+        assert.ok(drSari);
+
+        const share = await api<ShareInfo>('POST', '/api/shares', {
+          token: budi,
+          body: {
+            sessionId: saved.body.id,
+            doctorId: drSari.id,
+            options: { jawaban: true, jejakAturan: true, konteks: true },
+            durasiHari: 3,
+            consent: true,
+          },
+        });
+        assert.equal(share.status, 200, JSON.stringify(share.body));
+
+        // 2. Antrean Pakar menampilkan stats live & detail memuat metadataKlinis + cfDugaanAkhir
+        const queue = await api<{
+          items: Array<{ id: number; kode: string }>;
+          stats: { totalAktif: number; baruCount: number; t1BaruCount: number; ditinjauCount: number };
+        }>('GET', '/api/pakar/summaries', { token: sari });
+        assert.equal(queue.status, 200, JSON.stringify(queue.body));
+        assert.ok(queue.body.stats.totalAktif >= 1);
+        assert.ok(queue.body.stats.baruCount >= 1);
+        const match = queue.body.items.find((x) => x.kode === share.body.token)!;
+        assert.ok(match, 'ringkasan Wave 2 harus muncul di antrean Pakar');
+
+        const detail = await api<{
+          cfDugaanAkhir: number | null;
+          metadataKlinis: {
+            subjectType?: string;
+            subjectLabel?: string;
+            subjectAge?: number;
+            triggers?: string[];
+            cfFinal?: number;
+          } | null;
+        }>('GET', `/api/pakar/summaries/${match.id}`, { token: sari });
+        assert.equal(detail.status, 200, JSON.stringify(detail.body));
+        assert.equal(detail.body.cfDugaanAkhir, 0.85);
+        assert.equal(detail.body.metadataKlinis?.subjectType, 'FAMILY');
+        assert.equal(detail.body.metadataKlinis?.subjectLabel, 'Anak bungsu');
+        assert.equal(detail.body.metadataKlinis?.subjectAge, 8);
+        assert.deepEqual(detail.body.metadataKlinis?.triggers, ['E01', 'E02']);
+
+        // 3. Pakar membuat draf KB baru: ubah cfPakar aturan DIAGNOSIS, edukasi lanjutan penyakit, dan CRUD educationGuides
+        const draft = await api<{ versi: number }>('POST', '/api/kb-admin/versions', {
+          token: sari,
+          body: { catatan: 'Wave 2 edukasi praktis dan bobot CF pakar' },
+        });
+        assert.equal(draft.status, 200, JSON.stringify(draft.body));
+        const v = draft.body.versi;
+        const base = `/api/kb-admin/versions/${v}`;
+        const kbDraft = await api<KbVersionDetail>('GET', base, { token: sari });
+        assert.equal(kbDraft.status, 200);
+
+        const diagRule = kbDraft.body.rules.find((r) => r.type === 'DIAGNOSIS')!;
+        assert.ok(diagRule);
+        const upRule = await api<KbVersionDetail>('PUT', `${base}/rules/${diagRule.code}`, {
+          token: sari,
+          body: {
+            type: diagRule.type,
+            priority: diagRule.priority,
+            conclusion: diagRule.conclusion,
+            conclusionLabel: diagRule.conclusionLabel,
+            explanation: diagRule.explanation,
+            cfPakar: 0.85,
+            premises: diagRule.premises,
+          },
+        });
+        assert.equal(upRule.status, 200, JSON.stringify(upRule.body));
+        assert.equal(upRule.body.rules.find((r) => r.code === diagRule.code)?.cfPakar, 0.85);
+
+        const p01 = kbDraft.body.diseases.find((d) => d.code === 'P01')!;
+        const upDisease = await api<KbVersionDetail>('PUT', `${base}/diseases/P01`, {
+          token: sari,
+          body: {
+            name: p01.name,
+            shortDescription: p01.shortDescription,
+            triageRange: p01.triageRange,
+            relatedSymptoms: p01.relatedSymptoms,
+            educationDo: p01.educationDo,
+            educationAvoid: p01.educationAvoid,
+            educationSeeDoctor: p01.educationSeeDoctor,
+            overview: 'GERD terjadi saat asam lambung naik ke kerongkongan secara berulang.',
+            causesAndTriggers: ['Makan porsi besar menjelang tidur', 'Kopi dan makanan pedas'],
+            emergencySigns: ['Muntah darah atau BAB hitam pekat'],
+          },
+        });
+        assert.equal(upDisease.status, 200, JSON.stringify(upDisease.body));
+
+        const guideBody = {
+          category: 'PRACTICAL',
+          badgeLabel: 'Pencegahan GERD',
+          title: 'Panduan Tidur Nyaman untuk GERD',
+          shortDescription: 'Langkah praktis non-obat sebelum tidur untuk mengurangi refluks.',
+          readMinutes: 3,
+          sections: [
+            {
+              heading: 'Atur Jeda Makan',
+              summary: 'Beri jeda 3 jam antara makan malam dan waktu tidur.',
+              points: [
+                'Hindari berbaring segera setelah makan malam.',
+                'Tinggikan bagian kepala tempat tidur sekitar 15-20 cm.',
+              ],
+            },
+          ],
+          mythsVsFacts: [
+            {
+              myth: 'Langsung tidur setelah makan membantu pencernaan.',
+              fact: 'Posisi telentang mempermudah asam lambung naik ke kerongkongan.',
+            },
+          ],
+          references: ['ACG GERD Guideline'],
+        };
+
+        // Admin dilarang mengubah panduan edukasi
+        assert.equal(
+          (await api('PUT', `${base}/education-guides/EDU01`, { token: admin, body: guideBody })).status,
+          403
+        );
+
+        const g1 = await api<KbVersionDetail>('PUT', `${base}/education-guides/EDU01`, {
+          token: sari,
+          body: guideBody,
+        });
+        assert.equal(g1.status, 200, JSON.stringify(g1.body));
+        assert.ok(g1.body.educationGuides?.some((g) => g.code === 'EDU01'));
+
+        const g2 = await api<KbVersionDetail>('PUT', `${base}/education-guides/EDU02`, {
+          token: sari,
+          body: { ...guideBody, title: 'Panduan Sementara Dihapus' },
+        });
+        assert.equal(g2.status, 200);
+        const delG2 = await api<KbVersionDetail>('DELETE', `${base}/education-guides/EDU02`, { token: sari });
+        assert.equal(delG2.status, 200);
+        assert.ok(!delG2.body.educationGuides?.some((g) => g.code === 'EDU02'));
+
+        // Uji regresi -> validasi empat mata oleh dr. Hendra -> publikasi Admin
+        const reg = await api('POST', `${base}/regression`, { token: hendra });
+        assert.equal(reg.body.passed, true, JSON.stringify(reg.body.tcDetails?.filter((t: any) => !t.passed)));
+        assert.equal((await api('POST', `${base}/validate`, { token: hendra })).status, 200);
+        assert.equal((await api('POST', `${base}/publish`, { token: admin })).status, 200);
+
+        // 4. Endpoint Android (/kb/knowledge_base.json) menerima educationGuides, overview P01, dan cfPakar
+        const liveKb = await api<KnowledgeBase>('GET', '/kb/knowledge_base.json');
+        assert.equal(liveKb.status, 200);
+        assert.equal(liveKb.body.version, v);
+        assert.equal(liveKb.body.rules.find((r) => r.code === diagRule.code)?.cfPakar, 0.85);
+        assert.equal(
+          liveKb.body.diseases.find((d) => d.code === 'P01')?.overview,
+          'GERD terjadi saat asam lambung naik ke kerongkongan secara berulang.'
+        );
+        assert.ok(liveKb.body.educationGuides?.some((g) => g.code === 'EDU01'));
+        assert.ok(!liveKb.body.educationGuides?.some((g) => g.code === 'EDU02'));
+      },
+    },
+    {
       name: 'Endpoint API tak dikenal → 404 JSON; rute SPA → HTML',
       fn: async () => {
         const r = await api('GET', '/api/tidak-ada');

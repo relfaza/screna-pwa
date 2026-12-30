@@ -47,7 +47,7 @@
 </script>
 
 <div class="container narrow stack">
-  <a href="#/dokter" class="small">← Kembali ke daftar pasien</a>
+  <a href="#/pakar/dasbor" class="small">&larr; Kembali ke Dashboard Pakar</a>
   {#if error}
     <div class="alert danger">{error}</div>
   {:else if !view}

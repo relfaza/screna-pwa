@@ -342,6 +342,9 @@
                   <td>{r.priority}</td>
                   <td>
                     <code>{r.expression}</code> → <strong>{r.conclusion}</strong>
+                    {#if r.cfPakar !== undefined}
+                      <span class="badge" style="margin-left:0.35rem">CF {r.cfPakar}</span>
+                    {/if}
                     <div class="small muted">{r.conclusionLabel}</div>
                   </td>
                   {#if canEdit}
@@ -498,7 +501,7 @@
             <div class="alert danger stack tight">
               <strong>Kasus yang gagal</strong>
               {#each report.tcDetails.filter((t) => !t.passed) as t (t.id)}
-                <span class="small">{t.id} — {t.title}: harap {t.expectedTriage}, hasil {t.actualTriage} (aturan: {t.firedRules.join(', ') || '-'})</span>
+                <span class="small">{t.id} - {t.title}: harap {t.expectedTriage}, hasil {t.actualTriage} (aturan: {t.firedRules.join(', ') || '-'})</span>
               {/each}
               {#each report.vignetteDetails.filter((v) => !v.passed) as v (v.id)}
                 <span class="small">{v.id} [{v.category}] {v.desc}: harap {v.expectedTriage}/{v.expectedDisease ?? '-'}, hasil {v.actualTriage}/{v.actualDisease ?? '-'}</span>
@@ -593,11 +596,11 @@
   }
   .items li.tambah {
     background: var(--t3-latar);
-    color: #17421b;
+    color: var(--t3-teks);
   }
   .items li.hapus {
     background: var(--t1-latar);
-    color: #5c1515;
+    color: var(--t1-teks);
   }
   .items li.hapus .txt {
     text-decoration: line-through;
@@ -662,13 +665,13 @@
   }
   .before {
     background: var(--t1-latar);
-    color: #5c1515;
+    color: var(--t1-teks);
     text-decoration: line-through;
     text-decoration-color: color-mix(in srgb, var(--t1) 45%, transparent);
   }
   .after {
     background: var(--t3-latar);
-    color: #17421b;
+    color: var(--t3-teks);
   }
   .edu {
     display: grid;

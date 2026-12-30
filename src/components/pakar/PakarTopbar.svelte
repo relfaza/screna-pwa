@@ -6,12 +6,22 @@
   interface Props {
     user: UserProfile | null;
     searchQuery: string;
+    baruCount?: number;
+    t1BaruCount?: number;
     onSearchChange: (value: string) => void;
     onOpenMobileMenu: () => void;
     onOpenChangePassword: () => void;
   }
 
-  let { user, searchQuery, onSearchChange, onOpenMobileMenu, onOpenChangePassword }: Props = $props();
+  let {
+    user,
+    searchQuery,
+    baruCount = 0,
+    t1BaruCount = 0,
+    onSearchChange,
+    onOpenMobileMenu,
+    onOpenChangePassword,
+  }: Props = $props();
   let showNotif = $state(false);
 
   const initials = $derived(getInitials(user?.nama?.replace(/^dr\.\s*/i, '')));
@@ -107,17 +117,26 @@
             stroke-linejoin="round"
           />
         </svg>
+        {#if baruCount > 0}
+          <span class="notif-dot" class:urgent={t1BaruCount > 0} aria-hidden="true"></span>
+        {/if}
       </button>
 
       {#if showNotif}
         <div class="notif-popover" role="region" aria-label="Notifikasi ringkasan masuk">
           <div class="notif-head">
-            <strong>Sinkronisasi Pasien</strong>
+            <strong>Antrean Pasien Live</strong>
             <button type="button" class="notif-close" onclick={() => (showNotif = false)}>Tutup</button>
           </div>
           <p class="notif-empty">
-            Ringkasan skrining yang dibagikan pasien dari aplikasi Android muncul otomatis pada tabel Ringkasan Masuk.
-            Catatan yang Anda simpan akan langsung mengirim notifikasi ke HP pasien.
+            {#if t1BaruCount > 0}
+              Prioritas tinggi: <strong>{t1BaruCount} kasus T1 Gawat Darurat</strong> dan total
+              <strong>{baruCount} ringkasan baru</strong> menunggu tinjauan Anda.
+            {:else if baruCount > 0}
+              Terdapat <strong>{baruCount} ringkasan baru</strong> dari aplikasi Android pasien yang belum diberi catatan tindak lanjut.
+            {:else}
+              Semua ringkasan masuk sudah ditinjau. Daftar menyegarkan otomatis setiap 20 detik.
+            {/if}
           </p>
         </div>
       {/if}
@@ -257,6 +276,21 @@
 
   .notif-wrap {
     position: relative;
+  }
+
+  .notif-dot {
+    position: absolute;
+    top: 7px;
+    right: 8px;
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--screna-primary);
+    border: 1.5px solid var(--screna-surface);
+  }
+
+  .notif-dot.urgent {
+    background: var(--t1);
   }
 
   .notif-popover {
