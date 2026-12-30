@@ -1,15 +1,25 @@
 <script lang="ts">
   import type { UserProfile } from '../../../shared/types';
   import { getInitials } from '../../lib/adminOverview';
+  import { webTheme } from '../../lib/theme.svelte';
 
   interface Props {
     user: UserProfile | null;
     searchQuery: string;
+    pendingPakar?: number;
     onSearchChange: (value: string) => void;
     onOpenMobileMenu: () => void;
+    onOpenChangePassword: () => void;
   }
 
-  let { user, searchQuery, onSearchChange, onOpenMobileMenu }: Props = $props();
+  let {
+    user,
+    searchQuery,
+    pendingPakar = 0,
+    onSearchChange,
+    onOpenMobileMenu,
+    onOpenChangePassword,
+  }: Props = $props();
   let showNotif = $state(false);
 
   const initials = $derived(getInitials(user?.nama));
@@ -40,16 +50,58 @@
       <input
         type="search"
         value={searchQuery}
-        placeholder="Cari pengguna, penyakit, atau log"
-        aria-label="Cari pengguna, penyakit, atau log"
+        placeholder="Cari staf, versi KB, atau log"
+        aria-label="Cari staf, versi KB, atau log"
         oninput={(e) => onSearchChange(e.currentTarget.value)}
       />
     </label>
 
+    <button
+      type="button"
+      class="icon-btn"
+      aria-label="Ubah tema tampilan"
+      title={webTheme.isDark ? 'Beralih ke Mode Terang' : 'Beralih ke Mode Gelap'}
+      onclick={() => webTheme.toggle()}
+    >
+      {#if webTheme.isDark}
+        <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <circle cx="10" cy="10" r="3.6" stroke="currentColor" stroke-width="1.6" />
+          <path
+            d="M10 2.5V4.2M10 15.8V17.5M2.5 10H4.2M15.8 10H17.5M4.7 4.7L5.9 5.9M14.1 14.1L15.3 15.3M15.3 4.7L14.1 5.9M5.9 14.1L4.7 15.3"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+          />
+        </svg>
+      {:else}
+        <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path
+            d="M15.75 12.2A6.25 6.25 0 0 1 7.8 4.25a6.25 6.25 0 1 0 7.95 7.95Z"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linejoin="round"
+          />
+        </svg>
+      {/if}
+    </button>
+
+    <button
+      type="button"
+      class="icon-btn"
+      aria-label="Ubah kata sandi"
+      title="Ubah kata sandi"
+      onclick={onOpenChangePassword}
+    >
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect x="5" y="11" width="14" height="9" rx="2.5" stroke="currentColor" stroke-width="1.75" />
+        <path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
+      </svg>
+    </button>
+
     <div class="notif-wrap">
       <button
         type="button"
-        class="notif-btn"
+        class="icon-btn"
         aria-label="Notifikasi sistem"
         aria-expanded={showNotif}
         onclick={() => (showNotif = !showNotif)}
@@ -63,17 +115,23 @@
             stroke-linejoin="round"
           />
         </svg>
-        <span class="notif-dot" aria-hidden="true"></span>
+        {#if pendingPakar > 0}
+          <span class="notif-dot" aria-hidden="true"></span>
+        {/if}
       </button>
 
       {#if showNotif}
         <div class="notif-popover" role="region" aria-label="Ringkasan notifikasi">
           <div class="notif-head">
-            <strong>Notifikasi</strong>
+            <strong>Status Sistem</strong>
             <button type="button" class="notif-close" onclick={() => (showNotif = false)}>Tutup</button>
           </div>
           <p class="notif-empty">
-            Pemantauan sistem aktif. Detail antrean verifikasi dan log audit akan tersedia di menu terkait pada tahap berikutnya.
+            {#if pendingPakar > 0}
+              Terdapat <strong>{pendingPakar}</strong> akun Pakar menunggu verifikasi STR di menu Manajemen Pengguna.
+            {:else}
+              Semua antrean verifikasi STR sudah bersih. Pantau rilis versi basis pengetahuan dan log audit secara berkala.
+            {/if}
           </p>
         </div>
       {/if}
@@ -94,10 +152,11 @@
     position: sticky;
     top: 0;
     z-index: 20;
-    min-height: 72px;
-    background: #ffffff;
-    border-bottom: 1px solid #e2ecf0;
-    padding: 0.75rem 2rem;
+    min-height: 70px;
+    background: var(--screna-glass);
+    backdrop-filter: saturate(1.6) blur(14px);
+    border-bottom: 1px solid var(--screna-glass-border);
+    padding: 0.7rem 2rem;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -115,10 +174,10 @@
     display: none;
     width: 38px;
     height: 38px;
-    border-radius: 9px;
-    border: 1px solid #e2ecf0;
-    background: #ffffff;
-    color: #0f172a;
+    border-radius: 11px;
+    border: 1px solid var(--screna-border);
+    background: var(--screna-surface);
+    color: var(--screna-text);
     align-items: center;
     justify-content: center;
     cursor: pointer;
@@ -132,25 +191,24 @@
 
   .page-title {
     margin: 0;
-    font-size: 1.25rem;
-    font-weight: 700;
-    color: #0f172a;
-    letter-spacing: -0.015em;
-    font-family: var(--screna-font, 'Inter', 'Poppins', sans-serif);
+    font-size: 1.2rem;
+    font-weight: 800;
+    color: var(--screna-text);
+    letter-spacing: -0.025em;
     white-space: nowrap;
   }
 
   .topbar-right {
     display: flex;
     align-items: center;
-    gap: 0.85rem;
+    gap: 0.6rem;
   }
 
   .search-box {
     position: relative;
     display: flex;
     align-items: center;
-    width: 310px;
+    width: 280px;
   }
 
   .search-icon {
@@ -158,91 +216,84 @@
     left: 0.85rem;
     width: 17px;
     height: 17px;
-    color: #7b8794;
+    color: var(--screna-text-secondary);
     pointer-events: none;
   }
 
   .search-box input {
     width: 100%;
-    min-height: 40px;
-    height: 40px;
-    padding: 0.45rem 0.9rem 0.45rem 2.4rem;
-    border: 1px solid #dce7ec;
-    border-radius: 10px;
-    background: #f5f9fa;
-    color: #0f172a;
-    font: 400 0.88rem/1.3 var(--screna-font, 'Inter', 'Poppins', sans-serif);
-    transition:
-      background-color 0.15s ease,
-      border-color 0.15s ease,
-      box-shadow 0.15s ease;
-  }
-
-  .search-box input::placeholder {
-    color: #7b8794;
+    min-height: 38px;
+    height: 38px;
+    padding: 0.4rem 0.9rem 0.4rem 2.35rem;
+    border: 1px solid var(--screna-border);
+    border-radius: 999px;
+    background: var(--screna-surface-2);
+    color: var(--screna-text);
+    font: 400 0.86rem/1.3 var(--screna-font);
   }
 
   .search-box input:focus {
     outline: none;
-    background: #ffffff;
-    border-color: #0a7f9d;
-    box-shadow: 0 0 0 3px rgba(10, 127, 157, 0.14);
+    background: var(--screna-surface);
+    border-color: var(--screna-primary);
+    box-shadow: var(--fokus);
+  }
+
+  .icon-btn {
+    position: relative;
+    width: 38px;
+    height: 38px;
+    border-radius: 999px;
+    border: 1px solid var(--screna-border);
+    background: var(--screna-surface);
+    color: var(--screna-text-secondary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+  }
+
+  .icon-btn:hover {
+    background: var(--screna-accent-soft);
+    color: var(--screna-primary);
+    border-color: var(--screna-accent-border);
+  }
+
+  .icon-btn:active {
+    transform: scale(0.96);
+  }
+
+  .icon-btn svg {
+    width: 19px;
+    height: 19px;
   }
 
   .notif-wrap {
     position: relative;
   }
 
-  .notif-btn {
-    position: relative;
-    width: 40px;
-    height: 40px;
-    border-radius: 10px;
-    border: 1px solid #e2ecf0;
-    background: #ffffff;
-    color: #52606d;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    transition:
-      background-color 0.15s ease,
-      color 0.15s ease,
-      border-color 0.15s ease;
-  }
-
-  .notif-btn:hover {
-    background: #f5f9fa;
-    color: #0a7f9d;
-    border-color: #c2e4ed;
-  }
-
-  .notif-btn svg {
-    width: 20px;
-    height: 20px;
-  }
-
   .notif-dot {
     position: absolute;
-    top: 8px;
-    right: 9px;
+    top: 7px;
+    right: 8px;
     width: 8px;
     height: 8px;
     border-radius: 999px;
-    background: #c62828;
-    border: 1.5px solid #ffffff;
+    background: var(--t1);
+    border: 1.5px solid var(--screna-surface);
   }
 
   .notif-popover {
     position: absolute;
     right: 0;
-    top: calc(100% + 8px);
-    width: 290px;
-    background: #ffffff;
-    border: 1px solid #e2ecf0;
-    border-radius: 12px;
-    padding: 0.9rem 1rem;
-    box-shadow: 0 14px 32px rgba(15, 23, 42, 0.12);
+    top: calc(100% + 10px);
+    width: 300px;
+    background: var(--screna-surface);
+    border: 1px solid var(--screna-border);
+    border-radius: 18px;
+    padding: 0.95rem 1.05rem;
+    box-shadow: var(--screna-shadow-md);
     z-index: 45;
   }
 
@@ -252,14 +303,14 @@
     justify-content: space-between;
     margin-bottom: 0.45rem;
     font-size: 0.86rem;
-    color: #0f172a;
+    color: var(--screna-text);
   }
 
   .notif-close {
     border: none;
     background: none;
-    color: #0a7f9d;
-    font: 600 0.78rem var(--screna-font, 'Inter', 'Poppins', sans-serif);
+    color: var(--screna-primary);
+    font: 600 0.78rem var(--screna-font);
     cursor: pointer;
     padding: 0;
   }
@@ -267,57 +318,56 @@
   .notif-empty {
     margin: 0;
     font-size: 0.82rem;
-    line-height: 1.48;
-    color: #475569;
+    line-height: 1.5;
+    color: var(--screna-text-secondary);
   }
 
   .profile-chip {
     display: flex;
     align-items: center;
     gap: 0.65rem;
-    padding-left: 0.85rem;
-    border-left: 1px solid #e2ecf0;
+    padding-left: 0.75rem;
+    border-left: 1px solid var(--screna-border);
   }
 
   .avatar {
-    width: 38px;
-    height: 38px;
+    width: 36px;
+    height: 36px;
     border-radius: 999px;
-    background: #e6f5f9;
-    color: #0a7f9d;
-    font-size: 0.84rem;
-    font-weight: 700;
+    background: var(--screna-accent-bg);
+    color: var(--nila-gelap);
+    font-size: 0.82rem;
+    font-weight: 800;
     display: grid;
     place-items: center;
     flex-shrink: 0;
-    letter-spacing: 0.02em;
   }
 
   .profile-meta {
     display: flex;
     flex-direction: column;
     line-height: 1.2;
-    max-width: 170px;
+    max-width: 160px;
   }
 
   .profile-name {
-    font-size: 0.88rem;
+    font-size: 0.86rem;
     font-weight: 700;
-    color: #0f172a;
+    color: var(--screna-text);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
 
   .profile-role {
-    font-size: 0.76rem;
-    font-weight: 500;
-    color: #475569;
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: var(--screna-text-secondary);
   }
 
   @media (max-width: 960px) {
     .topbar {
-      padding: 0.75rem 1.25rem;
+      padding: 0.7rem 1.25rem;
     }
 
     .menu-btn {
@@ -325,15 +375,12 @@
     }
 
     .search-box {
-      width: 220px;
+      width: 200px;
     }
   }
 
   @media (max-width: 680px) {
-    .search-box {
-      display: none;
-    }
-
+    .search-box,
     .profile-meta {
       display: none;
     }

@@ -3,20 +3,22 @@
   import {
     activateStaffAccount,
     approveStaffStr,
+    createPakarStaff,
     deactivateStaffAccount,
     deleteStaffAccount,
     fetchAdminStaff,
     rejectStaffStr,
+    resetStaffPassword,
     type AdminStaffItem,
     type StaffSort,
   } from '../../lib/adminUsers';
 
-  type SimState = 'data' | 'loading' | 'empty';
   type ConfirmModalState =
     | { kind: 'reject'; user: AdminStaffItem }
     | { kind: 'deactivate'; user: AdminStaffItem }
     | { kind: 'activate'; user: AdminStaffItem }
     | { kind: 'delete'; user: AdminStaffItem }
+    | { kind: 'reset-password'; user: AdminStaffItem }
     | null;
 
   interface Props {
@@ -26,11 +28,10 @@
 
   let { searchQuery = '', onDataChanged }: Props = $props();
 
-  const PAGE_SIZE = 5;
+  const PAGE_SIZE = 8;
 
   let sort = $state<StaffSort>('nama_asc');
   let page = $state(1);
-  let simState = $state<SimState>('data');
 
   let items = $state<AdminStaffItem[]>([]);
   let total = $state(0);
@@ -39,12 +40,28 @@
   let error = $state<string | null>(null);
   let notice = $state<string | null>(null);
 
+  // Banner kata sandi sementara (tampil satu kali setelah Admin membuat akun atau mereset sandi)
+  let tempCredential = $state<{ nama: string; email: string; password: string } | null>(null);
+  let copiedTemp = $state(false);
+
+  // Modal Tambah Akun Pakar (K3)
+  let showCreateModal = $state(false);
+  let createBusy = $state(false);
+  let createError = $state<string | null>(null);
+  let formNama = $state('');
+  let formEmail = $state('');
+  let formHp = $state('');
+  let formStr = $state('');
+  let formInstansi = $state('');
+  let formSpesialisasi = $state('');
+  let formPassword = $state('');
+
   let busyUserId = $state<number | null>(null);
   let confirmModal = $state<ConfirmModalState>(null);
   let modalReason = $state('');
   let modalBusy = $state(false);
 
-  let lastQueryKey = '';
+  let lastQueryKey = '\0';
   let requestSeq = 0;
 
   async function loadStaff(targetPage = page) {
@@ -81,11 +98,7 @@
     }
   });
 
-  const isLoadingView = $derived(simState === 'loading' || (simState === 'data' && loading));
-  const isEmptyView = $derived(
-    simState === 'empty' || (simState === 'data' && !loading && !error && items.length === 0)
-  );
-
+  const isEmptyView = $derived(!loading && !error && items.length === 0);
   const rangeStart = $derived(isEmptyView || total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1);
   const rangeEnd = $derived(isEmptyView || total === 0 ? 0 : Math.min(page * PAGE_SIZE, total));
   const pageNumbers = $derived(Array.from({ length: totalPages }, (_, i) => i + 1));
@@ -100,11 +113,85 @@
     void loadStaff(nextPage);
   }
 
-  function resetFilters() {
-    simState = 'data';
-    sort = 'nama_asc';
-    page = 1;
-    void loadStaff(1);
+  function openCreateModal() {
+    formNama = '';
+    formEmail = '';
+    formHp = '';
+    formStr = '';
+    formInstansi = '';
+    formSpesialisasi = '';
+    formPassword = '';
+    createError = null;
+    showCreateModal = true;
+  }
+
+  function closeCreateModal() {
+    if (createBusy) return;
+    showCreateModal = false;
+    createError = null;
+  }
+
+  async function submitCreatePakar(e: SubmitEvent) {
+    e.preventDefault();
+    if (createBusy) return;
+    createError = null;
+
+    if (formNama.trim().length < 2) {
+      createError = 'Nama lengkap dokter minimal 2 karakter.';
+      return;
+    }
+    if (!formEmail.trim().includes('@')) {
+      createError = 'Format email dokter tidak valid.';
+      return;
+    }
+    if (formStr.trim().length < 6) {
+      createError = 'Nomor STR wajib diisi (minimal 6 karakter).';
+      return;
+    }
+    if (formPassword.trim() && (formPassword.trim().length < 8 || !/[A-Za-z]/.test(formPassword) || !/\d/.test(formPassword))) {
+      createError = 'Kata sandi awal opsional harus minimal 8 karakter dengan kombinasi huruf dan angka.';
+      return;
+    }
+
+    createBusy = true;
+    try {
+      const res = await createPakarStaff({
+        nama: formNama.trim(),
+        email: formEmail.trim(),
+        noHp: formHp.trim() || undefined,
+        nomorStr: formStr.trim(),
+        instansi: formInstansi.trim() || undefined,
+        spesialisasi: formSpesialisasi.trim() || undefined,
+        passwordSementara: formPassword.trim() || undefined,
+      });
+      showCreateModal = false;
+      notice = res.message;
+      if (res.item && res.temporaryPassword) {
+        tempCredential = {
+          nama: res.item.nama,
+          email: res.item.email,
+          password: res.temporaryPassword,
+        };
+      }
+      copiedTemp = false;
+      await loadStaff(1);
+      onDataChanged?.();
+    } catch (err) {
+      createError = errorMessage(err);
+    } finally {
+      createBusy = false;
+    }
+  }
+
+  async function copyTempCredential() {
+    if (!tempCredential) return;
+    const text = `Akun Pakar Screna\nEmail: ${tempCredential.email}\nKata sandi sementara: ${tempCredential.password}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      copiedTemp = true;
+    } catch {
+      copiedTemp = false;
+    }
   }
 
   async function handleApprove(user: AdminStaffItem) {
@@ -124,7 +211,7 @@
     }
   }
 
-  function openConfirm(kind: 'reject' | 'deactivate' | 'activate' | 'delete', user: AdminStaffItem) {
+  function openConfirm(kind: NonNullable<ConfirmModalState>['kind'], user: AdminStaffItem) {
     modalReason = '';
     confirmModal = { kind, user };
   }
@@ -142,15 +229,28 @@
     notice = null;
     const { kind, user } = confirmModal;
     try {
-      const res =
-        kind === 'reject'
-          ? await rejectStaffStr(user.id, user.nama, modalReason)
-          : kind === 'deactivate'
-            ? await deactivateStaffAccount(user.id, user.nama, modalReason)
-            : kind === 'activate'
-              ? await activateStaffAccount(user.id, user.nama)
-              : await deleteStaffAccount(user.id);
-      notice = res.message;
+      if (kind === 'reset-password') {
+        const res = await resetStaffPassword(user.id);
+        notice = res.message;
+        if (res.temporaryPassword) {
+          tempCredential = {
+            nama: user.nama,
+            email: user.email,
+            password: res.temporaryPassword,
+          };
+        }
+        copiedTemp = false;
+      } else {
+        const res =
+          kind === 'reject'
+            ? await rejectStaffStr(user.id, user.nama, modalReason)
+            : kind === 'deactivate'
+              ? await deactivateStaffAccount(user.id, user.nama, modalReason)
+              : kind === 'activate'
+                ? await activateStaffAccount(user.id, user.nama)
+                : await deleteStaffAccount(user.id);
+        notice = res.message;
+      }
       confirmModal = null;
       modalReason = '';
       await loadStaff(page);
@@ -163,8 +263,9 @@
   }
 
   function handleWindowKeydown(e: KeyboardEvent) {
-    if (e.key === 'Escape' && confirmModal && !modalBusy) {
-      closeConfirm();
+    if (e.key === 'Escape') {
+      if (confirmModal && !modalBusy) closeConfirm();
+      if (showCreateModal && !createBusy) closeCreateModal();
     }
   }
 </script>
@@ -174,49 +275,49 @@
 <section class="users-section" aria-labelledby="users-heading">
   <div class="section-top">
     <div class="section-copy">
-      <h2 id="users-heading">Manajemen Pengguna</h2>
-      <p>Verifikasi nomor STR dokter Pakar dan kelola status akses staf.</p>
+      <h2 id="users-heading">Manajemen Pengguna Staf</h2>
+      <p>Tambah akun Ahli Pakar terverifikasi (K3), kelola STR, reset kata sandi, dan atur status akses.</p>
     </div>
 
     <div class="section-controls">
-      <div class="state-toggle" role="group" aria-label="Simulasi tampilan tabel">
-        <button
-          type="button"
-          class:active={simState === 'data'}
-          aria-pressed={simState === 'data'}
-          onclick={() => (simState = 'data')}
-        >
-          Data
-        </button>
-        <button
-          type="button"
-          class:active={simState === 'loading'}
-          aria-pressed={simState === 'loading'}
-          onclick={() => (simState = 'loading')}
-        >
-          Muat
-        </button>
-        <button
-          type="button"
-          class:active={simState === 'empty'}
-          aria-pressed={simState === 'empty'}
-          onclick={() => (simState = 'empty')}
-        >
-          Kosong
-        </button>
-      </div>
+      <button type="button" class="btn-add-pakar" onclick={openCreateModal}>
+        <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="M10 4.5V15.5M4.5 10H15.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+        </svg>
+        <span>Tambah Akun Pakar</span>
+      </button>
     </div>
   </div>
 
+  {#if tempCredential}
+    <div class="temp-cred-card" role="status" aria-live="polite">
+      <div class="temp-cred-copy">
+        <span class="temp-kicker">Kredensial Sementara (Tampil Sekali)</span>
+        <p>
+          Berikan kata sandi sementara berikut kepada <strong>{tempCredential.nama}</strong> ({tempCredential.email}).
+          Staf wajib mengganti kata sandi saat login pertama.
+        </p>
+        <div class="temp-code-row">
+          <code>{tempCredential.password}</code>
+          <button type="button" class="btn-copy" onclick={copyTempCredential}>
+            {copiedTemp ? 'Tersalin' : 'Salin Kredensial'}
+          </button>
+        </div>
+      </div>
+      <button
+        type="button"
+        class="toast-close"
+        aria-label="Tutup kredensial sementara"
+        onclick={() => (tempCredential = null)}
+      >
+        &times;
+      </button>
+    </div>
+  {/if}
+
   {#if notice}
     <div class="toast success" role="status" aria-live="polite">
-      <div class="toast-body">
-        <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-          <circle cx="10" cy="10" r="8.25" stroke="currentColor" stroke-width="1.6" />
-          <path d="M6.75 10.25L9 12.5L13.5 7.75" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
-        <span>{notice}</span>
-      </div>
+      <span>{notice}</span>
       <button type="button" class="toast-close" onclick={() => (notice = null)} aria-label="Tutup notifikasi">
         &times;
       </button>
@@ -225,14 +326,7 @@
 
   {#if error}
     <div class="toast danger" role="alert">
-      <div class="toast-body">
-        <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-          <circle cx="10" cy="10" r="8.25" stroke="currentColor" stroke-width="1.6" />
-          <path d="M10 6.25V10.75" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
-          <circle cx="10" cy="13.5" r="0.95" fill="currentColor" />
-        </svg>
-        <span>{error}</span>
-      </div>
+      <span>{error}</span>
       <button type="button" class="retry-link" onclick={() => loadStaff(page)}>Muat ulang</button>
     </div>
   {/if}
@@ -248,14 +342,14 @@
                 <svg class="sort-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                   <path
                     d="M5.5 6.25L8 3.75L10.5 6.25"
-                    stroke={sort === 'nama_asc' ? '#0A7F9D' : '#9AA5B1'}
+                    stroke={sort === 'nama_asc' ? 'var(--screna-primary)' : 'currentColor'}
                     stroke-width="1.6"
                     stroke-linecap="round"
                     stroke-linejoin="round"
                   />
                   <path
                     d="M5.5 9.75L8 12.25L10.5 9.75"
-                    stroke={sort === 'nama_desc' ? '#0A7F9D' : '#9AA5B1'}
+                    stroke={sort === 'nama_desc' ? 'var(--screna-primary)' : 'currentColor'}
                     stroke-width="1.6"
                     stroke-linecap="round"
                     stroke-linejoin="round"
@@ -264,52 +358,35 @@
               </button>
             </th>
             <th>Peran</th>
-            <th>Status Verifikasi &amp; Nomor STR</th>
+            <th>Status Verifikasi &amp; STR</th>
             <th>Status Akun</th>
             <th class="col-actions">Aksi</th>
           </tr>
         </thead>
 
         <tbody>
-          {#if isLoadingView}
-            {#each [1, 2, 3] as row (row)}
-              <tr class="skeleton-row" aria-hidden="true">
-                <td>
-                  <div class="sk sk-name"></div>
-                  <div class="sk sk-email"></div>
-                </td>
+          {#if loading}
+            {#each [1, 2, 3, 4] as row (row)}
+              <tr aria-hidden="true">
+                <td><div class="sk sk-name"></div></td>
                 <td><div class="sk sk-pill"></div></td>
-                <td>
-                  <div class="sk sk-str"></div>
-                  <div class="sk sk-badge"></div>
-                </td>
-                <td><div class="sk sk-pill sm"></div></td>
-                <td><div class="sk sk-action"></div></td>
+                <td><div class="sk sk-str"></div></td>
+                <td><div class="sk sk-pill"></div></td>
+                <td class="col-actions"><div class="sk sk-action"></div></td>
               </tr>
             {/each}
           {:else if isEmptyView}
             <tr>
               <td colspan="5" class="empty-cell">
                 <div class="empty-state">
-                  <div class="empty-icon" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none">
-                      <circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.7" />
-                      <path d="M16 16L20 20" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
-                    </svg>
-                  </div>
                   <h3>Tidak ada data staf</h3>
                   <p>
-                    {#if simState === 'empty'}
-                      Mode simulasi kosong aktif. Pilih <strong>Data</strong> untuk kembali menampilkan daftar staf.
-                    {:else if searchQuery.trim()}
+                    {#if searchQuery.trim()}
                       Tidak ditemukan staf yang cocok dengan kata kunci pencarian saat ini.
                     {:else}
-                      Belum ada data akun Pakar atau Admin yang terdaftar di sistem Screna.
+                      Belum ada akun Pakar atau Admin terdaftar. Klik Tambah Akun Pakar untuk memulai.
                     {/if}
                   </p>
-                  {#if simState === 'empty'}
-                    <button type="button" class="reset-btn" onclick={resetFilters}>Tampilkan semua staf</button>
-                  {/if}
                 </div>
               </td>
             </tr>
@@ -325,30 +402,9 @@
 
                 <td>
                   {#if item.peran === 'dokter'}
-                    <span class="role-badge pakar">
-                      <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                        <path
-                          d="M5.5 2.75V6.25C5.5 7.63 6.62 8.75 8 8.75C9.38 8.75 10.5 7.63 10.5 6.25V2.75M8 8.75V10.75C8 12.13 9.12 13.25 10.5 13.25C11.88 13.25 13 12.13 13 10.75V9.5"
-                          stroke="currentColor"
-                          stroke-width="1.4"
-                          stroke-linecap="round"
-                        />
-                        <circle cx="13" cy="8.25" r="1.25" stroke="currentColor" stroke-width="1.3" />
-                      </svg>
-                      Pakar
-                    </span>
+                    <span class="role-badge pakar">Ahli Pakar</span>
                   {:else}
-                    <span class="role-badge admin">
-                      <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                        <path
-                          d="M8 2.25L12.75 4.1V7.9C12.75 10.95 10.72 13.48 8 14.25C5.28 13.48 3.25 10.95 3.25 7.9V4.1L8 2.25Z"
-                          stroke="currentColor"
-                          stroke-width="1.4"
-                          stroke-linejoin="round"
-                        />
-                      </svg>
-                      Admin
-                    </span>
+                    <span class="role-badge admin">Admin</span>
                   {/if}
                 </td>
 
@@ -357,7 +413,7 @@
                     <div class="str-cell">
                       <span class="str-number">STR {item.nomorStr ?? '-'}</span>
                       {#if item.statusVerifikasi === 'VERIFIED'}
-                        <span class="status-badge verified">STR Terverifikasi</span>
+                        <span class="status-badge verified">Terverifikasi</span>
                       {:else if item.statusVerifikasi === 'REJECTED'}
                         <span class="status-badge rejected">Ditolak</span>
                       {:else}
@@ -401,23 +457,26 @@
                     </div>
                   {:else if item.statusAkun === 'Aktif'}
                     {#if item.isSelf}
-                      <button
-                        type="button"
-                        class="btn-self-disabled"
-                        disabled
-                        title="Anda tidak dapat menonaktifkan akun Anda sendiri"
-                      >
-                        Akun Anda
-                      </button>
+                      <span class="self-tag">Akun Anda</span>
                     {:else}
-                      <button
-                        type="button"
-                        class="btn-danger-outline"
-                        disabled={busyUserId === item.id}
-                        onclick={() => openConfirm('deactivate', item)}
-                      >
-                        Nonaktifkan akun
-                      </button>
+                      <div class="action-group">
+                        <button
+                          type="button"
+                          class="btn-sky-outline"
+                          disabled={busyUserId === item.id}
+                          onclick={() => openConfirm('reset-password', item)}
+                        >
+                          Reset Sandi
+                        </button>
+                        <button
+                          type="button"
+                          class="btn-danger-outline"
+                          disabled={busyUserId === item.id}
+                          onclick={() => openConfirm('deactivate', item)}
+                        >
+                          Nonaktifkan
+                        </button>
+                      </div>
                     {/if}
                   {:else if item.statusAkun === 'Nonaktif'}
                     <div class="action-group">
@@ -428,7 +487,7 @@
                           disabled={busyUserId === item.id}
                           onclick={() => openConfirm('activate', item)}
                         >
-                          Aktifkan kembali
+                          Aktifkan
                         </button>
                       {/if}
                       {#if item.peran === 'dokter'}
@@ -438,7 +497,7 @@
                           disabled={busyUserId === item.id}
                           onclick={() => openConfirm('delete', item)}
                         >
-                          Hapus akun
+                          Hapus
                         </button>
                       {/if}
                     </div>
@@ -455,12 +514,12 @@
 
     <div class="table-footer">
       <span class="table-count">
-        {#if isLoadingView}
+        {#if loading}
           Memuat daftar staf...
         {:else if isEmptyView}
           Menampilkan 0 dari 0 staf
         {:else}
-          Menampilkan {rangeStart}–{rangeEnd} dari {total} staf
+          Menampilkan {rangeStart} - {rangeEnd} dari {total} staf
         {/if}
       </span>
 
@@ -468,7 +527,7 @@
         <button
           type="button"
           class="page-btn"
-          disabled={isLoadingView || isEmptyView || page <= 1}
+          disabled={loading || isEmptyView || page <= 1}
           onclick={() => goToPage(page - 1)}
         >
           Sebelumnya
@@ -480,7 +539,7 @@
             class="page-num"
             class:active={p === page && !isEmptyView}
             aria-current={p === page && !isEmptyView ? 'page' : undefined}
-            disabled={isLoadingView || isEmptyView}
+            disabled={loading || isEmptyView}
             onclick={() => goToPage(p)}
           >
             {p}
@@ -490,7 +549,7 @@
         <button
           type="button"
           class="page-btn"
-          disabled={isLoadingView || isEmptyView || page >= totalPages}
+          disabled={loading || isEmptyView || page >= totalPages}
           onclick={() => goToPage(page + 1)}
         >
           Berikutnya
@@ -500,14 +559,87 @@
   </div>
 </section>
 
+{#if showCreateModal}
+  <div
+    class="modal-overlay"
+    role="presentation"
+    onclick={(e) => {
+      if (e.target === e.currentTarget) closeCreateModal();
+    }}
+  >
+    <div class="modal-box wide" role="dialog" aria-modal="true" aria-labelledby="create-pakar-title">
+      <div class="modal-head">
+        <div>
+          <h3 id="create-pakar-title">Tambah Akun Ahli Pakar</h3>
+          <p class="modal-sub">Akun yang dibuat Admin langsung berstatus STR Terverifikasi dan wajib ganti sandi saat login pertama.</p>
+        </div>
+        <button type="button" class="modal-x" aria-label="Tutup dialog" disabled={createBusy} onclick={closeCreateModal}>
+          &times;
+        </button>
+      </div>
+
+      {#if createError}
+        <div class="toast danger" role="alert"><span>{createError}</span></div>
+      {/if}
+
+      <form class="create-form" novalidate onsubmit={submitCreatePakar}>
+        <div class="form-grid">
+          <label class="modal-field">
+            <span>Nama Lengkap Dokter *</span>
+            <input type="text" placeholder="dr. Andi Pratama, Sp.PD" bind:value={formNama} disabled={createBusy} />
+          </label>
+          <label class="modal-field">
+            <span>Email Resmi *</span>
+            <input type="email" placeholder="andi@screna.id" bind:value={formEmail} disabled={createBusy} />
+          </label>
+          <label class="modal-field">
+            <span>Nomor STR *</span>
+            <input type="text" placeholder="31.1.1.100.4.25.104921" bind:value={formStr} disabled={createBusy} />
+          </label>
+          <label class="modal-field">
+            <span>Nomor HP (Opsional)</span>
+            <input type="tel" placeholder="081234567890" bind:value={formHp} disabled={createBusy} />
+          </label>
+          <label class="modal-field">
+            <span>Instansi / Faskes</span>
+            <input type="text" placeholder="RSUD / Klinik Utama" bind:value={formInstansi} disabled={createBusy} />
+          </label>
+          <label class="modal-field">
+            <span>Spesialisasi</span>
+            <input type="text" placeholder="Penyakit Dalam / Umum" bind:value={formSpesialisasi} disabled={createBusy} />
+          </label>
+        </div>
+
+        <label class="modal-field">
+          <span>Kata Sandi Sementara (Opsional, otomatis dibuat jika kosong)</span>
+          <input
+            type="text"
+            placeholder="Kosongkan untuk generate sandi acak yang aman"
+            bind:value={formPassword}
+            disabled={createBusy}
+          />
+        </label>
+
+        <div class="modal-actions">
+          <button type="button" class="btn-cancel" disabled={createBusy} onclick={closeCreateModal}>Batal</button>
+          <button type="submit" class="btn-primary-solid" disabled={createBusy}>
+            {createBusy ? 'Membuat Akun...' : 'Buat Akun Pakar'}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+{/if}
+
 {#if confirmModal}
-  <div class="modal-overlay" role="presentation" onclick={(e) => { if (e.target === e.currentTarget) closeConfirm(); }}>
-    <div
-      class="modal-box"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="confirm-modal-title"
-    >
+  <div
+    class="modal-overlay"
+    role="presentation"
+    onclick={(e) => {
+      if (e.target === e.currentTarget) closeConfirm();
+    }}
+  >
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="confirm-modal-title">
       <div class="modal-head">
         <h3 id="confirm-modal-title">
           {#if confirmModal.kind === 'reject'}
@@ -516,17 +648,13 @@
             Nonaktifkan Akun Staf
           {:else if confirmModal.kind === 'activate'}
             Aktifkan Kembali Akun
+          {:else if confirmModal.kind === 'reset-password'}
+            Reset Kata Sandi Staf
           {:else}
             Hapus Akun Pakar
           {/if}
         </h3>
-        <button
-          type="button"
-          class="modal-x"
-          aria-label="Tutup dialog"
-          disabled={modalBusy}
-          onclick={closeConfirm}
-        >
+        <button type="button" class="modal-x" aria-label="Tutup dialog" disabled={modalBusy} onclick={closeConfirm}>
           &times;
         </button>
       </div>
@@ -534,20 +662,17 @@
       <p class="modal-desc">
         {#if confirmModal.kind === 'reject'}
           Apakah Anda yakin menolak verifikasi <strong>STR {confirmModal.user.nomorStr ?? '-'}</strong> milik
-          <strong>{confirmModal.user.nama}</strong>? Status verifikasi akan menjadi <strong>Ditolak</strong> dan akun tidak dapat digunakan.
+          <strong>{confirmModal.user.nama}</strong>?
         {:else if confirmModal.kind === 'deactivate'}
-          Apakah Anda yakin menonaktifkan akun <strong>{confirmModal.user.nama}</strong> ({confirmModal.user.peran === 'dokter' ? 'Pakar' : 'Admin'})?
-          Sesi aktif akun ini akan segera dihentikan. Setelah berstatus Nonaktif, akun dapat diaktifkan kembali atau dihapus.
+          Nonaktifkan akun <strong>{confirmModal.user.nama}</strong>? Sesi aktif akun ini akan segera dihentikan.
         {:else if confirmModal.kind === 'activate'}
-          Apakah Anda yakin mengaktifkan kembali akun <strong>{confirmModal.user.nama}</strong> ({confirmModal.user.peran === 'dokter' ? 'Pakar' : 'Admin'})?
-          {#if confirmModal.user.peran === 'dokter'}
-            Status verifikasi STR sebelumnya tetap dipertahankan dan akun dapat masuk kembali.
-          {:else}
-            Akun dapat langsung masuk kembali ke Portal Admin Screna.
-          {/if}
+          Aktifkan kembali akun <strong>{confirmModal.user.nama}</strong> agar dapat masuk ke portal Screna?
+        {:else if confirmModal.kind === 'reset-password'}
+          Sistem akan membuat kata sandi sementara baru untuk <strong>{confirmModal.user.nama}</strong> dan menghentikan
+          semua sesi aktifnya. Staf wajib mengganti kata sandi saat login berikutnya.
         {:else}
-          Apakah Anda yakin ingin <strong>menghapus permanen</strong> akun Pakar <strong>{confirmModal.user.nama}</strong> ({confirmModal.user.email})?
-          Tindakan ini tidak dapat dibatalkan dan akan dicatat ke Log Audit.
+          Hapus permanen akun Pakar <strong>{confirmModal.user.nama}</strong> ({confirmModal.user.email})? Tindakan ini
+          tidak dapat dibatalkan dan dicatat ke Log Audit.
         {/if}
       </p>
 
@@ -570,9 +695,15 @@
 
       <div class="modal-actions">
         <button type="button" class="btn-cancel" disabled={modalBusy} onclick={closeConfirm}>Batal</button>
-        {#if confirmModal.kind === 'activate'}
-          <button type="button" class="btn-activate-solid" disabled={modalBusy} onclick={submitConfirm}>
-            {modalBusy ? 'Mengaktifkan...' : 'Aktifkan Kembali'}
+        {#if confirmModal.kind === 'activate' || confirmModal.kind === 'reset-password'}
+          <button type="button" class="btn-primary-solid" disabled={modalBusy} onclick={submitConfirm}>
+            {#if modalBusy}
+              Memproses...
+            {:else if confirmModal.kind === 'reset-password'}
+              Reset Kata Sandi
+            {:else}
+              Aktifkan Kembali
+            {/if}
           </button>
         {:else}
           <button type="button" class="btn-danger-solid" disabled={modalBusy} onclick={submitConfirm}>
@@ -596,7 +727,7 @@
   .users-section {
     display: flex;
     flex-direction: column;
-    gap: 1.15rem;
+    gap: 1.1rem;
   }
 
   .section-top {
@@ -608,58 +739,101 @@
   }
 
   .section-copy h2 {
-    margin: 0 0 0.25rem;
-    font-size: 1.15rem;
-    font-weight: 700;
-    color: #0f172a;
-    letter-spacing: -0.01em;
-    font-family: var(--screna-font, 'Inter', 'Poppins', sans-serif);
+    margin: 0 0 0.2rem;
+    font-size: 1.2rem;
+    font-weight: 800;
+    color: var(--screna-text);
+    letter-spacing: -0.025em;
   }
 
   .section-copy p {
     margin: 0;
-    font-size: 0.88rem;
-    color: #475569;
+    font-size: 0.86rem;
+    color: var(--screna-text-secondary);
   }
 
-  .section-controls {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    flex-wrap: wrap;
-  }
-
-  .state-toggle {
+  .btn-add-pakar {
     display: inline-flex;
     align-items: center;
-    background: #eef2f6;
-    border: 1px solid #dce7ec;
-    border-radius: 9px;
-    padding: 3px;
-    gap: 2px;
-  }
-
-  .state-toggle button {
+    gap: 0.45rem;
+    min-height: 42px;
+    padding: 0.55rem 1.15rem;
     border: none;
-    background: transparent;
-    color: #52606d;
-    border-radius: 7px;
-    padding: 0.36rem 0.72rem;
-    font: 600 0.8rem/1 var(--screna-font, 'Inter', 'Poppins', sans-serif);
+    border-radius: 999px;
+    background: var(--screna-primary-gradient);
+    color: #ffffff;
+    font: 700 0.86rem/1 var(--screna-font);
     cursor: pointer;
-    transition:
-      background-color 0.15s ease,
-      color 0.15s ease;
+    box-shadow: 0 6px 16px rgba(14, 165, 233, 0.24);
+    transition: transform 0.12s ease, opacity 0.15s ease;
   }
 
-  .state-toggle button:hover {
-    color: #0f172a;
+  .btn-add-pakar:active {
+    transform: scale(0.97);
   }
 
-  .state-toggle button.active {
-    background: #ffffff;
-    color: #0a7f9d;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.1);
+  .btn-add-pakar svg {
+    width: 17px;
+    height: 17px;
+  }
+
+  .temp-cred-card {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1rem 1.2rem;
+    border-radius: 18px;
+    background: var(--screna-accent-bg);
+    border: 1px solid var(--screna-accent-border);
+    color: var(--screna-text);
+  }
+
+  .temp-cred-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+
+  .temp-kicker {
+    font-size: 0.75rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--nila-gelap);
+  }
+
+  .temp-cred-copy p {
+    margin: 0;
+    font-size: 0.86rem;
+    line-height: 1.45;
+  }
+
+  .temp-code-row {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+    margin-top: 0.15rem;
+  }
+
+  .temp-code-row code {
+    font-size: 0.95rem;
+    font-weight: 700;
+    padding: 0.32rem 0.75rem;
+    background: var(--screna-surface);
+    border: 1px solid var(--screna-accent-border);
+    border-radius: 10px;
+  }
+
+  .btn-copy {
+    padding: 0.38rem 0.85rem;
+    border-radius: 999px;
+    border: none;
+    background: var(--screna-primary);
+    color: #ffffff;
+    font: 600 0.8rem var(--screna-font);
+    cursor: pointer;
   }
 
   .toast {
@@ -667,34 +841,22 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
-    padding: 0.85rem 1.05rem;
-    border-radius: 11px;
-    font-size: 0.88rem;
+    padding: 0.82rem 1.05rem;
+    border-radius: 14px;
+    font-size: 0.86rem;
     font-weight: 600;
   }
 
   .toast.success {
-    background: #e8f5e9;
-    border: 1px solid #c8e6c9;
-    color: #2e7d32;
+    background: var(--t3-latar);
+    border: 1px solid var(--t3-garis);
+    color: var(--t3-teks);
   }
 
   .toast.danger {
-    background: #fef2f2;
-    border: 1px solid #f5c6cb;
-    color: #c62828;
-  }
-
-  .toast-body {
-    display: flex;
-    align-items: center;
-    gap: 0.55rem;
-  }
-
-  .toast-body svg {
-    width: 18px;
-    height: 18px;
-    flex-shrink: 0;
+    background: var(--t1-latar);
+    border: 1px solid var(--t1-garis);
+    color: var(--t1-teks);
   }
 
   .toast-close {
@@ -702,27 +864,26 @@
     background: none;
     color: inherit;
     font-size: 1.25rem;
-    line-height: 1;
     cursor: pointer;
-    padding: 0 0.25rem;
+    line-height: 1;
   }
 
   .retry-link {
     border: 1px solid currentColor;
-    background: #ffffff;
+    background: var(--screna-surface);
     color: inherit;
-    border-radius: 7px;
-    padding: 0.35rem 0.7rem;
-    font: 600 0.8rem var(--screna-font, 'Inter', 'Poppins', sans-serif);
+    border-radius: 999px;
+    padding: 0.32rem 0.8rem;
+    font: 600 0.8rem var(--screna-font);
     cursor: pointer;
   }
 
   .table-card {
-    background: #ffffff;
-    border: 1px solid #e2ecf0;
-    border-radius: 14px;
+    background: var(--screna-surface);
+    border: 1px solid var(--screna-border);
+    border-radius: 20px;
     overflow: hidden;
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+    box-shadow: var(--screna-shadow-sm);
   }
 
   .table-scroll {
@@ -736,30 +897,26 @@
   }
 
   .staff-table thead th {
-    background: #f8fafc;
-    color: #52606d;
-    font-size: 0.78rem;
+    background: var(--screna-surface-2);
+    color: var(--screna-text-secondary);
+    font-size: 0.75rem;
     font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.03em;
+    letter-spacing: 0.04em;
     padding: 0.85rem 1.15rem;
-    border-bottom: 1px solid #e2ecf0;
+    border-bottom: 1px solid var(--screna-border);
     white-space: nowrap;
   }
 
   .staff-table tbody td {
-    padding: 0.95rem 1.15rem;
-    border-bottom: 1px solid #eef2f6;
+    padding: 0.92rem 1.15rem;
+    border-bottom: 1px solid var(--garis-lembut);
     vertical-align: middle;
-    color: #0f172a;
+    color: var(--screna-text);
   }
 
   .staff-table tbody tr:last-child td {
     border-bottom: none;
-  }
-
-  .staff-table tbody tr:hover td {
-    background: #f0fafc;
   }
 
   .col-actions {
@@ -780,10 +937,6 @@
     cursor: pointer;
   }
 
-  .sort-btn:hover {
-    color: #0a7f9d;
-  }
-
   .sort-icon {
     width: 15px;
     height: 15px;
@@ -792,97 +945,76 @@
   .user-cell {
     display: flex;
     flex-direction: column;
-    gap: 0.15rem;
-    min-width: 190px;
+    gap: 0.14rem;
+    min-width: 185px;
   }
 
   .user-name {
     font-weight: 700;
-    color: #0f172a;
-    line-height: 1.3;
   }
 
   .user-email {
-    font-size: 0.82rem;
-    color: #475569;
+    font-size: 0.8rem;
+    color: var(--screna-text-secondary);
   }
 
-  .role-badge {
+  .role-badge,
+  .status-badge,
+  .account-badge {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
-    padding: 0.28rem 0.65rem;
+    padding: 0.22rem 0.65rem;
     border-radius: 999px;
-    font-size: 0.78rem;
+    font-size: 0.75rem;
     font-weight: 700;
     white-space: nowrap;
   }
 
-  .role-badge svg {
-    width: 14px;
-    height: 14px;
-  }
-
   .role-badge.pakar {
-    background: #e6f5f9;
-    color: #0a7f9d;
+    background: var(--screna-accent-bg);
+    color: var(--nila-gelap);
   }
 
   .role-badge.admin {
-    background: #eef2f6;
-    color: #334e68;
+    background: var(--screna-surface-2);
+    border: 1px solid var(--screna-border);
+    color: var(--screna-text);
   }
 
   .str-cell {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 0.32rem;
-    min-width: 190px;
+    gap: 0.3rem;
   }
 
   .str-number {
     font-family: var(--font-mono);
-    font-size: 0.8rem;
-    font-weight: 600;
-    color: #334e68;
+    font-size: 0.78rem;
+    color: var(--screna-text-secondary);
   }
 
   .no-str {
-    font-size: 0.84rem;
-    color: #7b8794;
-  }
-
-  .status-badge,
-  .account-badge {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.22rem 0.62rem;
-    border-radius: 999px;
-    font-size: 0.76rem;
-    font-weight: 700;
-    white-space: nowrap;
-  }
-
-  .status-badge.pending,
-  .account-badge.tertunda {
-    background: #fff4e0;
-    color: #b45309;
-    border: 1px solid #f7d794;
+    font-size: 0.8rem;
+    color: var(--screna-text-secondary);
   }
 
   .status-badge.verified,
   .account-badge.aktif {
-    background: #e8f5e9;
-    color: #2e7d32;
-    border: 1px solid #c8e6c9;
+    background: var(--t3-latar);
+    color: var(--t3-teks);
+  }
+
+  .status-badge.pending,
+  .account-badge.tertunda {
+    background: var(--t2-latar);
+    color: var(--t2-teks);
   }
 
   .status-badge.rejected,
   .account-badge.nonaktif {
-    background: #fef2f2;
-    color: #c62828;
-    border: 1px solid #f5c6cb;
+    background: var(--t1-latar);
+    color: var(--t1-teks);
   }
 
   .actions-cell {
@@ -894,78 +1026,53 @@
     display: inline-flex;
     align-items: center;
     justify-content: flex-end;
-    gap: 0.5rem;
+    gap: 0.45rem;
+  }
+
+  .self-tag,
+  .inactive-note {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--screna-text-secondary);
+  }
+
+  .btn-approve,
+  .btn-sky-outline,
+  .btn-activate-outline,
+  .btn-danger-outline {
+    padding: 0.38rem 0.78rem;
+    border-radius: 999px;
+    font: 600 0.78rem/1.1 var(--screna-font);
+    cursor: pointer;
+    transition: transform 0.12s ease, opacity 0.15s ease;
   }
 
   .btn-approve {
-    border: 1px solid #0a7f9d;
-    background: #0a7f9d;
+    border: none;
+    background: var(--screna-primary);
     color: #ffffff;
-    border-radius: 8px;
-    padding: 0.45rem 0.85rem;
-    font: 600 0.82rem/1 var(--screna-font, 'Inter', 'Poppins', sans-serif);
-    cursor: pointer;
-    transition: background-color 0.15s ease;
   }
 
-  .btn-approve:hover:not(:disabled) {
-    background: #086982;
-  }
-
-  .btn-danger-outline {
-    border: 1px solid #c62828;
-    background: #ffffff;
-    color: #c62828;
-    border-radius: 8px;
-    padding: 0.45rem 0.85rem;
-    font: 600 0.82rem/1 var(--screna-font, 'Inter', 'Poppins', sans-serif);
-    cursor: pointer;
-    transition: background-color 0.15s ease;
-  }
-
-  .btn-danger-outline:hover:not(:disabled) {
-    background: #fef2f2;
+  .btn-sky-outline {
+    border: 1px solid var(--screna-accent-border);
+    background: var(--screna-accent-bg);
+    color: var(--nila-gelap);
   }
 
   .btn-activate-outline {
-    border: 1.5px solid #0a7f9d;
-    background: #ffffff;
-    color: #0a7f9d;
-    border-radius: 8px;
-    padding: 0.45rem 0.85rem;
-    font: 600 0.82rem/1 var(--screna-font, 'Inter', 'Poppins', sans-serif);
-    cursor: pointer;
-    transition: background-color 0.15s ease;
+    border: 1px solid var(--t3-garis);
+    background: var(--t3-latar);
+    color: var(--t3-teks);
   }
 
-  .btn-activate-outline:hover:not(:disabled) {
-    background: #e6f5f9;
-  }
-
-  .btn-approve:disabled,
-  .btn-danger-outline:disabled,
-  .btn-activate-outline:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-  }
-
-  .btn-self-disabled {
-    border: 1px solid #dce7ec;
-    background: #f5f9fa;
-    color: #7b8794;
-    border-radius: 8px;
-    padding: 0.45rem 0.85rem;
-    font: 600 0.8rem/1 var(--screna-font, 'Inter', 'Poppins', sans-serif);
-    cursor: not-allowed;
-  }
-
-  .inactive-note {
-    font-size: 0.82rem;
-    color: #7b8794;
+  .btn-danger-outline {
+    border: 1px solid var(--t1-garis);
+    background: var(--t1-latar);
+    color: var(--t1-teks);
   }
 
   .empty-cell {
-    padding: 2.75rem 1.5rem !important;
+    padding: 2.5rem 1.5rem !important;
   }
 
   .empty-state {
@@ -973,54 +1080,18 @@
     flex-direction: column;
     align-items: center;
     text-align: center;
-    gap: 0.5rem;
-  }
-
-  .empty-icon {
-    width: 46px;
-    height: 46px;
-    border-radius: 12px;
-    background: #f1f5f9;
-    color: #475569;
-    display: grid;
-    place-items: center;
-    margin-bottom: 0.25rem;
-  }
-
-  .empty-icon svg {
-    width: 22px;
-    height: 22px;
+    gap: 0.4rem;
   }
 
   .empty-state h3 {
     margin: 0;
     font-size: 1rem;
-    font-weight: 700;
-    color: #0f172a;
-    font-family: var(--screna-font, 'Inter', 'Poppins', sans-serif);
   }
 
   .empty-state p {
     margin: 0;
-    font-size: 0.86rem;
-    color: #475569;
-    max-width: 44ch;
-  }
-
-  .reset-btn {
-    margin-top: 0.5rem;
-    border: 1.5px solid #c2e4ed;
-    background: #ffffff;
-    color: #0a7f9d;
-    border-radius: 8px;
-    padding: 0.48rem 0.95rem;
-    font: 600 0.82rem var(--screna-font, 'Inter', 'Poppins', sans-serif);
-    cursor: pointer;
-  }
-
-  .reset-btn:hover {
-    background: #e6f5f9;
-    border-color: #0a7f9d;
+    font-size: 0.85rem;
+    color: var(--screna-text-secondary);
   }
 
   .table-footer {
@@ -1030,14 +1101,13 @@
     gap: 0.75rem 1rem;
     flex-wrap: wrap;
     padding: 0.85rem 1.15rem;
-    border-top: 1px solid #eef2f6;
-    background: #f0fafc;
+    border-top: 1px solid var(--screna-border);
+    background: var(--screna-surface-2);
   }
 
   .table-count {
     font-size: 0.82rem;
-    color: #475569;
-    font-weight: 500;
+    color: var(--screna-text-secondary);
   }
 
   .pagination {
@@ -1050,16 +1120,12 @@
   .page-num {
     min-height: 34px;
     padding: 0.35rem 0.75rem;
-    border-radius: 8px;
-    border: 1px solid #dce7ec;
-    background: #ffffff;
-    color: #334e68;
-    font: 600 0.8rem/1 var(--screna-font, 'Inter', 'Poppins', sans-serif);
+    border-radius: 999px;
+    border: 1px solid var(--screna-border);
+    background: var(--screna-surface);
+    color: var(--screna-text);
+    font: 600 0.8rem/1 var(--screna-font);
     cursor: pointer;
-    transition:
-      background-color 0.15s ease,
-      border-color 0.15s ease,
-      color 0.15s ease;
   }
 
   .page-num {
@@ -1067,220 +1133,155 @@
     padding: 0.35rem 0.5rem;
   }
 
-  .page-btn:hover:not(:disabled),
-  .page-num:hover:not(:disabled) {
-    background: #e6f5f9;
-    border-color: #0a7f9d;
-    color: #0a7f9d;
-  }
-
   .page-num.active {
-    background: #0a7f9d;
-    border-color: #0a7f9d;
+    background: var(--screna-primary);
+    border-color: var(--screna-primary);
     color: #ffffff;
   }
 
   .page-btn:disabled,
   .page-num:disabled {
-    opacity: 0.5;
+    opacity: 0.45;
     cursor: not-allowed;
   }
 
-  /* Skeleton */
-  .skeleton-row td {
-    pointer-events: none;
-  }
-
-  .sk {
-    border-radius: 7px;
-    background: linear-gradient(90deg, #edf1f5 25%, #f6f8fa 50%, #edf1f5 75%);
-    background-size: 200% 100%;
-    animation: sk-move 1.3s ease infinite;
-  }
-
-  .sk-name {
-    width: 150px;
-    height: 14px;
-    margin-bottom: 6px;
-  }
-
-  .sk-email {
-    width: 120px;
-    height: 11px;
-  }
-
-  .sk-pill {
-    width: 72px;
-    height: 24px;
-    border-radius: 999px;
-  }
-
-  .sk-pill.sm {
-    width: 62px;
-  }
-
-  .sk-str {
-    width: 165px;
-    height: 12px;
-    margin-bottom: 6px;
-  }
-
-  .sk-badge {
-    width: 112px;
-    height: 22px;
-    border-radius: 999px;
-  }
-
-  .sk-action {
-    width: 120px;
-    height: 30px;
-    margin-left: auto;
-  }
-
-  @keyframes sk-move {
-    from {
-      background-position: 200% 0;
-    }
-    to {
-      background-position: -200% 0;
-    }
-  }
-
-  /* Modal konfirmasi */
   .modal-overlay {
     position: fixed;
     inset: 0;
     background: rgba(15, 23, 42, 0.45);
+    backdrop-filter: blur(8px);
     display: flex;
     align-items: center;
     justify-content: center;
     padding: 1.25rem;
-    z-index: 60;
+    z-index: 65;
   }
 
   .modal-box {
     width: 100%;
     max-width: 460px;
-    background: #ffffff;
-    border-radius: 16px;
+    background: var(--screna-surface);
+    border: 1px solid var(--screna-border);
+    border-radius: 22px;
     padding: 1.5rem;
-    box-shadow: 0 22px 50px rgba(15, 23, 42, 0.22);
+    box-shadow: 0 24px 56px rgba(15, 23, 42, 0.25);
     display: flex;
     flex-direction: column;
     gap: 1rem;
+    max-height: 92vh;
+    overflow-y: auto;
+  }
+
+  .modal-box.wide {
+    max-width: 600px;
   }
 
   .modal-head {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     justify-content: space-between;
     gap: 1rem;
   }
 
   .modal-head h3 {
-    margin: 0;
-    font-size: 1.08rem;
+    margin: 0 0 0.2rem;
+    font-size: 1.1rem;
     font-weight: 700;
-    color: #0f172a;
-    font-family: var(--screna-font, 'Inter', 'Poppins', sans-serif);
+  }
+
+  .modal-sub {
+    margin: 0;
+    font-size: 0.83rem;
+    color: var(--screna-text-secondary);
   }
 
   .modal-x {
     border: none;
     background: none;
-    color: #475569;
+    color: var(--screna-text-secondary);
     font-size: 1.4rem;
-    line-height: 1;
     cursor: pointer;
-    padding: 0.1rem 0.3rem;
+    line-height: 1;
   }
 
   .modal-desc {
     margin: 0;
-    font-size: 0.9rem;
+    font-size: 0.88rem;
     line-height: 1.55;
-    color: #52606d;
+    color: var(--screna-text-secondary);
+  }
+
+  .create-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+  }
+
+  .form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.85rem;
   }
 
   .modal-field {
     display: flex;
     flex-direction: column;
-    gap: 0.4rem;
-    font-size: 0.84rem;
+    gap: 0.32rem;
+    font-size: 0.82rem;
     font-weight: 600;
-    color: #0f172a;
-  }
-
-  .modal-field textarea {
-    min-height: 84px;
-    padding: 0.65rem 0.85rem;
-    border: 1.5px solid #dce7ec;
-    border-radius: 10px;
-    font: 400 0.88rem/1.45 var(--screna-font, 'Inter', 'Poppins', sans-serif);
-    color: #0f172a;
-    resize: vertical;
-  }
-
-  .modal-field textarea:focus {
-    outline: none;
-    border-color: #0a7f9d;
-    box-shadow: 0 0 0 3px rgba(10, 127, 157, 0.14);
+    color: var(--screna-text);
   }
 
   .modal-actions {
     display: flex;
-    align-items: center;
     justify-content: flex-end;
     gap: 0.65rem;
     margin-top: 0.25rem;
   }
 
   .btn-cancel {
-    border: 1px solid #dce7ec;
-    background: #ffffff;
-    color: #52606d;
-    border-radius: 9px;
-    padding: 0.6rem 1.05rem;
-    font: 600 0.86rem/1 var(--screna-font, 'Inter', 'Poppins', sans-serif);
+    padding: 0.58rem 1.05rem;
+    border-radius: 999px;
+    border: 1px solid var(--screna-border);
+    background: var(--screna-surface);
+    color: var(--screna-text);
+    font: 600 0.85rem var(--screna-font);
     cursor: pointer;
   }
 
-  .btn-cancel:hover:not(:disabled) {
-    background: #f5f9fa;
+  .btn-primary-solid {
+    padding: 0.58rem 1.2rem;
+    border-radius: 999px;
+    border: none;
+    background: var(--screna-primary-gradient);
+    color: #ffffff;
+    font: 700 0.85rem var(--screna-font);
+    cursor: pointer;
   }
 
   .btn-danger-solid {
+    padding: 0.58rem 1.2rem;
+    border-radius: 999px;
     border: none;
-    background: #c62828;
+    background: var(--t1);
     color: #ffffff;
-    border-radius: 9px;
-    padding: 0.62rem 1.1rem;
-    font: 600 0.86rem/1 var(--screna-font, 'Inter', 'Poppins', sans-serif);
+    font: 700 0.85rem var(--screna-font);
     cursor: pointer;
   }
 
-  .btn-danger-solid:hover:not(:disabled) {
-    background: #a51f1f;
+  .sk {
+    height: 14px;
+    border-radius: 6px;
+    background: var(--screna-surface-2);
   }
+  .sk-name { width: 160px; }
+  .sk-pill { width: 76px; }
+  .sk-str { width: 140px; }
+  .sk-action { width: 120px; margin-left: auto; }
 
-  .btn-activate-solid {
-    border: none;
-    background: #0a7f9d;
-    color: #ffffff;
-    border-radius: 9px;
-    padding: 0.62rem 1.1rem;
-    font: 600 0.86rem/1 var(--screna-font, 'Inter', 'Poppins', sans-serif);
-    cursor: pointer;
-  }
-
-  .btn-activate-solid:hover:not(:disabled) {
-    background: #086982;
-  }
-
-  .btn-cancel:disabled,
-  .btn-danger-solid:disabled,
-  .btn-activate-solid:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
+  @media (max-width: 600px) {
+    .form-grid {
+      grid-template-columns: 1fr;
+    }
   }
 </style>

@@ -29,7 +29,10 @@
 
 <section class="summary-section" aria-labelledby="summary-heading">
   <div class="section-header">
-    <h2 id="summary-heading">Ringkasan Operasional (Anonim)</h2>
+    <div>
+      <h2 id="summary-heading">Ringkasan Operasional (Anonim)</h2>
+      <p class="section-sub">Metrik agregat skrining Android dan status basis pengetahuan aktif.</p>
+    </div>
     <span class="updated-stamp">{updatedLabel}</span>
   </div>
 
@@ -50,11 +53,10 @@
     </div>
   {:else if overview}
     <div class="stats-grid">
-      <!-- 1. Total Pengguna -->
       <article class="stat-card">
         <div class="card-top">
           <span class="card-label">Total Pengguna</span>
-          <div class="card-icon teal" aria-hidden="true">
+          <div class="card-icon sky" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none">
               <circle cx="9.5" cy="8.25" r="3.25" stroke="currentColor" stroke-width="1.8" />
               <path
@@ -75,15 +77,14 @@
         </div>
         <div class="metric-value">{formatNumberId(overview.users.total)}</div>
         <p class="metric-sub">
-          {formatNumberId(overview.users.pakar)} Pakar &bull; {formatNumberId(overview.users.admin)} Admin &bull; {formatNumberId(overview.users.anonim)} Anonim
+          {formatNumberId(overview.users.pakar)} Pakar &bull; {formatNumberId(overview.users.admin)} Admin &bull; {formatNumberId(overview.users.anonim)} Pasien
         </p>
       </article>
 
-      <!-- 2. Skrining Hari Ini -->
       <article class="stat-card">
         <div class="card-top">
           <span class="card-label">Skrining Hari Ini</span>
-          <div class="card-icon teal" aria-hidden="true">
+          <div class="card-icon sky" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none">
               <path
                 d="M4 12.5H7.5L10 6.5L13.5 17.5L16 12.5H20"
@@ -97,18 +98,10 @@
         </div>
         <div class="metric-value">{formatNumberId(overview.screenings.today)}</div>
         <p class="metric-trend" class:down={overview.screenings.trendPercent < 0}>
-          <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
-            {#if overview.screenings.trendPercent < 0}
-              <path d="M3.5 5.5L8 10L12.5 5.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
-            {:else}
-              <path d="M3.5 10.5L8 6L12.5 10.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
-            {/if}
-          </svg>
           <span>{trendText}</span>
         </p>
       </article>
 
-      <!-- 3. Proporsi Red Flag -->
       <article class="stat-card">
         <div class="card-top">
           <span class="card-label">Proporsi Red Flag</span>
@@ -127,19 +120,18 @@
         </div>
         <div class="metric-value">{overview.redFlag.percentage.toLocaleString('id-ID')}%</div>
         <p class="metric-danger">
-          {formatNumberId(overview.redFlag.todayCases)} kasus tanda waspada hari ini
+          {formatNumberId(overview.redFlag.todayCases)} kasus tanda bahaya hari ini
         </p>
       </article>
 
-      <!-- 4. Distribusi T1 / T2 / T3 -->
       <article class="stat-card">
         <div class="card-top">
           <span class="card-label">Distribusi T1 / T2 / T3</span>
           <div class="card-icon neutral" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none">
-              <rect x="4" y="6" width="16" height="3" rx="1.5" fill="#C62828" />
-              <rect x="4" y="10.75" width="12" height="3" rx="1.5" fill="#E08E0B" />
-              <rect x="4" y="15.5" width="14" height="3" rx="1.5" fill="#2E7D32" />
+              <rect x="4" y="6" width="16" height="3" rx="1.5" fill="var(--t1)" />
+              <rect x="4" y="10.75" width="12" height="3" rx="1.5" fill="var(--t2)" />
+              <rect x="4" y="15.5" width="14" height="3" rx="1.5" fill="var(--t3)" />
             </svg>
           </div>
         </div>
@@ -182,6 +174,22 @@
         </div>
       </article>
     </div>
+
+    {#if overview.kb}
+      <div class="sync-strip">
+        <div class="sync-info">
+          <span class="sync-pill">Sinkronisasi Android Aktif</span>
+          <strong>Basis Pengetahuan v{overview.kb.publishedVersion}</strong>
+          <span class="sync-meta">
+            {overview.kb.rulesCount} aturan aktif &bull; {overview.kb.symptomsCount} gejala klinis tersedia di endpoint
+            <code>/kb/knowledge_base.json</code>
+          </span>
+        </div>
+        {#if (overview.users.pendingPakar ?? 0) > 0}
+          <span class="pending-chip">{overview.users.pendingPakar} Pakar menunggu verifikasi STR</span>
+        {/if}
+      </div>
+    {/if}
   {/if}
 </section>
 
@@ -194,25 +202,34 @@
 
   .section-header {
     display: flex;
-    align-items: baseline;
+    align-items: flex-end;
     justify-content: space-between;
     gap: 0.75rem 1rem;
     flex-wrap: wrap;
   }
 
   .section-header h2 {
+    margin: 0 0 0.2rem;
+    font-size: 1.2rem;
+    font-weight: 800;
+    color: var(--screna-text);
+    letter-spacing: -0.025em;
+  }
+
+  .section-sub {
     margin: 0;
-    font-size: 1.08rem;
-    font-weight: 700;
-    color: #0f172a;
-    letter-spacing: -0.01em;
-    font-family: var(--screna-font, 'Inter', 'Poppins', sans-serif);
+    font-size: 0.86rem;
+    color: var(--screna-text-secondary);
   }
 
   .updated-stamp {
-    font-size: 0.82rem;
-    font-weight: 500;
-    color: #475569;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--screna-text-secondary);
+    padding: 0.3rem 0.75rem;
+    border-radius: 999px;
+    background: var(--screna-surface);
+    border: 1px solid var(--screna-border);
   }
 
   .error-box {
@@ -221,46 +238,42 @@
     justify-content: space-between;
     gap: 1rem;
     padding: 0.95rem 1.15rem;
-    border-radius: 12px;
-    background: #fef2f2;
-    border: 1px solid #f5c6cb;
-    color: #c62828;
-    font-size: 0.9rem;
+    border-radius: 16px;
+    background: var(--t1-latar);
+    border: 1px solid var(--t1-garis);
+    color: var(--t1-teks);
+    font-size: 0.88rem;
     font-weight: 600;
   }
 
   .retry-btn {
-    border: 1px solid #c62828;
-    background: #ffffff;
-    color: #c62828;
-    border-radius: 8px;
-    padding: 0.45rem 0.85rem;
-    font: 600 0.82rem var(--screna-font, 'Inter', 'Poppins', sans-serif);
+    border: 1px solid currentColor;
+    background: var(--screna-surface);
+    color: inherit;
+    border-radius: 999px;
+    padding: 0.42rem 0.9rem;
+    font: 600 0.82rem var(--screna-font);
     cursor: pointer;
     flex-shrink: 0;
-  }
-
-  .retry-btn:hover {
-    background: #fef2f2;
   }
 
   .stats-grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 1.15rem;
+    gap: 1.1rem;
   }
 
   .stat-card {
-    background: #ffffff;
-    border: 1px solid #e2ecf0;
-    border-radius: 14px;
+    background: var(--screna-surface);
+    border: 1px solid var(--screna-border);
+    border-radius: 20px;
     padding: 1.25rem 1.3rem;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
     gap: 0.75rem;
     min-height: 152px;
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+    box-shadow: var(--screna-shadow-sm);
   }
 
   .card-top {
@@ -271,16 +284,16 @@
   }
 
   .card-label {
-    font-size: 0.86rem;
+    font-size: 0.84rem;
     font-weight: 600;
-    color: #475569;
+    color: var(--screna-text-secondary);
     line-height: 1.35;
   }
 
   .card-icon {
     width: 38px;
     height: 38px;
-    border-radius: 10px;
+    border-radius: 12px;
     display: grid;
     place-items: center;
     flex-shrink: 0;
@@ -291,80 +304,69 @@
     height: 20px;
   }
 
-  .card-icon.teal {
-    background: #e6f5f9;
-    color: #0a7f9d;
+  .card-icon.sky {
+    background: var(--screna-accent-bg);
+    color: var(--screna-primary);
   }
 
   .card-icon.danger {
-    background: #fef2f2;
-    color: #c62828;
+    background: var(--t1-latar);
+    color: var(--t1);
   }
 
   .card-icon.neutral {
-    background: #f5f9fa;
+    background: var(--screna-surface-2);
   }
 
   .metric-value {
     font-size: 2rem;
     font-weight: 800;
     line-height: 1.1;
-    color: #0f172a;
-    letter-spacing: -0.02em;
+    color: var(--screna-text);
+    letter-spacing: -0.03em;
     font-variant-numeric: tabular-nums;
   }
 
   .metric-sub {
     margin: 0;
-    font-size: 0.81rem;
-    color: #475569;
+    font-size: 0.8rem;
+    color: var(--screna-text-secondary);
     line-height: 1.4;
     max-width: none;
   }
 
   .metric-trend {
     margin: 0;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-    font-size: 0.81rem;
-    font-weight: 600;
-    color: #2e7d32;
-    line-height: 1.35;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--t3-teks);
   }
 
   .metric-trend.down {
-    color: #c62828;
-  }
-
-  .metric-trend svg {
-    width: 14px;
-    height: 14px;
-    flex-shrink: 0;
+    color: var(--t1-teks);
   }
 
   .metric-danger {
     margin: 0;
-    font-size: 0.81rem;
+    font-size: 0.8rem;
     font-weight: 600;
-    color: #c62828;
-    line-height: 1.4;
+    color: var(--t1-teks);
   }
 
   .triage-body {
     display: flex;
     flex-direction: column;
-    gap: 0.85rem;
+    gap: 0.8rem;
     margin-top: auto;
   }
 
   .triage-bar {
     display: flex;
     width: 100%;
-    height: 12px;
+    height: 10px;
     border-radius: 999px;
     overflow: hidden;
-    background: #eef2f6;
+    background: var(--screna-surface-2);
     gap: 2px;
   }
 
@@ -375,19 +377,19 @@
   }
 
   .seg.t1 {
-    background: #c62828;
+    background: var(--t1);
   }
 
   .seg.t2 {
-    background: #e08e0b;
+    background: var(--t2);
   }
 
   .seg.t3 {
-    background: #2e7d32;
+    background: var(--t3);
   }
 
   .seg.empty {
-    background: #dce7ec;
+    background: var(--screna-border);
   }
 
   .triage-legend {
@@ -396,8 +398,8 @@
     justify-content: space-between;
     gap: 0.45rem;
     flex-wrap: wrap;
-    font-size: 0.81rem;
-    color: #52606d;
+    font-size: 0.8rem;
+    color: var(--screna-text-secondary);
     font-variant-numeric: tabular-nums;
   }
 
@@ -408,7 +410,7 @@
   }
 
   .legend-item strong {
-    color: #0f172a;
+    color: var(--screna-text);
     font-weight: 700;
   }
 
@@ -420,27 +422,71 @@
   }
 
   .dot.t1 {
-    background: #c62828;
+    background: var(--t1);
   }
 
   .dot.t2 {
-    background: #e08e0b;
+    background: var(--t2);
   }
 
   .dot.t3 {
-    background: #2e7d32;
+    background: var(--t3);
   }
 
-  /* Skeleton loading */
+  .sync-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1rem;
+    flex-wrap: wrap;
+    background: var(--screna-surface);
+    border: 1px solid var(--screna-border);
+    border-radius: 18px;
+    padding: 0.95rem 1.25rem;
+    box-shadow: var(--screna-shadow-sm);
+  }
+
+  .sync-info {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    flex-wrap: wrap;
+    font-size: 0.86rem;
+    color: var(--screna-text);
+  }
+
+  .sync-pill {
+    padding: 0.22rem 0.65rem;
+    border-radius: 999px;
+    background: var(--screna-accent-bg);
+    color: var(--nila-gelap);
+    font-size: 0.74rem;
+    font-weight: 700;
+  }
+
+  .sync-meta {
+    color: var(--screna-text-secondary);
+    font-size: 0.82rem;
+  }
+
+  .pending-chip {
+    padding: 0.26rem 0.75rem;
+    border-radius: 999px;
+    background: var(--t2-latar);
+    border: 1px solid var(--t2-garis);
+    color: var(--t2-teks);
+    font-size: 0.78rem;
+    font-weight: 700;
+  }
+
   .skeleton {
     pointer-events: none;
   }
 
   .sk-line {
     border-radius: 8px;
-    background: linear-gradient(90deg, #edf1f5 25%, #f6f8fa 50%, #edf1f5 75%);
-    background-size: 200% 100%;
-    animation: sk-shimmer 1.3s ease infinite;
+    background: var(--screna-surface-2);
+    opacity: 0.8;
   }
 
   .sk-line.short {
@@ -456,15 +502,6 @@
   .sk-line.med {
     width: 78%;
     height: 14px;
-  }
-
-  @keyframes sk-shimmer {
-    from {
-      background-position: 200% 0;
-    }
-    to {
-      background-position: -200% 0;
-    }
   }
 
   @media (max-width: 1200px) {

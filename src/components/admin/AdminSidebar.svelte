@@ -5,6 +5,7 @@
 
   interface Props {
     active: AdminSection;
+    pendingPakar?: number;
     loggingOut?: boolean;
     mobileOpen?: boolean;
     onSelect: (section: AdminSection) => void;
@@ -14,6 +15,7 @@
 
   let {
     active,
+    pendingPakar = 0,
     loggingOut = false,
     mobileOpen = false,
     onSelect,
@@ -67,10 +69,10 @@
           <span class="nav-icon" aria-hidden="true">
             {#if item.id === 'ringkasan'}
               <svg viewBox="0 0 24 24" fill="none">
-                <rect x="3.5" y="3.5" width="7" height="7" rx="1.8" stroke="currentColor" stroke-width="1.8" />
-                <rect x="13.5" y="3.5" width="7" height="7" rx="1.8" stroke="currentColor" stroke-width="1.8" />
-                <rect x="3.5" y="13.5" width="7" height="7" rx="1.8" stroke="currentColor" stroke-width="1.8" />
-                <rect x="13.5" y="13.5" width="7" height="7" rx="1.8" stroke="currentColor" stroke-width="1.8" />
+                <rect x="3.5" y="3.5" width="7" height="7" rx="2" stroke="currentColor" stroke-width="1.8" />
+                <rect x="13.5" y="3.5" width="7" height="7" rx="2" stroke="currentColor" stroke-width="1.8" />
+                <rect x="3.5" y="13.5" width="7" height="7" rx="2" stroke="currentColor" stroke-width="1.8" />
+                <rect x="13.5" y="13.5" width="7" height="7" rx="2" stroke="currentColor" stroke-width="1.8" />
               </svg>
             {:else if item.id === 'pengguna'}
               <svg viewBox="0 0 24 24" fill="none">
@@ -117,7 +119,10 @@
               </svg>
             {/if}
           </span>
-          <span>{item.label}</span>
+          <span class="nav-label">{item.label}</span>
+          {#if item.id === 'pengguna' && pendingPakar > 0}
+            <span class="nav-badge" title="Pakar menunggu verifikasi STR">{pendingPakar}</span>
+          {/if}
         </button>
       {/each}
     </nav>
@@ -138,7 +143,7 @@
         </svg>
         <strong>Batasan Peran Admin</strong>
       </div>
-      <p>Admin tidak dapat membuka jawaban pasien teridentifikasi maupun mengubah konten klinis.</p>
+      <p>Admin tidak membuka data medis pasien teridentifikasi dan tidak mengubah isi klinis secara langsung.</p>
     </div>
 
     <button type="button" class="logout-btn" onclick={onLogout} disabled={loggingOut}>
@@ -170,8 +175,8 @@
   .sidebar {
     width: 268px;
     flex-shrink: 0;
-    background: #ffffff;
-    border-right: 1px solid #e2ecf0;
+    background: var(--screna-surface);
+    border-right: 1px solid var(--screna-border);
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -200,11 +205,11 @@
   .brand-mark {
     width: 38px;
     height: 38px;
-    border-radius: 10px;
+    border-radius: 11px;
     display: grid;
     place-items: center;
     flex-shrink: 0;
-    box-shadow: 0 4px 12px rgba(10, 127, 157, 0.2);
+    box-shadow: 0 6px 14px rgba(14, 165, 233, 0.24);
   }
 
   .brand-copy {
@@ -216,15 +221,15 @@
   .brand-name {
     font-size: 1.2rem;
     font-weight: 800;
-    letter-spacing: -0.02em;
-    color: #0f172a;
+    letter-spacing: -0.025em;
+    color: var(--screna-text);
     line-height: 1.1;
   }
 
   .brand-sub {
-    font-size: 0.78rem;
-    font-weight: 500;
-    color: #475569;
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: var(--screna-text-secondary);
     line-height: 1.2;
   }
 
@@ -239,33 +244,30 @@
     display: flex;
     align-items: center;
     gap: 0.75rem;
-    padding: 0.72rem 0.85rem;
+    padding: 0.72rem 0.9rem;
     border: none;
-    border-radius: 10px;
+    border-radius: 13px;
     background: transparent;
-    color: #52606d;
-    font: 600 0.92rem/1.25 var(--screna-font, 'Inter', 'Poppins', sans-serif);
+    color: var(--screna-text-secondary);
+    font: 600 0.9rem/1.25 var(--screna-font);
     text-align: left;
     cursor: pointer;
-    transition:
-      background-color 0.15s ease,
-      color 0.15s ease;
+    transition: background-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
   }
 
   .nav-item:hover {
-    background: #f5f9fa;
-    color: #0f172a;
+    background: var(--screna-surface-2);
+    color: var(--screna-text);
+  }
+
+  .nav-item:active {
+    transform: scale(0.985);
   }
 
   .nav-item.active {
-    background: #e6f5f9;
-    color: #0a7f9d;
+    background: var(--screna-accent-bg);
+    color: var(--nila-gelap);
     font-weight: 700;
-  }
-
-  .nav-item:focus-visible {
-    outline: none;
-    box-shadow: 0 0 0 2.5px #0a7f9d;
   }
 
   .nav-icon {
@@ -282,18 +284,36 @@
     height: 20px;
   }
 
+  .nav-label {
+    flex: 1;
+  }
+
+  .nav-badge {
+    min-width: 22px;
+    height: 22px;
+    padding: 0 0.42rem;
+    border-radius: 999px;
+    background: var(--t2-latar);
+    color: var(--t2-teks);
+    font-size: 0.72rem;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
   .sidebar-bottom {
     display: flex;
     flex-direction: column;
     gap: 0.9rem;
     padding-top: 1.25rem;
-    border-top: 1px solid #eef2f6;
+    border-top: 1px solid var(--screna-border);
   }
 
   .role-notice {
-    background: #f8fafc;
-    border: 1px solid #e2ecf0;
-    border-radius: 12px;
+    background: var(--screna-surface-2);
+    border: 1px solid var(--screna-border);
+    border-radius: 15px;
     padding: 0.85rem 0.9rem;
   }
 
@@ -301,7 +321,7 @@
     display: flex;
     align-items: center;
     gap: 0.45rem;
-    color: #0a7f9d;
+    color: var(--screna-primary);
     font-size: 0.8rem;
     margin-bottom: 0.35rem;
   }
@@ -314,9 +334,9 @@
 
   .role-notice p {
     margin: 0;
-    font-size: 0.78rem;
+    font-size: 0.77rem;
     line-height: 1.48;
-    color: #475569;
+    color: var(--screna-text-secondary);
     max-width: none;
   }
 
@@ -327,24 +347,26 @@
     justify-content: center;
     gap: 0.55rem;
     padding: 0.7rem 0.9rem;
-    border-radius: 10px;
-    border: 1px solid #e2ecf0;
-    background: #ffffff;
-    color: #c62828;
-    font: 600 0.9rem/1 var(--screna-font, 'Inter', 'Poppins', sans-serif);
+    border-radius: 999px;
+    border: 1px solid var(--screna-border);
+    background: var(--screna-surface);
+    color: var(--t1-teks);
+    font: 600 0.88rem/1 var(--screna-font);
     cursor: pointer;
-    transition:
-      background-color 0.15s ease,
-      border-color 0.15s ease;
+    transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
   }
 
   .logout-btn:hover:not(:disabled) {
-    background: #fef2f2;
-    border-color: #f5c6cb;
+    background: var(--t1-latar);
+    border-color: var(--t1-garis);
+  }
+
+  .logout-btn:active:not(:disabled) {
+    transform: scale(0.98);
   }
 
   .logout-btn:disabled {
-    opacity: 0.65;
+    opacity: 0.6;
     cursor: not-allowed;
   }
 
@@ -359,7 +381,8 @@
       position: fixed;
       inset: 0;
       border: none;
-      background: rgba(15, 23, 42, 0.38);
+      background: rgba(15, 23, 42, 0.42);
+      backdrop-filter: blur(4px);
       z-index: 35;
       cursor: pointer;
     }
@@ -372,7 +395,7 @@
       transform: translateX(-100%);
       transition: transform 0.2s ease;
       z-index: 40;
-      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.18);
+      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.24);
     }
 
     .sidebar.open {

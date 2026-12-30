@@ -83,7 +83,7 @@
 </script>
 
 <svelte:head>
-  <title>Lupa Kata Sandi — Screna Pakar Portal</title>
+  <title>Lupa Kata Sandi - Screna Pakar Portal</title>
 </svelte:head>
 
 <div class="pakar-shell">
@@ -241,22 +241,10 @@
 
 <style>
   .pakar-shell {
-    --screna-primary: #0a7f9d;
-    --screna-primary-hover: #086982;
-    --screna-accent-bg: #e6f5f9;
-    --screna-page-bg: #f5f9fa;
-    --screna-surface: #ffffff;
-    --screna-text: #0f172a;
-    --screna-text-secondary: #475569;
-    --screna-border: #dce7ec;
-    --screna-error: #c62828;
-    --screna-error-bg: #fef2f2;
-    --screna-font: 'Inter', 'Poppins', var(--font);
-
     min-height: 100vh;
     width: 100%;
     background:
-      radial-gradient(circle at 50% 0%, rgba(230, 245, 249, 0.9) 0%, rgba(245, 249, 250, 0) 48%),
+      radial-gradient(circle at 50% -10%, var(--screna-accent-bg) 0%, transparent 52%),
       var(--screna-page-bg);
     color: var(--screna-text);
     font-family: var(--screna-font);
@@ -276,12 +264,10 @@
 
   .reset-card {
     background: var(--screna-surface);
-    border: 1px solid #e2ecf0;
-    border-radius: 16px;
+    border: 1px solid var(--screna-border);
+    border-radius: 24px;
     padding: 2.15rem 2rem;
-    box-shadow:
-      0 1px 2px rgba(15, 23, 42, 0.04),
-      0 12px 32px rgba(15, 23, 42, 0.06);
+    box-shadow: var(--screna-shadow-md);
   }
 
   .brand-header {
@@ -486,11 +472,12 @@
     width: 100%;
     min-height: 46px;
     border: none;
-    border-radius: 10px;
-    background: var(--screna-primary);
+    border-radius: 999px;
+    background: var(--screna-primary-gradient);
     color: #ffffff;
-    font: 600 0.94rem/1 var(--screna-font);
+    font: 700 0.94rem/1 var(--screna-font);
     cursor: pointer;
+    box-shadow: 0 6px 18px rgba(14, 165, 233, 0.24);
   }
 
   .submit-btn:hover:not(:disabled) {

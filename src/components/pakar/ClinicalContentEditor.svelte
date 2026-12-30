@@ -1,268 +1,200 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import type { TriageCode } from '../../../shared/types';
-  import { errorMessage } from '../../lib/api';
-  import {
-    DISEASE_OPTIONS,
-    DURATION_OPERATORS,
-    PARAMETER_OPTIONS,
-    TRIAGE_OPTIONS,
-    fetchPakarClinicalDrafts,
-    parameterTypeFor,
-    savePakarClinicalDraft,
-    submitPakarClinicalDraft,
-    type ClinicalRuleCondition,
-    type PakarClinicalDraft,
-  } from '../../lib/pakarClinicalContent';
+  import type { KbVersionDetail, KbVersionMeta } from '../../../shared/api';
+  import type { RegressionReport } from '../../../shared/types';
+  import { api, errorMessage } from '../../lib/api';
+  import { formatWibTimestamp } from '../../lib/adminOverview';
 
-  let drafts = $state<PakarClinicalDraft[]>([]);
-  let selectedCode = $state<string>('P01');
+  let versions = $state<KbVersionMeta[]>([]);
+  let activeDetail = $state<KbVersionDetail | null>(null);
   let loading = $state(true);
-  let loadError = $state<string | null>(null);
-
-  // Editable form state for currently selected condition
-  let conditions = $state<ClinicalRuleCondition[]>([]);
-  let conclusionDisease = $state<string>('P01');
-  let conclusionTriage = $state<TriageCode>('T2');
-  let durationInput = $state<string>('14');
-  let symptomQuestion = $state<string>('');
-  let selfCareEducation = $state<string>('');
-
-  let savingDraft = $state(false);
-  let submitting = $state(false);
+  let error = $state<string | null>(null);
   let notice = $state<string | null>(null);
-  let formError = $state<string | null>(null);
-  let fieldErrors = $state<Record<string, string>>({});
 
-  const currentDraft = $derived(drafts.find((d) => d.code === selectedCode) ?? null);
+  let draftNote = $state('');
+  let creatingDraft = $state(false);
+  let busyAction = $state<'regression' | 'validate' | 'save-disease' | 'save-symptom' | null>(null);
+  let lastRegression = $state<RegressionReport | null>(null);
 
-  function hydrateForm(draft: PakarClinicalDraft) {
-    conditions = draft.conditions.map((c) => ({ ...c }));
-    if (conditions.length === 0) {
-      conditions = [
-        {
-          id: `c-${Date.now()}`,
-          parameter: PARAMETER_OPTIONS[0].label,
-          tipe: 'gejala',
-          operator: 'EQ',
-          nilai: 'Ya',
-        },
-      ];
-    }
-    conclusionDisease = draft.conclusionDisease;
-    conclusionTriage = draft.conclusionTriage;
-    durationInput = String(draft.durationThresholdDays);
-    symptomQuestion = draft.symptomQuestion;
-    selfCareEducation = draft.selfCareEducation;
-    fieldErrors = {};
-    formError = null;
+  let activeTab = $state<'penyakit' | 'gejala'>('penyakit');
+  let selectedDiseaseCode = $state('P01');
+  let selectedSymptomCode = $state('G01');
+
+  // Form edit penyakit (edukasi non-obat)
+  let diseaseName = $state('');
+  let diseaseDesc = $state('');
+  let diseaseDo = $state('');
+  let diseaseAvoid = $state('');
+  let diseaseSeeDoctor = $state('');
+
+  // Form edit pertanyaan gejala
+  let symptomLabel = $state('');
+  let symptomQuestion = $state('');
+  let symptomExplanation = $state('');
+
+  const publishedVersion = $derived(versions.find((v) => v.status === 'PUBLISHED') ?? null);
+  const openDraft = $derived(versions.find((v) => v.status === 'DRAFT' || v.status === 'VALIDATED') ?? null);
+  const isEditable = $derived(activeDetail?.meta.status === 'DRAFT');
+
+  function hydrateDisease(code: string) {
+    const d = activeDetail?.diseases.find((item) => item.code === code);
+    if (!d) return;
+    selectedDiseaseCode = d.code;
+    diseaseName = d.name;
+    diseaseDesc = d.shortDescription;
+    diseaseDo = d.educationDo.join('\n');
+    diseaseAvoid = d.educationAvoid.join('\n');
+    diseaseSeeDoctor = d.educationSeeDoctor.join('\n');
   }
 
-  async function loadAllDrafts() {
+  function hydrateSymptom(code: string) {
+    const s = activeDetail?.symptoms.find((item) => item.code === code);
+    if (!s) return;
+    selectedSymptomCode = s.code;
+    symptomLabel = s.label;
+    symptomQuestion = s.question;
+    symptomExplanation = s.explanation;
+  }
+
+  async function loadAll() {
     loading = true;
-    loadError = null;
+    error = null;
     try {
-      const list = await fetchPakarClinicalDrafts();
-      drafts = list;
-      const active = list.find((d) => d.code === selectedCode) ?? list[0];
-      if (active) {
-        selectedCode = active.code;
-        hydrateForm(active);
+      const list = await api.get<KbVersionMeta[]>('/api/kb-admin/versions');
+      versions = list;
+      const target = list.find((v) => v.status === 'DRAFT' || v.status === 'VALIDATED') ?? list.find((v) => v.status === 'PUBLISHED') ?? list[0];
+      if (target) {
+        const detail = await api.get<KbVersionDetail>(`/api/kb-admin/versions/${target.versi}`);
+        activeDetail = detail;
+        hydrateDisease(selectedDiseaseCode || detail.diseases[0]?.code || 'P01');
+        hydrateSymptom(selectedSymptomCode || detail.symptoms[0]?.code || 'G01');
       }
     } catch (err) {
-      loadError = errorMessage(err);
+      error = errorMessage(err);
     } finally {
       loading = false;
     }
   }
 
   onMount(() => {
-    void loadAllDrafts();
+    void loadAll();
   });
 
-  function handleConditionSelect(nextCode: string) {
-    selectedCode = nextCode;
+  async function handleCreateDraft(e: SubmitEvent) {
+    e.preventDefault();
+    if (creatingDraft) return;
+    creatingDraft = true;
+    error = null;
     notice = null;
-    const found = drafts.find((d) => d.code === nextCode);
-    if (found) hydrateForm(found);
-  }
-
-  function addConditionRow() {
-    const hasDuration = conditions.some((c) => c.tipe === 'durasi');
-    const nextParam = hasDuration ? PARAMETER_OPTIONS[1] : PARAMETER_OPTIONS[PARAMETER_OPTIONS.length - 1];
-    conditions = [
-      ...conditions,
-      {
-        id: `c-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        parameter: nextParam.label,
-        tipe: nextParam.tipe,
-        operator: nextParam.tipe === 'durasi' ? 'GT' : 'EQ',
-        nilai: nextParam.tipe === 'durasi' ? String(Math.max(0, Number(durationInput) || 14)) : 'Ya',
-      },
-    ];
-    formError = null;
-    notice = null;
-  }
-
-  function removeConditionRow(index: number) {
-    if (index === 0 || conditions.length <= 1) return;
-    conditions = conditions.filter((_, i) => i !== index);
-    formError = null;
-  }
-
-  function handleParameterChange(index: number, newParam: string) {
-    const tipe = parameterTypeFor(newParam);
-    conditions = conditions.map((row, i) => {
-      if (i !== index) return row;
-      return {
-        ...row,
-        parameter: newParam,
-        tipe,
-        operator: tipe === 'durasi' ? 'GT' : 'EQ',
-        nilai: tipe === 'durasi' ? (Number.isFinite(Number(row.nilai)) && row.nilai ? row.nilai : '14') : 'Ya',
-      };
-    });
-    formError = null;
-  }
-
-  function handleSymptomAnswerChange(index: number, value: string) {
-    conditions = conditions.map((row, i) => (i === index ? { ...row, operator: 'EQ', nilai: value } : row));
-    formError = null;
-  }
-
-  function handleDurationOperatorChange(index: number, op: string) {
-    conditions = conditions.map((row, i) => (i === index ? { ...row, operator: op } : row));
-    formError = null;
-  }
-
-  function handleDurationValueChange(index: number, val: string) {
-    conditions = conditions.map((row, i) => (i === index ? { ...row, nilai: val } : row));
-    formError = null;
-  }
-
-  function clearFieldError(key: string) {
-    if (fieldErrors[key]) {
-      const next = { ...fieldErrors };
-      delete next[key];
-      fieldErrors = next;
+    try {
+      const created = await api.post<KbVersionMeta>('/api/kb-admin/versions', {
+        catatan: draftNote.trim() || undefined,
+      });
+      draftNote = '';
+      notice = `Draf Basis Pengetahuan v${created.versi} berhasil dibuat. Anda sekarang dapat menyunting pertanyaan gejala dan edukasi klinis.`;
+      await loadAll();
+    } catch (err) {
+      error = errorMessage(err);
+    } finally {
+      creatingDraft = false;
     }
-    if (formError) formError = null;
   }
 
-  function parseDuration(): number | null {
-    const trimmed = durationInput.trim();
-    if (!trimmed) return null;
-    const n = Number(trimmed);
-    if (!Number.isFinite(n) || !Number.isInteger(n) || n < 0 || n > 365) return null;
-    return n;
+  async function handleSaveDisease(e: SubmitEvent) {
+    e.preventDefault();
+    if (!activeDetail || !isEditable || busyAction) return;
+    const orig = activeDetail.diseases.find((d) => d.code === selectedDiseaseCode);
+    if (!orig) return;
+
+    busyAction = 'save-disease';
+    error = null;
+    notice = null;
+    try {
+      const splitLines = (text: string) =>
+        text
+          .split('\n')
+          .map((l) => l.trim())
+          .filter(Boolean);
+
+      await api.put(`/api/kb-admin/versions/${activeDetail.meta.versi}/diseases/${orig.code}`, {
+        name: diseaseName.trim() || orig.name,
+        shortDescription: diseaseDesc.trim() || orig.shortDescription,
+        triageRange: orig.triageRange,
+        relatedSymptoms: orig.relatedSymptoms,
+        educationDo: splitLines(diseaseDo),
+        educationAvoid: splitLines(diseaseAvoid),
+        educationSeeDoctor: splitLines(diseaseSeeDoctor),
+      });
+      notice = `Edukasi klinis ${orig.code} pada KB v${activeDetail.meta.versi} berhasil disimpan.`;
+      await loadAll();
+    } catch (err) {
+      error = errorMessage(err);
+    } finally {
+      busyAction = null;
+    }
   }
 
-  function validateForSubmit(): boolean {
-    const errs: Record<string, string> = {};
+  async function handleSaveSymptom(e: SubmitEvent) {
+    e.preventDefault();
+    if (!activeDetail || !isEditable || busyAction) return;
+    const orig = activeDetail.symptoms.find((s) => s.code === selectedSymptomCode);
+    if (!orig) return;
 
-    if (conditions.length === 0) {
-      errs.rules = 'Minimal harus terdapat 1 kondisi IF pada Pembuat Aturan Klinis.';
-    } else {
-      for (let i = 0; i < conditions.length; i += 1) {
-        const c = conditions[i];
-        const tag = i === 0 ? 'IF' : `AND #${i}`;
-        if (!c.parameter.trim() || !c.operator.trim() || !c.nilai.trim()) {
-          errs.rules = `Kondisi ${tag} belum lengkap.`;
-          break;
-        }
-        if (c.tipe === 'durasi') {
-          const v = Number(c.nilai);
-          if (!Number.isFinite(v) || !Number.isInteger(v) || v < 0) {
-            errs.rules = `Nilai durasi pada kondisi ${tag} harus berupa angka bulat >= 0.`;
-            break;
-          }
-        }
+    busyAction = 'save-symptom';
+    error = null;
+    notice = null;
+    try {
+      await api.put(`/api/kb-admin/versions/${activeDetail.meta.versi}/symptoms/${orig.code}`, {
+        question: symptomQuestion.trim() || orig.question,
+        label: symptomLabel.trim() || orig.label,
+        explanation: symptomExplanation.trim() || orig.explanation,
+        isRedFlag: orig.isRedFlag,
+        painRegion: orig.painRegion,
+        complaintCategories: orig.complaintCategories,
+      });
+      notice = `Pertanyaan gejala ${orig.code} pada KB v${activeDetail.meta.versi} berhasil disimpan.`;
+      await loadAll();
+    } catch (err) {
+      error = errorMessage(err);
+    } finally {
+      busyAction = null;
+    }
+  }
+
+  async function handleRunRegression() {
+    if (!activeDetail || busyAction) return;
+    busyAction = 'regression';
+    error = null;
+    notice = null;
+    try {
+      const report = await api.post<RegressionReport>(`/api/kb-admin/versions/${activeDetail.meta.versi}/regression`);
+      lastRegression = report;
+      await loadAll();
+      if (report.passed) {
+        notice = `Uji regresi KB v${activeDetail.meta.versi} LULUS (Red Flag ${report.redFlagSensitivity}%, Triase ${report.triageAccuracy}%). Siap divalidasi empat mata oleh Pakar lain.`;
+      } else {
+        error = `Uji regresi KB v${activeDetail.meta.versi} GAGAL. Perbaiki aturan atau gejala sebelum validasi.`;
       }
-    }
-
-    if (!conclusionDisease || !conclusionTriage) {
-      errs.then = 'Kesimpulan THEN (dugaan kondisi dan tingkat triase) wajib dipilih.';
-    }
-
-    if (parseDuration() === null) {
-      errs.duration = 'Ambang batas durasi harus berupa angka bulat valid (0–365 hari).';
-    }
-
-    if (!symptomQuestion.trim()) {
-      errs.symptomQuestion = 'Pertanyaan gejala wajib diisi.';
-    }
-
-    if (!selfCareEducation.trim()) {
-      errs.selfCareEducation = 'Teks edukasi perawatan mandiri wajib diisi.';
-    }
-
-    fieldErrors = errs;
-    if (Object.keys(errs).length > 0) {
-      formError = 'Periksa kembali kelengkapan aturan dan field konten klinis sebelum mengirim untuk publikasi.';
-      return false;
-    }
-    return true;
-  }
-
-  function syncDraftIntoList(updated: PakarClinicalDraft) {
-    drafts = drafts.map((d) => (d.code === updated.code ? updated : d));
-  }
-
-  async function handleSaveDraft() {
-    if (!currentDraft || savingDraft || submitting) return;
-    notice = null;
-    formError = null;
-    fieldErrors = {};
-
-    const dur = parseDuration();
-    if (dur === null) {
-      fieldErrors = { duration: 'Ambang batas durasi harus berupa angka bulat valid (0–365 hari).' };
-      formError = 'Ambang batas durasi harus berupa angka bulat >= 0.';
-      return;
-    }
-
-    savingDraft = true;
-    try {
-      const res = await savePakarClinicalDraft(currentDraft.code, {
-        conditions,
-        conclusionDisease,
-        conclusionTriage,
-        durationThresholdDays: dur,
-        symptomQuestion,
-        selfCareEducation,
-      });
-      syncDraftIntoList(res.item);
-      notice = res.message;
     } catch (err) {
-      formError = errorMessage(err);
+      error = errorMessage(err);
     } finally {
-      savingDraft = false;
+      busyAction = null;
     }
   }
 
-  async function handleSubmitForPublish() {
-    if (!currentDraft || savingDraft || submitting) return;
+  async function handleValidateFourEyes() {
+    if (!activeDetail || busyAction) return;
+    busyAction = 'validate';
+    error = null;
     notice = null;
-    formError = null;
-    if (!validateForSubmit()) return;
-
-    const dur = parseDuration()!;
-    submitting = true;
     try {
-      const res = await submitPakarClinicalDraft(currentDraft.code, {
-        conditions,
-        conclusionDisease,
-        conclusionTriage,
-        durationThresholdDays: dur,
-        symptomQuestion: symptomQuestion.trim(),
-        selfCareEducation: selfCareEducation.trim(),
-      });
-      syncDraftIntoList(res.item);
-      notice = res.message;
+      await api.post(`/api/kb-admin/versions/${activeDetail.meta.versi}/validate`);
+      notice = `KB v${activeDetail.meta.versi} berhasil divalidasi empat mata. Admin sekarang dapat menerbitkannya ke aplikasi Android.`;
+      await loadAll();
     } catch (err) {
-      formError = errorMessage(err);
+      error = errorMessage(err);
     } finally {
-      submitting = false;
+      busyAction = null;
     }
   }
 </script>
@@ -271,291 +203,241 @@
   <div class="section-top">
     <div class="section-copy">
       <div class="title-row">
-        <h2 id="editor-heading">Edit Konten Klinis (Draf)</h2>
-        {#if currentDraft}
-          <span
-            class="status-badge"
-            class:validated={currentDraft.status === 'Tervalidasi'}
-            class:draft={currentDraft.status === 'Draf'}
-          >
-            {currentDraft.status === 'Tervalidasi' ? 'Terkirim / Tervalidasi' : 'Draf'}
-          </span>
+        <h2 id="editor-heading">Basis Pengetahuan Klinis (Live Versi KB)</h2>
+        {#if activeDetail}
+          <span class="version-pill">v{activeDetail.meta.versi} &bull; {activeDetail.meta.status}</span>
         {/if}
       </div>
       <p>
-        Susun aturan logika klinis, ambang batas durasi, pertanyaan gejala, dan teks edukasi mandiri sebelum dikirim ke
-        Admin untuk publikasi.
+        Kelola draf basis pengetahuan yang terhubung langsung ke mesin skrining Android. Perubahan mengikuti alur K9:
+        Draf, Uji Regresi, Validasi Empat Mata oleh Pakar berbeda, lalu Publikasi oleh Admin.
       </p>
     </div>
 
-    {#if drafts.length > 0}
-      <label class="condition-picker">
-        <span>Kondisi:</span>
-        <select
-          aria-label="Pilih kondisi pencernaan"
-          value={selectedCode}
-          disabled={savingDraft || submitting}
-          onchange={(e) => handleConditionSelect(e.currentTarget.value)}
-        >
-          {#each drafts as d (d.code)}
-            <option value={d.code}>{d.name} ({d.draftVersion})</option>
-          {/each}
-        </select>
-      </label>
+    {#if activeDetail}
+      <a class="full-editor-link" href="#/kb/{activeDetail.meta.versi}">Buka Editor Aturan Lengkap</a>
     {/if}
   </div>
 
   {#if notice}
     <div class="toast success" role="status" aria-live="polite">
-      <div class="toast-body">
-        <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-          <circle cx="10" cy="10" r="8.25" stroke="currentColor" stroke-width="1.6" />
-          <path d="M6.75 10.25L9 12.5L13.5 7.75" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
-        <span>{notice}</span>
-      </div>
-      <button type="button" class="toast-close" aria-label="Tutup notifikasi" onclick={() => (notice = null)}>
-        &times;
-      </button>
+      <span>{notice}</span>
+      <button type="button" class="toast-close" aria-label="Tutup" onclick={() => (notice = null)}>&times;</button>
     </div>
   {/if}
 
-  {#if formError || loadError}
+  {#if error}
     <div class="toast danger" role="alert">
-      <div class="toast-body">
-        <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-          <circle cx="10" cy="10" r="8.25" stroke="currentColor" stroke-width="1.6" />
-          <path d="M10 6.25V10.75" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
-          <circle cx="10" cy="13.5" r="0.95" fill="currentColor" />
-        </svg>
-        <span>{formError ?? loadError}</span>
-      </div>
-      {#if loadError}
-        <button type="button" class="retry-btn" onclick={loadAllDrafts}>Muat ulang</button>
-      {/if}
+      <span>{error}</span>
+      <button type="button" class="toast-close" aria-label="Tutup" onclick={() => (error = null)}>&times;</button>
     </div>
   {/if}
 
-  {#if loading && !currentDraft}
-    <div class="editor-card skeleton-card" aria-busy="true" aria-label="Memuat editor konten klinis">
-      <div class="sk sk-lg"></div>
-      <div class="sk sk-md"></div>
-      <div class="sk sk-md"></div>
-    </div>
-  {:else if currentDraft}
-    <div class="editor-card">
-      <!-- Kotak Pembuat Aturan Klinis (Rule Builder) -->
-      <div class="builder-box">
-        <div class="builder-head">
-          <div>
-            <h3>Pembuat Aturan Klinis (Rule Builder)</h3>
-            <p class="builder-sub">Rangkai premis gejala dan durasi untuk menentukan dugaan kondisi serta tingkat triase.</p>
-          </div>
+  {#if loading && !activeDetail}
+    <div class="spinner" role="status" aria-label="Memuat versi KB"></div>
+  {:else}
+    <div class="workflow-bar">
+      <div class="wf-meta">
+        <span class="wf-item">
+          Aktif di Android: <strong>{publishedVersion ? `v${publishedVersion.versi}` : '-'}</strong>
+        </span>
+        {#if openDraft}
+          <span class="wf-item">
+            Draf terbuka: <strong>v{openDraft.versi} ({openDraft.status})</strong>
+          </span>
+          <span class="wf-item">
+            Regresi:
+            <strong>
+              {openDraft.sensitivitasRedFlag === null
+                ? 'Belum diuji'
+                : `${openDraft.ujiRegresiLulus ? 'Lulus' : 'Gagal'} (${openDraft.sensitivitasRedFlag}% RF, ${openDraft.akurasiTriase}% Triase)`}
+            </strong>
+          </span>
+        {:else}
+          <span class="wf-item">Tidak ada draf terbuka. Buat draf baru untuk mengubah konten klinis.</span>
+        {/if}
+      </div>
+
+      <div class="wf-actions">
+        {#if openDraft}
           <button
             type="button"
-            class="add-cond-btn"
-            disabled={savingDraft || submitting}
-            onclick={addConditionRow}
+            class="btn-outline"
+            disabled={busyAction !== null}
+            onclick={handleRunRegression}
           >
-            + Tambah Kondisi
+            {busyAction === 'regression' ? 'Menguji...' : 'Jalankan Uji Regresi'}
+          </button>
+          {#if openDraft.status === 'DRAFT'}
+            <button
+              type="button"
+              class="btn-primary"
+              disabled={busyAction !== null || !openDraft.ujiRegresiLulus}
+              title={openDraft.ujiRegresiLulus
+                ? 'Validasi empat mata oleh Pakar yang berbeda dari penyunting draf'
+                : 'Jalankan dan luluskan uji regresi terlebih dahulu'}
+              onclick={handleValidateFourEyes}
+            >
+              {busyAction === 'validate' ? 'Memvalidasi...' : 'Validasi Empat Mata'}
+            </button>
+          {/if}
+        {/if}
+      </div>
+    </div>
+
+    {#if !openDraft}
+      <form class="draft-create-card" onsubmit={handleCreateDraft}>
+        <div class="draft-create-copy">
+          <h3>Buat Draf Versi Baru</h3>
+          <p>Draf akan menyalin basis pengetahuan aktif ({publishedVersion ? `v${publishedVersion.versi}` : 'v1'}) agar aman disunting tanpa mengganggu pasien Android.</p>
+        </div>
+        <div class="draft-create-controls">
+          <input
+            type="text"
+            placeholder="Catatan perubahan (contoh: perjelas edukasi GERD)"
+            bind:value={draftNote}
+            disabled={creatingDraft}
+          />
+          <button type="submit" class="btn-primary" disabled={creatingDraft}>
+            {creatingDraft ? 'Membuat...' : 'Buat Draf Baru'}
           </button>
         </div>
+      </form>
+    {/if}
 
-        <div class="rules-stack">
-          {#each conditions as row, idx (row.id)}
-            <div class="rule-row">
-              {#if idx === 0}
-                <span class="logic-badge if">IF</span>
-              {:else}
-                <span class="logic-badge and">AND</span>
-              {/if}
+    {#if lastRegression}
+      <div class="reg-banner" class:ok={lastRegression.passed} class:bad={!lastRegression.passed}>
+        <strong>Uji Regresi {lastRegression.passed ? 'LULUS' : 'GAGAL'}</strong>
+        <span>
+          Sensitivitas red flag {lastRegression.redFlagSensitivity}% &bull; Akurasi triase {lastRegression.triageAccuracy}%
+        </span>
+      </div>
+    {/if}
 
+    {#if activeDetail}
+      <div class="editor-card">
+        <div class="editor-tabs-row">
+          <div class="tabs" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              class:active={activeTab === 'penyakit'}
+              aria-selected={activeTab === 'penyakit'}
+              onclick={() => (activeTab = 'penyakit')}
+            >
+              Edukasi 5 Penyakit
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class:active={activeTab === 'gejala'}
+              aria-selected={activeTab === 'gejala'}
+              onclick={() => (activeTab = 'gejala')}
+            >
+              Pertanyaan Gejala ({activeDetail.symptoms.length})
+            </button>
+          </div>
+
+          <span class="readonly-hint">
+            {#if isEditable}
+              Mode Sunting Draf v{activeDetail.meta.versi}
+            {:else}
+              Hanya Baca (v{activeDetail.meta.versi} berstatus {activeDetail.meta.status})
+            {/if}
+          </span>
+        </div>
+
+        {#if activeTab === 'penyakit'}
+          <form class="edit-form" onsubmit={handleSaveDisease}>
+            <label class="form-field">
+              <span>Pilih Kondisi Pencernaan</span>
               <select
-                class="rule-select param"
-                aria-label={`Parameter kondisi ${idx === 0 ? 'IF' : `AND ${idx}`}`}
-                value={row.parameter}
-                disabled={savingDraft || submitting}
-                onchange={(e) => handleParameterChange(idx, e.currentTarget.value)}
+                value={selectedDiseaseCode}
+                onchange={(e) => hydrateDisease(e.currentTarget.value)}
               >
-                {#each PARAMETER_OPTIONS as opt (opt.label)}
-                  <option value={opt.label}>{opt.label}</option>
+                {#each activeDetail.diseases as d (d.code)}
+                  <option value={d.code}>{d.code} - {d.name}</option>
                 {/each}
               </select>
+            </label>
 
-              {#if row.tipe === 'gejala'}
-                <select
-                  class="rule-select val"
-                  aria-label={`Nilai gejala kondisi ${idx + 1}`}
-                  value={row.nilai}
-                  disabled={savingDraft || submitting}
-                  onchange={(e) => handleSymptomAnswerChange(idx, e.currentTarget.value)}
-                >
-                  <option value="Ya">Bernilai Ya</option>
-                  <option value="Tidak">Bernilai Tidak</option>
-                </select>
-              {:else}
-                <select
-                  class="rule-select op"
-                  aria-label={`Operator durasi kondisi ${idx + 1}`}
-                  value={row.operator}
-                  disabled={savingDraft || submitting}
-                  onchange={(e) => handleDurationOperatorChange(idx, e.currentTarget.value)}
-                >
-                  {#each DURATION_OPERATORS as op (op.value)}
-                    <option value={op.value}>{op.label}</option>
-                  {/each}
-                </select>
+            <label class="form-field">
+              <span>Nama Kondisi</span>
+              <input type="text" bind:value={diseaseName} disabled={!isEditable || busyAction !== null} />
+            </label>
 
-                <div class="unit-input-wrap">
-                  <input
-                    class="rule-num"
-                    type="number"
-                    min="0"
-                    max="365"
-                    step="1"
-                    aria-label={`Nilai durasi hari kondisi ${idx + 1}`}
-                    value={row.nilai}
-                    disabled={savingDraft || submitting}
-                    oninput={(e) => handleDurationValueChange(idx, e.currentTarget.value)}
-                  />
-                  <span class="unit-tag">hari</span>
-                </div>
-              {/if}
+            <label class="form-field">
+              <span>Deskripsi Singkat (Bahasa Awam)</span>
+              <textarea rows="2" bind:value={diseaseDesc} disabled={!isEditable || busyAction !== null}></textarea>
+            </label>
 
-              {#if idx === 0 && conditions.length > 1}
-                <span class="next-hint">AND lanjut ke kondisi berikut</span>
-              {:else if idx > 0}
-                <button
-                  type="button"
-                  class="remove-row-btn"
-                  title="Hapus kondisi ini"
-                  aria-label={`Hapus kondisi AND ${idx}`}
-                  disabled={savingDraft || submitting}
-                  onclick={() => removeConditionRow(idx)}
-                >
-                  <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                    <path d="M6 6L14 14M14 6L6 14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
-                  </svg>
+            <label class="form-field">
+              <span>Edukasi Yang Boleh Dilakukan (1 baris per poin, non-obat)</span>
+              <textarea rows="4" bind:value={diseaseDo} disabled={!isEditable || busyAction !== null}></textarea>
+            </label>
+
+            <label class="form-field">
+              <span>Hal Yang Sebaiknya Dihindari (1 baris per poin)</span>
+              <textarea rows="3" bind:value={diseaseAvoid} disabled={!isEditable || busyAction !== null}></textarea>
+            </label>
+
+            <label class="form-field">
+              <span>Kapan Harus Segera ke Dokter / IGD (1 baris per poin)</span>
+              <textarea rows="3" bind:value={diseaseSeeDoctor} disabled={!isEditable || busyAction !== null}></textarea>
+            </label>
+
+            {#if isEditable}
+              <div class="form-footer">
+                <span class="meta-time">Terakhir diperbarui: {formatWibTimestamp(activeDetail.meta.updatedAt)}</span>
+                <button type="submit" class="btn-primary" disabled={busyAction !== null}>
+                  {busyAction === 'save-disease' ? 'Menyimpan...' : 'Simpan Edukasi ke Draf'}
                 </button>
-              {/if}
-            </div>
-          {/each}
+              </div>
+            {/if}
+          </form>
+        {:else}
+          <form class="edit-form" onsubmit={handleSaveSymptom}>
+            <label class="form-field">
+              <span>Pilih Gejala</span>
+              <select
+                value={selectedSymptomCode}
+                onchange={(e) => hydrateSymptom(e.currentTarget.value)}
+              >
+                {#each activeDetail.symptoms as s (s.code)}
+                  <option value={s.code}>
+                    {s.code} - {s.label} {s.isRedFlag ? '[Tanda Bahaya]' : ''}
+                  </option>
+                {/each}
+              </select>
+            </label>
 
-          <!-- Baris THEN -->
-          <div class="rule-row then-row">
-            <span class="logic-badge then">THEN</span>
+            <label class="form-field">
+              <span>Label Ringkas Gejala</span>
+              <input type="text" bind:value={symptomLabel} disabled={!isEditable || busyAction !== null} />
+            </label>
 
-            <select
-              class="rule-select param"
-              aria-label="Dugaan kondisi THEN"
-              bind:value={conclusionDisease}
-              disabled={savingDraft || submitting}
-              onchange={() => clearFieldError('then')}
-            >
-              {#each DISEASE_OPTIONS as d (d.code)}
-                <option value={d.code}>{d.label}</option>
-              {/each}
-            </select>
+            <label class="form-field">
+              <span>Kalimat Pertanyaan di Aplikasi Android</span>
+              <textarea rows="2" bind:value={symptomQuestion} disabled={!isEditable || busyAction !== null}></textarea>
+            </label>
 
-            <select
-              class="rule-select triage"
-              aria-label="Tingkat triase THEN"
-              bind:value={conclusionTriage}
-              disabled={savingDraft || submitting}
-              onchange={() => clearFieldError('then')}
-            >
-              {#each TRIAGE_OPTIONS as t (t.code)}
-                <option value={t.code}>{t.label}</option>
-              {/each}
-            </select>
-          </div>
-        </div>
+            <label class="form-field">
+              <span>Penjelasan Bantuan untuk Pasien Awam</span>
+              <textarea rows="3" bind:value={symptomExplanation} disabled={!isEditable || busyAction !== null}></textarea>
+            </label>
 
-        {#if fieldErrors.rules}
-          <p class="field-error" role="alert">{fieldErrors.rules}</p>
-        {/if}
-        {#if fieldErrors.then}
-          <p class="field-error" role="alert">{fieldErrors.then}</p>
+            {#if isEditable}
+              <div class="form-footer">
+                <span class="meta-time">Terakhir diperbarui: {formatWibTimestamp(activeDetail.meta.updatedAt)}</span>
+                <button type="submit" class="btn-primary" disabled={busyAction !== null}>
+                  {busyAction === 'save-symptom' ? 'Menyimpan...' : 'Simpan Gejala ke Draf'}
+                </button>
+              </div>
+            {/if}
+          </form>
         {/if}
       </div>
-
-      <!-- Field Tambahan -->
-      <div class="extra-fields">
-        <div class="field-group short">
-          <label for="ed-durasi">Ambang Batas Durasi (Hari)</label>
-          <input
-            id="ed-durasi"
-            type="number"
-            min="0"
-            max="365"
-            step="1"
-            class:has-error={Boolean(fieldErrors.duration)}
-            bind:value={durationInput}
-            oninput={() => clearFieldError('duration')}
-            disabled={savingDraft || submitting}
-          />
-          {#if fieldErrors.duration}
-            <p class="field-error" role="alert">{fieldErrors.duration}</p>
-          {/if}
-        </div>
-
-        <div class="field-group">
-          <label for="ed-pertanyaan">Pertanyaan Gejala</label>
-          <input
-            id="ed-pertanyaan"
-            type="text"
-            placeholder="Tulis pertanyaan gejala dalam bahasa Indonesia yang mudah dipahami orang awam..."
-            class:has-error={Boolean(fieldErrors.symptomQuestion)}
-            bind:value={symptomQuestion}
-            oninput={() => clearFieldError('symptomQuestion')}
-            disabled={savingDraft || submitting}
-          />
-          {#if fieldErrors.symptomQuestion}
-            <p class="field-error" role="alert">{fieldErrors.symptomQuestion}</p>
-          {/if}
-        </div>
-
-        <div class="field-group">
-          <label for="ed-edukasi">Teks Edukasi Perawatan Mandiri</label>
-          <textarea
-            id="ed-edukasi"
-            rows="4"
-            placeholder="Tulis panduan edukasi perawatan mandiri non-farmakologis (tanpa rekomendasi obat/dosis)..."
-            class:has-error={Boolean(fieldErrors.selfCareEducation)}
-            bind:value={selfCareEducation}
-            oninput={() => clearFieldError('selfCareEducation')}
-            disabled={savingDraft || submitting}
-          ></textarea>
-          {#if fieldErrors.selfCareEducation}
-            <p class="field-error" role="alert">{fieldErrors.selfCareEducation}</p>
-          {/if}
-        </div>
-      </div>
-
-      <!-- Footer Aksi Kartu -->
-      <footer class="card-footer">
-        <p class="footer-note">Perubahan akan ditinjau dan dipublikasikan oleh Admin setelah validasi.</p>
-
-        <div class="footer-actions">
-          <button
-            type="button"
-            class="btn-draft"
-            disabled={savingDraft || submitting}
-            onclick={handleSaveDraft}
-          >
-            {savingDraft ? 'Menyimpan...' : 'Simpan Draf'}
-          </button>
-          <button
-            type="button"
-            class="btn-submit"
-            disabled={savingDraft || submitting}
-            onclick={handleSubmitForPublish}
-          >
-            {submitting ? 'Mengirim...' : 'Kirim untuk Publikasi'}
-          </button>
-        </div>
-      </footer>
-    </div>
+    {/if}
   {/if}
 </section>
 
@@ -563,21 +445,15 @@
   .editor-section {
     display: flex;
     flex-direction: column;
-    gap: 1.15rem;
+    gap: 1.1rem;
   }
 
   .section-top {
     display: flex;
     align-items: flex-end;
     justify-content: space-between;
-    gap: 1rem 1.25rem;
+    gap: 1rem;
     flex-wrap: wrap;
-  }
-
-  .section-copy {
-    display: flex;
-    flex-direction: column;
-    gap: 0.3rem;
   }
 
   .title-row {
@@ -585,72 +461,43 @@
     align-items: center;
     gap: 0.65rem;
     flex-wrap: wrap;
+    margin-bottom: 0.2rem;
   }
 
   .section-copy h2 {
     margin: 0;
-    font-size: 1.15rem;
-    font-weight: 700;
-    color: #0f172a;
-    letter-spacing: -0.01em;
-    font-family: var(--screna-font, 'Inter', 'Poppins', sans-serif);
+    font-size: 1.2rem;
+    font-weight: 800;
+    letter-spacing: -0.025em;
   }
 
   .section-copy p {
     margin: 0;
-    font-size: 0.88rem;
-    color: #475569;
-    max-width: 68ch;
+    font-size: 0.86rem;
+    color: var(--screna-text-secondary);
+    max-width: 72ch;
   }
 
-  .status-badge {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.22rem 0.66rem;
+  .version-pill {
+    padding: 0.2rem 0.65rem;
     border-radius: 999px;
+    background: var(--screna-accent-bg);
+    color: var(--nila-gelap);
     font-size: 0.75rem;
     font-weight: 700;
   }
 
-  .status-badge.draft {
-    background: #f1f5f9;
-    color: #52606d;
-    border: 1px solid #dce7ec;
-  }
-
-  .status-badge.validated {
-    background: #e6f5f9;
-    color: #0a7f9d;
-    border: 1px solid #a8d8e5;
-  }
-
-  .condition-picker {
+  .full-editor-link {
     display: inline-flex;
     align-items: center;
-    gap: 0.55rem;
-    font-size: 0.85rem;
-    font-weight: 600;
-    color: #52606d;
-  }
-
-  .condition-picker select {
-    min-height: 40px;
-    height: 40px;
-    padding: 0.35rem 2rem 0.35rem 0.85rem;
-    border: 1.5px solid #dce7ec;
-    border-radius: 9px;
-    background: #ffffff;
-    color: #0f172a;
-    font: 600 0.86rem/1.2 var(--screna-font, 'Inter', 'Poppins', sans-serif);
-    width: auto;
-    min-width: 235px;
-    cursor: pointer;
-  }
-
-  .condition-picker select:focus {
-    outline: none;
-    border-color: #0a7f9d;
-    box-shadow: 0 0 0 3px rgba(10, 127, 157, 0.14);
+    padding: 0.5rem 1rem;
+    border-radius: 999px;
+    border: 1px solid var(--screna-accent-border);
+    background: var(--screna-accent-bg);
+    color: var(--nila-gelap);
+    font-size: 0.84rem;
+    font-weight: 700;
+    text-decoration: none;
   }
 
   .toast {
@@ -658,34 +505,22 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
-    padding: 0.85rem 1.05rem;
-    border-radius: 11px;
-    font-size: 0.88rem;
+    padding: 0.82rem 1.05rem;
+    border-radius: 14px;
+    font-size: 0.86rem;
     font-weight: 600;
   }
 
   .toast.success {
-    background: #e8f5e9;
-    border: 1px solid #c8e6c9;
-    color: #2e7d32;
+    background: var(--t3-latar);
+    border: 1px solid var(--t3-garis);
+    color: var(--t3-teks);
   }
 
   .toast.danger {
-    background: #fef2f2;
-    border: 1px solid #f5c6cb;
-    color: #c62828;
-  }
-
-  .toast-body {
-    display: flex;
-    align-items: center;
-    gap: 0.55rem;
-  }
-
-  .toast-body svg {
-    width: 18px;
-    height: 18px;
-    flex-shrink: 0;
+    background: var(--t1-latar);
+    border: 1px solid var(--t1-garis);
+    color: var(--t1-teks);
   }
 
   .toast-close {
@@ -693,382 +528,182 @@
     background: none;
     color: inherit;
     font-size: 1.25rem;
-    line-height: 1;
-    cursor: pointer;
-    padding: 0 0.25rem;
-  }
-
-  .retry-btn {
-    border: 1px solid currentColor;
-    background: #ffffff;
-    color: inherit;
-    border-radius: 7px;
-    padding: 0.35rem 0.7rem;
-    font: 600 0.8rem var(--screna-font, 'Inter', 'Poppins', sans-serif);
     cursor: pointer;
   }
 
-  .editor-card {
-    background: #ffffff;
-    border: 1px solid #e2ecf0;
-    border-radius: 16px;
-    padding: 1.5rem;
-    display: flex;
-    flex-direction: column;
-    gap: 1.5rem;
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
-  }
-
-  /* Rule Builder */
-  .builder-box {
-    background: #f8fafc;
-    border: 1px solid #e2ecf0;
-    border-radius: 14px;
-    padding: 1.25rem;
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-  }
-
-  .builder-head {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 1rem;
-    flex-wrap: wrap;
-  }
-
-  .builder-head h3 {
-    margin: 0 0 0.2rem;
-    font-size: 0.98rem;
-    font-weight: 700;
-    color: #0f172a;
-    font-family: var(--screna-font, 'Inter', 'Poppins', sans-serif);
-  }
-
-  .builder-sub {
-    margin: 0;
-    font-size: 0.82rem;
-    color: #475569;
-  }
-
-  .add-cond-btn {
-    border: 1.5px solid #0a7f9d;
-    background: #ffffff;
-    color: #0a7f9d;
-    border-radius: 9px;
-    padding: 0.48rem 0.9rem;
-    font: 700 0.82rem/1 var(--screna-font, 'Inter', 'Poppins', sans-serif);
-    cursor: pointer;
-    transition: background-color 0.15s ease;
-    white-space: nowrap;
-  }
-
-  .add-cond-btn:hover:not(:disabled) {
-    background: #e6f5f9;
-  }
-
-  .add-cond-btn:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-  }
-
-  .rules-stack {
-    display: flex;
-    flex-direction: column;
-    gap: 0.7rem;
-  }
-
-  .rule-row {
-    display: flex;
-    align-items: center;
-    gap: 0.65rem;
-    flex-wrap: wrap;
-    background: #ffffff;
-    border: 1px solid #e2ecf0;
-    border-radius: 11px;
-    padding: 0.72rem 0.85rem;
-  }
-
-  .rule-row.then-row {
-    background: #fffcf5;
-    border-color: #f3dfb5;
-  }
-
-  .logic-badge {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 54px;
-    height: 30px;
-    padding: 0 0.6rem;
-    border-radius: 7px;
-    font-size: 0.76rem;
-    font-weight: 800;
-    letter-spacing: 0.04em;
-    flex-shrink: 0;
-  }
-
-  .logic-badge.if {
-    background: #0a7f9d;
-    color: #ffffff;
-  }
-
-  .logic-badge.and {
-    background: #eef2f6;
-    color: #334e68;
-    border: 1px solid #dce7ec;
-  }
-
-  .logic-badge.then {
-    background: #e08e0b;
-    color: #ffffff;
-  }
-
-  .rule-select {
-    min-height: 38px;
-    height: 38px;
-    padding: 0.3rem 0.75rem;
-    border: 1px solid #dce7ec;
-    border-radius: 8px;
-    background: #ffffff;
-    color: #0f172a;
-    font: 500 0.86rem/1.2 var(--screna-font, 'Inter', 'Poppins', sans-serif);
-    width: auto;
-  }
-
-  .rule-select.param {
-    flex: 1.4;
-    min-width: 220px;
-  }
-
-  .rule-select.val,
-  .rule-select.op {
-    min-width: 150px;
-  }
-
-  .rule-select.triage {
-    flex: 1.2;
-    min-width: 230px;
-  }
-
-  .rule-select:focus,
-  .rule-num:focus {
-    outline: none;
-    border-color: #0a7f9d;
-    box-shadow: 0 0 0 3px rgba(10, 127, 157, 0.14);
-  }
-
-  .unit-input-wrap {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-  }
-
-  .rule-num {
-    width: 82px;
-    min-height: 38px;
-    height: 38px;
-    padding: 0.3rem 0.65rem;
-    border: 1px solid #dce7ec;
-    border-radius: 8px;
-    background: #ffffff;
-    color: #0f172a;
-    font: 600 0.88rem/1.2 var(--screna-font, 'Inter', 'Poppins', sans-serif);
-  }
-
-  .unit-tag {
-    font-size: 0.82rem;
-    font-weight: 600;
-    color: #475569;
-  }
-
-  .next-hint {
-    margin-left: auto;
-    font-size: 0.76rem;
-    font-weight: 600;
-    color: #0a7f9d;
-    background: #e6f5f9;
-    padding: 0.24rem 0.6rem;
-    border-radius: 999px;
-    white-space: nowrap;
-  }
-
-  .remove-row-btn {
-    margin-left: auto;
-    width: 32px;
-    height: 32px;
-    border-radius: 8px;
-    border: 1px solid #f5c6cb;
-    background: #ffffff;
-    color: #c62828;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    flex-shrink: 0;
-  }
-
-  .remove-row-btn:hover:not(:disabled) {
-    background: #fef2f2;
-  }
-
-  .remove-row-btn svg {
-    width: 15px;
-    height: 15px;
-  }
-
-  /* Field Tambahan */
-  .extra-fields {
-    display: flex;
-    flex-direction: column;
-    gap: 1.05rem;
-  }
-
-  .field-group {
-    display: flex;
-    flex-direction: column;
-    gap: 0.38rem;
-  }
-
-  .field-group.short {
-    max-width: 260px;
-  }
-
-  .field-group label {
-    font-size: 0.86rem;
-    font-weight: 700;
-    color: #0f172a;
-  }
-
-  .field-group input,
-  .field-group textarea {
-    width: 100%;
-    padding: 0.65rem 0.88rem;
-    border: 1.5px solid #dce7ec;
-    border-radius: 10px;
-    background: #ffffff;
-    color: #0f172a;
-    font: 400 0.9rem/1.5 var(--screna-font, 'Inter', 'Poppins', sans-serif);
-  }
-
-  .field-group input {
-    min-height: 44px;
-  }
-
-  .field-group textarea {
-    min-height: 104px;
-    resize: vertical;
-  }
-
-  .field-group input:focus,
-  .field-group textarea:focus {
-    outline: none;
-    border-color: #0a7f9d;
-    box-shadow: 0 0 0 3px rgba(10, 127, 157, 0.14);
-  }
-
-  .field-group input.has-error,
-  .field-group textarea.has-error {
-    border-color: #c62828;
-    background: #fffafa;
-  }
-
-  .field-error {
-    margin: 0;
-    font-size: 0.8rem;
-    font-weight: 600;
-    color: #c62828;
-  }
-
-  /* Footer Aksi Kartu */
-  .card-footer {
-    padding-top: 1.15rem;
-    border-top: 1px solid #eef2f6;
+  .workflow-bar {
+    background: var(--screna-surface);
+    border: 1px solid var(--screna-border);
+    border-radius: 18px;
+    padding: 1rem 1.25rem;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 0.85rem 1.25rem;
     flex-wrap: wrap;
+    box-shadow: var(--screna-shadow-sm);
   }
 
-  .footer-note {
-    margin: 0;
-    font-size: 0.83rem;
-    color: #475569;
-  }
-
-  .footer-actions {
+  .wf-meta {
     display: flex;
-    align-items: center;
+    gap: 0.4rem 1.2rem;
+    flex-wrap: wrap;
+    font-size: 0.84rem;
+    color: var(--screna-text-secondary);
+  }
+
+  .wf-meta strong {
+    color: var(--screna-text);
+  }
+
+  .wf-actions {
+    display: flex;
+    gap: 0.55rem;
+    flex-wrap: wrap;
+  }
+
+  .draft-create-card {
+    background: var(--screna-surface);
+    border: 1px solid var(--screna-accent-border);
+    border-radius: 20px;
+    padding: 1.25rem 1.35rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+  }
+
+  .draft-create-copy h3 {
+    margin: 0 0 0.2rem;
+    font-size: 1rem;
+  }
+
+  .draft-create-copy p {
+    margin: 0;
+    font-size: 0.84rem;
+    color: var(--screna-text-secondary);
+  }
+
+  .draft-create-controls {
+    display: flex;
     gap: 0.65rem;
     flex-wrap: wrap;
   }
 
-  .btn-draft {
-    min-height: 42px;
-    padding: 0.58rem 1.1rem;
-    border-radius: 9px;
-    border: 1.5px solid #cbd5e1;
-    background: #ffffff;
-    color: #334e68;
-    font: 600 0.88rem/1 var(--screna-font, 'Inter', 'Poppins', sans-serif);
+  .draft-create-controls input {
+    flex: 1;
+    min-width: 240px;
+  }
+
+  .reg-banner {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    padding: 0.82rem 1.1rem;
+    border-radius: 14px;
+    font-size: 0.85rem;
+  }
+
+  .reg-banner.ok {
+    background: var(--t3-latar);
+    border: 1px solid var(--t3-garis);
+    color: var(--t3-teks);
+  }
+
+  .reg-banner.bad {
+    background: var(--t1-latar);
+    border: 1px solid var(--t1-garis);
+    color: var(--t1-teks);
+  }
+
+  .editor-card {
+    background: var(--screna-surface);
+    border: 1px solid var(--screna-border);
+    border-radius: 20px;
+    padding: 1.35rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    box-shadow: var(--screna-shadow-sm);
+  }
+
+  .editor-tabs-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+  }
+
+  .editor-tabs-row .tabs {
+    margin-bottom: 0;
+  }
+
+  .readonly-hint {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--screna-text-secondary);
+    padding: 0.25rem 0.7rem;
+    border-radius: 999px;
+    background: var(--screna-surface-2);
+    border: 1px solid var(--screna-border);
+  }
+
+  .edit-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+  }
+
+  .form-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.32rem;
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--screna-text);
+  }
+
+  .form-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--garis-lembut);
+  }
+
+  .meta-time {
+    font-size: 0.8rem;
+    color: var(--screna-text-secondary);
+  }
+
+  .btn-outline {
+    min-height: 40px;
+    padding: 0.48rem 1rem;
+    border-radius: 999px;
+    border: 1px solid var(--screna-border);
+    background: var(--screna-surface);
+    color: var(--screna-text);
+    font: 600 0.84rem/1 var(--screna-font);
     cursor: pointer;
-    transition: background-color 0.15s ease;
   }
 
-  .btn-draft:hover:not(:disabled) {
-    background: #f5f9fa;
-  }
-
-  .btn-submit {
-    min-height: 42px;
-    padding: 0.58rem 1.2rem;
-    border-radius: 9px;
+  .btn-primary {
+    min-height: 40px;
+    padding: 0.5rem 1.15rem;
+    border-radius: 999px;
     border: none;
-    background: #0a7f9d;
+    background: var(--screna-primary-gradient);
     color: #ffffff;
-    font: 600 0.88rem/1 var(--screna-font, 'Inter', 'Poppins', sans-serif);
+    font: 700 0.84rem/1 var(--screna-font);
     cursor: pointer;
-    transition: background-color 0.15s ease;
   }
 
-  .btn-submit:hover:not(:disabled) {
-    background: #086982;
-  }
-
-  .btn-draft:disabled,
-  .btn-submit:disabled {
-    opacity: 0.6;
+  .btn-primary:disabled,
+  .btn-outline:disabled {
+    opacity: 0.48;
     cursor: not-allowed;
-  }
-
-  /* Skeleton */
-  .skeleton-card {
-    pointer-events: none;
-  }
-
-  .sk {
-    border-radius: 10px;
-    background: linear-gradient(90deg, #edf1f5 25%, #f6f8fa 50%, #edf1f5 75%);
-    background-size: 200% 100%;
-    animation: ed-shimmer 1.3s ease infinite;
-  }
-
-  .sk-lg {
-    height: 180px;
-  }
-
-  .sk-md {
-    height: 54px;
-  }
-
-  @keyframes ed-shimmer {
-    from {
-      background-position: 200% 0;
-    }
-    to {
-      background-position: -200% 0;
-    }
   }
 </style>

@@ -54,7 +54,7 @@
     <label class="field">Rekomendasi <textarea required rows="3" bind:value={recommendation}></textarea></label>
     <label class="field" style="max-width:20rem">
       Pengingat cek ulang (jam)
-      <span class="hint">{isT1 ? 'T1 tidak memakai pengingat: pasien harus segera ke IGD' : 'kosongkan bila tanpa pengingat; 1–168'}</span>
+      <span class="hint">{isT1 ? 'T1 tidak memakai pengingat: pasien harus segera ke IGD' : 'kosongkan bila tanpa pengingat; 1-168'}</span>
       <input type="number" min="1" max="168" disabled={isT1} bind:value={reminder} />
     </label>
     <ListEditor bind:items={dontList} label="Hindari dulu" hint={isT1 ? 'minimal 1 butir untuk T1' : ''} />

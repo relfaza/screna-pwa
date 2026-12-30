@@ -46,7 +46,7 @@
         <strong>Pilihan cepat durasi</strong>
         <span class="small muted">
           Pasien memilih salah satu; nilai hari yang dikirim ke mesin harus jatuh di rentang ambang aturan F01 yang
-          dimaksud (mis. pilihan "3–13 hari" bernilai antara 3 dan 13). Urutkan dari terkecil.
+          dimaksud (mis. pilihan "3-13 hari" bernilai antara 3 dan 13). Urutkan dari terkecil.
         </span>
         <div class="table-wrap">
           <table>

@@ -121,10 +121,10 @@
       <label class="field">
         Jenis
         <select bind:value={type} onchange={onTypeChange}>
-          <option value="RED_FLAG">RED_FLAG — tanda bahaya</option>
-          <option value="DIAGNOSIS">DIAGNOSIS — dugaan penyakit</option>
-          <option value="TRIAGE">TRIAGE — tingkat urgensi</option>
-          <option value="DEFAULT">DEFAULT — fallback</option>
+          <option value="RED_FLAG">RED_FLAG - tanda bahaya</option>
+          <option value="DIAGNOSIS">DIAGNOSIS - dugaan penyakit</option>
+          <option value="TRIAGE">TRIAGE - tingkat urgensi</option>
+          <option value="DEFAULT">DEFAULT - fallback</option>
         </select>
       </label>
       <label class="field">

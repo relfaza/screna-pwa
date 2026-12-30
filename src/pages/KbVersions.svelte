@@ -72,7 +72,7 @@
     <div class="status-grid">
       <div class="card flat stat">
         <span class="label">Dipakai aplikasi sekarang</span>
-        <span class="value">{published ? `v${published.versi}` : '—'}</span>
+        <span class="value">{published ? `v${published.versi}` : '-'}</span>
         {#if published}<span class="small muted">diterbitkan {formatDateTime(published.updatedAt)}</span>{/if}
       </div>
       <div class="card flat stat">
@@ -80,7 +80,7 @@
         {#if openDraft}
           <span class="value"><a href="#/kb/{openDraft.versi}">v{openDraft.versi}</a> <span class="badge {statusClass[openDraft.status]}">{STATUS_LABEL[openDraft.status]}</span></span>
         {:else}
-          <span class="value">—</span>
+          <span class="value">-</span>
         {/if}
         <span class="small">{nextStep}</span>
       </div>

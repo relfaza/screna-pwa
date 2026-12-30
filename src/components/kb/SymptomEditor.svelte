@@ -83,7 +83,7 @@
     <label class="check">
       <input type="checkbox" bind:checked={isRedFlag} />
       <span>
-        <strong>Tanda bahaya</strong> — ditanyakan paling awal untuk semua keluhan. Pastikan ada aturan tanda bahaya yang
+        <strong>Tanda bahaya</strong>: ditanyakan paling awal untuk semua keluhan. Pastikan ada aturan tanda bahaya yang
         memakai gejala ini, lalu jalankan uji regresi.
       </span>
     </label>

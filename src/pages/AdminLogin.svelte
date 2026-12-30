@@ -1,19 +1,29 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import type { UserProfile } from '../../shared/types';
   import { errorMessage } from '../lib/api';
-  import { loginAdmin, saveLastAdminAudit, validateAdminIdentity } from '../lib/adminAuth';
+  import {
+    changeOwnPassword,
+    loginAdmin,
+    saveLastAdminAudit,
+    validateAdminIdentity,
+    type AdminLoginAudit,
+  } from '../lib/adminAuth';
   import {
     consumePakarFlash,
     resubmitPakarStr,
+    validatePakarPassword,
     validatePakarStr,
     type PakarSummary,
   } from '../lib/pakarAuth';
   import { go } from '../lib/router.svelte';
   import { setAuth } from '../lib/session.svelte';
+  import { webTheme } from '../lib/theme.svelte';
   import BrandLogo from '../components/BrandLogo.svelte';
 
   type ScreenState =
     | { kind: 'login' }
+    | { kind: 'force-password'; user: UserProfile; auditLog?: AdminLoginAudit; currentPassword: string }
     | { kind: 'pending'; pakar: PakarSummary; notice?: string }
     | { kind: 'rejected'; pakar: PakarSummary; alasan: string; resubmitToken: string };
 
@@ -29,6 +39,13 @@
   let formError = $state<string | null>(null);
   let flashNotice = $state<string | null>(null);
 
+  // State ganti kata sandi wajib saat login pertama akun buatan Admin
+  let newPassword = $state('');
+  let confirmPassword = $state('');
+  let showNewPassword = $state(false);
+  let forcePwBusy = $state(false);
+  let forcePwError = $state<string | null>(null);
+
   // State unggah ulang STR bila akun Pakar berstatus Ditolak
   let showResubmitForm = $state(false);
   let newStrNumber = $state('');
@@ -38,9 +55,9 @@
 
   const demoAccounts = [
     { label: 'Admin sistem', identitas: 'admin@healio.id', tag: 'Admin', tone: 'admin' },
-    { label: 'Pakar terverifikasi — dr. Sari', identitas: 'sari@healio.id', tag: 'Terverifikasi', tone: 'verified' },
-    { label: 'Pakar menunggu verifikasi — dr. Hendra', identitas: 'hendra@healio.id', tag: 'Pending', tone: 'pending' },
-    { label: 'Pakar ditolak — dr. Ratna', identitas: 'ratna@screna.id', tag: 'Ditolak', tone: 'rejected' },
+    { label: 'Pakar terverifikasi, dr. Sari', identitas: 'sari@healio.id', tag: 'Terverifikasi', tone: 'verified' },
+    { label: 'Pakar menunggu verifikasi, dr. Hendra', identitas: 'hendra@healio.id', tag: 'Pending', tone: 'pending' },
+    { label: 'Pakar ditolak, dr. Ratna', identitas: 'ratna@screna.id', tag: 'Ditolak', tone: 'rejected' },
   ];
 
   onMount(() => {
@@ -69,8 +86,20 @@
     screen = { kind: 'login' };
     showResubmitForm = false;
     resubmitError = null;
+    forcePwError = null;
+    newPassword = '';
+    confirmPassword = '';
     password = '';
     formError = null;
+  }
+
+  function enterDashboard(user: UserProfile, auditLog?: AdminLoginAudit) {
+    if (user.peran === 'admin') {
+      if (auditLog) saveLastAdminAudit(auditLog);
+      go('/admin/dasbor');
+    } else {
+      go('/pakar/dasbor');
+    }
   }
 
   async function handleSubmit(e: SubmitEvent) {
@@ -107,21 +136,64 @@
       }
 
       if (res.user.peran !== 'admin' && res.user.peran !== 'dokter') {
-        formError = 'Email/No. HP atau kata sandi salah';
+        formError = 'Akun pasien digunakan di aplikasi Android Screna. Portal web khusus Admin dan Ahli Pakar.';
         return;
       }
 
       setAuth(res.token, res.user);
-      if (res.user.peran === 'admin') {
-        saveLastAdminAudit(res.auditLog);
-        go('/admin/dasbor');
-      } else {
-        go('/pakar/dasbor');
+      if (res.user.wajibGantiSandi) {
+        newPassword = '';
+        confirmPassword = '';
+        forcePwError = null;
+        screen = {
+          kind: 'force-password',
+          user: res.user,
+          auditLog: res.auditLog,
+          currentPassword: password,
+        };
+        return;
       }
+
+      enterDashboard(res.user, res.auditLog);
     } catch (err) {
       formError = errorMessage(err);
     } finally {
       busy = false;
+    }
+  }
+
+  async function handleForcePasswordSubmit(e: SubmitEvent) {
+    e.preventDefault();
+    if (screen.kind !== 'force-password' || forcePwBusy) return;
+    forcePwError = null;
+
+    const pwErr = validatePakarPassword(newPassword);
+    if (pwErr) {
+      forcePwError = pwErr;
+      return;
+    }
+    if (newPassword === screen.currentPassword) {
+      forcePwError = 'Kata sandi baru harus berbeda dari kata sandi sementara.';
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      forcePwError = 'Konfirmasi kata sandi baru tidak sama.';
+      return;
+    }
+
+    forcePwBusy = true;
+    try {
+      const updated = await changeOwnPassword({
+        passwordLama: screen.currentPassword,
+        passwordBaru: newPassword,
+        konfirmasiPassword: confirmPassword,
+      });
+      setAuth(updated.token, updated.user);
+      enterDashboard(updated.user, screen.auditLog);
+    } catch (err) {
+      forcePwError = errorMessage(err);
+    } finally {
+      forcePwBusy = false;
     }
   }
 
@@ -179,22 +251,58 @@
 </script>
 
 <svelte:head>
-  <title>Login — Screna</title>
+  <title>Masuk Staf - Screna</title>
 </svelte:head>
 
 <div class="screna-shell">
+  <button
+    type="button"
+    class="theme-float"
+    onclick={() => webTheme.toggle()}
+    aria-label="Ubah tema tampilan"
+  >
+    {#if webTheme.isDark}
+      <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+        <circle cx="10" cy="10" r="3.6" stroke="currentColor" stroke-width="1.6" />
+        <path
+          d="M10 2.5V4.2M10 15.8V17.5M2.5 10H4.2M15.8 10H17.5M4.7 4.7L5.9 5.9M14.1 14.1L15.3 15.3M15.3 4.7L14.1 5.9M5.9 14.1L4.7 15.3"
+          stroke="currentColor"
+          stroke-width="1.6"
+          stroke-linecap="round"
+        />
+      </svg>
+      <span>Mode Terang</span>
+    {:else}
+      <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+        <path
+          d="M15.75 12.2A6.25 6.25 0 0 1 7.8 4.25a6.25 6.25 0 1 0 7.95 7.95Z"
+          stroke="currentColor"
+          stroke-width="1.6"
+          stroke-linejoin="round"
+        />
+      </svg>
+      <span>Mode Gelap</span>
+    {/if}
+  </button>
+
   <div class="screna-wrapper">
     {#if screen.kind === 'login'}
       <section class="login-card" aria-labelledby="admin-login-title">
         <header class="brand-header">
           <div class="brand-row">
             <div class="brand-mark" aria-hidden="true">
-              <BrandLogo size={42} />
+              <BrandLogo size={44} />
             </div>
-            <span class="brand-name">Screna</span>
+            <div class="brand-titles">
+              <span class="brand-name">Screna</span>
+              <span class="brand-pill">Portal Admin &amp; Ahli Pakar</span>
+            </div>
           </div>
 
-          <h1 id="admin-login-title">Login</h1>
+          <h1 id="admin-login-title">Masuk ke Portal Staf</h1>
+          <p class="brand-sub">
+            Khusus Admin Sistem dan Dokter Pakar terverifikasi. Pasien menggunakan aplikasi Android Screna.
+          </p>
         </header>
 
         {#if flashNotice}
@@ -228,7 +336,7 @@
               type="text"
               inputmode="email"
               autocomplete="username"
-              placeholder="Email atau nomor HP"
+              placeholder="nama@screna.id atau 08..."
               bind:value={identitas}
               oninput={clearIdentityError}
               disabled={busy}
@@ -306,16 +414,16 @@
             {/if}
           </button>
 
-          <p class="switch-row">
-            Pakar baru? <a class="inline-link strong" href="#/pakar/daftar">Daftar</a>
+          <p class="provision-note">
+            Akun Ahli Pakar dibuat dan diaktifkan langsung oleh Admin Sistem Screna.
           </p>
         </form>
       </section>
 
       <details class="demo-acc" open>
-        <summary>Akun demo (prototipe)</summary>
+        <summary>Akun demo (lokal)</summary>
         <div class="demo-body">
-          <p class="demo-pw">Kata sandi semua akun demo: <code>Healio123!</code></p>
+          <p class="demo-pw">Kata sandi akun demo: <code>Healio123!</code></p>
           <div class="demo-list">
             {#each demoAccounts as account (account.identitas)}
               <button
@@ -331,6 +439,63 @@
           </div>
         </div>
       </details>
+    {:else if screen.kind === 'force-password'}
+      <section class="status-card force-pw" aria-labelledby="force-pw-title">
+        <span class="status-pill sky">Keamanan Akun Staf</span>
+        <h1 id="force-pw-title">Buat Kata Sandi Baru</h1>
+        <p class="status-desc">
+          Halo <strong>{screen.user.nama}</strong>. Demi keamanan, Anda wajib mengganti kata sandi sementara dari Admin
+          sebelum masuk ke portal Screna.
+        </p>
+
+        <form class="login-form" novalidate onsubmit={handleForcePasswordSubmit}>
+          {#if forcePwError}
+            <div class="error-banner" role="alert">
+              <span>{forcePwError}</span>
+            </div>
+          {/if}
+
+          <div class="form-field">
+            <label class="field-label" for="force-new-pw">Kata Sandi Baru</label>
+            <input
+              id="force-new-pw"
+              class="field-input"
+              type={showNewPassword ? 'text' : 'password'}
+              autocomplete="new-password"
+              placeholder="Minimal 8 karakter, huruf dan angka"
+              bind:value={newPassword}
+              oninput={() => (forcePwError = null)}
+              disabled={forcePwBusy}
+            />
+          </div>
+
+          <div class="form-field">
+            <label class="field-label" for="force-confirm-pw">Konfirmasi Kata Sandi Baru</label>
+            <input
+              id="force-confirm-pw"
+              class="field-input"
+              type={showNewPassword ? 'text' : 'password'}
+              autocomplete="new-password"
+              placeholder="Ulangi kata sandi baru"
+              bind:value={confirmPassword}
+              oninput={() => (forcePwError = null)}
+              disabled={forcePwBusy}
+            />
+          </div>
+
+          <label class="toggle-check">
+            <input type="checkbox" bind:checked={showNewPassword} disabled={forcePwBusy} />
+            <span>Tampilkan kata sandi</span>
+          </label>
+
+          <button type="submit" class="submit-btn" disabled={forcePwBusy}>
+            {forcePwBusy ? 'Menyimpan...' : 'Simpan dan Lanjut ke Dashboard'}
+          </button>
+          <button type="button" class="secondary-btn" disabled={forcePwBusy} onclick={backToLogin}>
+            Batal
+          </button>
+        </form>
+      </section>
     {:else if screen.kind === 'pending'}
       <section class="status-card pending" aria-labelledby="pending-title">
         <div class="status-icon pending" aria-hidden="true">
@@ -344,7 +509,7 @@
         <h1 id="pending-title">Menunggu verifikasi STR oleh Admin</h1>
         <p class="status-desc">
           {screen.notice ??
-            'Kredensial akun Anda valid, namun akses ke Panel Pakar Klinis Screna baru akan aktif setelah nomor dan dokumen STR Anda diverifikasi oleh Admin.'}
+            'Kredensial akun Anda valid, namun akses ke Panel Pakar Klinis Screna baru aktif setelah nomor dan dokumen STR Anda diverifikasi oleh Admin.'}
         </p>
 
         <dl class="info-box">
@@ -366,7 +531,7 @@
           </div>
         </dl>
 
-        <button type="button" class="submit-btn" onclick={backToLogin}>Kembali ke Login / Keluar</button>
+        <button type="button" class="submit-btn" onclick={backToLogin}>Kembali ke Login</button>
       </section>
     {:else}
       <section class="status-card rejected" aria-labelledby="rejected-title">
@@ -453,39 +618,56 @@
 
 <style>
   .screna-shell {
-    --screna-primary: #0a7f9d;
-    --screna-primary-hover: #086982;
-    --screna-primary-active: #065266;
-    --screna-accent-bg: #e6f5f9;
-    --screna-page-bg: #f5f9fa;
-    --screna-surface: #ffffff;
-    --screna-text: #0f172a;
-    --screna-text-secondary: #475569;
-    --screna-border: #dce7ec;
-    --screna-error: #c62828;
-    --screna-error-bg: #fef2f2;
-    --screna-warn: #e08e0b;
-    --screna-warn-bg: #fff4e0;
-    --screna-ok: #2e7d32;
-    --screna-ok-bg: #e8f5e9;
-    --screna-font: 'Inter', 'Poppins', var(--font);
-
+    position: relative;
     min-height: 100vh;
     width: 100%;
     background:
-      radial-gradient(circle at 50% 0%, rgba(230, 245, 249, 0.9) 0%, rgba(245, 249, 250, 0) 48%),
+      radial-gradient(circle at 50% -10%, var(--screna-accent-bg) 0%, transparent 52%),
       var(--screna-page-bg);
     color: var(--screna-text);
     font-family: var(--screna-font);
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 2rem 1.25rem;
+    padding: 3.5rem 1.25rem 2.25rem;
+  }
+
+  .theme-float {
+    position: fixed;
+    top: 1.15rem;
+    right: 1.25rem;
+    z-index: 30;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.48rem 0.9rem;
+    border-radius: 999px;
+    border: 1px solid var(--screna-glass-border);
+    background: var(--screna-glass);
+    backdrop-filter: saturate(1.6) blur(14px);
+    color: var(--screna-text);
+    font: 600 0.8rem/1 var(--screna-font);
+    cursor: pointer;
+    box-shadow: var(--screna-shadow-sm);
+    transition: border-color 0.15s ease, transform 0.12s ease;
+  }
+
+  .theme-float:hover {
+    border-color: var(--screna-primary);
+  }
+
+  .theme-float:active {
+    transform: scale(0.97);
+  }
+
+  .theme-float svg {
+    width: 16px;
+    height: 16px;
   }
 
   .screna-wrapper {
     width: 100%;
-    max-width: 440px;
+    max-width: 446px;
     display: flex;
     flex-direction: column;
     gap: 1.15rem;
@@ -495,28 +677,30 @@
   .status-card {
     width: 100%;
     background: var(--screna-surface);
-    border: 1px solid #e2ecf0;
-    border-radius: 16px;
-    padding: 2.25rem 2rem;
-    box-shadow:
-      0 1px 2px rgba(15, 23, 42, 0.04),
-      0 12px 32px rgba(15, 23, 42, 0.06);
+    border: 1px solid var(--screna-border);
+    border-radius: 24px;
+    padding: 2.15rem 2rem;
+    box-shadow: var(--screna-shadow-md);
   }
 
   .status-card.pending {
-    border-top: 4px solid var(--screna-warn);
+    border-top: 4px solid var(--t2);
   }
 
   .status-card.rejected {
-    border-top: 4px solid var(--screna-error);
+    border-top: 4px solid var(--t1);
+  }
+
+  .status-card.force-pw {
+    border-top: 4px solid var(--screna-primary);
   }
 
   .brand-header {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 0.9rem;
-    margin-bottom: 1.6rem;
+    gap: 0.7rem;
+    margin-bottom: 1.55rem;
     text-align: center;
   }
 
@@ -524,52 +708,70 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 0.65rem;
+    gap: 0.75rem;
   }
 
   .brand-mark {
-    width: 42px;
-    height: 42px;
+    width: 44px;
+    height: 44px;
     flex-shrink: 0;
-    border-radius: 11px;
+    border-radius: 13px;
     display: grid;
     place-items: center;
-    box-shadow: 0 6px 16px rgba(10, 127, 157, 0.2);
+    box-shadow: 0 8px 20px rgba(14, 165, 233, 0.25);
+  }
+
+  .brand-titles {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.2rem;
   }
 
   .brand-name {
-    font-size: 1.4rem;
+    font-size: 1.42rem;
     font-weight: 800;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.03em;
     color: var(--screna-text);
     line-height: 1;
   }
 
-  .brand-header h1,
-  .status-card h1 {
-    margin: 0;
-    font-size: 1.35rem;
+  .brand-pill {
+    font-size: 0.72rem;
     font-weight: 700;
-    color: var(--screna-text);
-    letter-spacing: -0.015em;
-    font-family: var(--screna-font);
+    color: var(--nila-gelap);
+    background: var(--screna-accent-bg);
+    padding: 0.16rem 0.55rem;
+    border-radius: 999px;
   }
 
+  .brand-header h1,
   .status-card h1 {
-    margin-bottom: 0.4rem;
+    margin: 0.25rem 0 0;
+    font-size: 1.38rem;
+    font-weight: 800;
+    color: var(--screna-text);
+    letter-spacing: -0.025em;
+  }
+
+  .brand-sub {
+    margin: 0;
+    font-size: 0.85rem;
+    line-height: 1.5;
+    color: var(--screna-text-secondary);
   }
 
   .status-desc {
-    margin: 0 0 1.25rem;
-    font-size: 0.9rem;
-    line-height: 1.52;
+    margin: 0.45rem 0 1.25rem;
+    font-size: 0.89rem;
+    line-height: 1.55;
     color: var(--screna-text-secondary);
   }
 
   .login-form {
     display: flex;
     flex-direction: column;
-    gap: 1.1rem;
+    gap: 1.05rem;
   }
 
   .error-banner,
@@ -577,23 +779,23 @@
     display: flex;
     align-items: flex-start;
     gap: 0.6rem;
-    padding: 0.85rem 0.95rem;
-    border-radius: 10px;
-    font-size: 0.88rem;
+    padding: 0.82rem 0.95rem;
+    border-radius: 14px;
+    font-size: 0.86rem;
     font-weight: 600;
     line-height: 1.45;
   }
 
   .error-banner {
-    background: var(--screna-error-bg);
-    border: 1px solid #f5c6cb;
-    color: var(--screna-error);
+    background: var(--t1-latar);
+    border: 1px solid var(--t1-garis);
+    color: var(--t1-teks);
   }
 
   .success-banner {
-    background: var(--screna-ok-bg);
-    border: 1px solid #c8e6c9;
-    color: var(--screna-ok);
+    background: var(--t3-latar);
+    border: 1px solid var(--t3-garis);
+    color: var(--t3-teks);
     margin-bottom: 1rem;
   }
 
@@ -607,7 +809,7 @@
   .form-field {
     display: flex;
     flex-direction: column;
-    gap: 0.4rem;
+    gap: 0.38rem;
   }
 
   .label-row {
@@ -618,79 +820,42 @@
   }
 
   .field-label {
-    font-size: 0.88rem;
+    font-size: 0.85rem;
     font-weight: 600;
     color: var(--screna-text);
   }
 
   .inline-link {
-    font-size: 0.84rem;
+    font-size: 0.82rem;
     font-weight: 600;
     color: var(--screna-primary);
     text-decoration: none;
   }
 
   .inline-link:hover {
-    color: var(--screna-primary-hover);
     text-decoration: underline;
-  }
-
-  .inline-link.strong {
-    font-weight: 700;
   }
 
   .field-input {
     width: 100%;
     min-height: 46px;
-    padding: 0.65rem 0.9rem;
-    border: 1.5px solid var(--screna-border);
-    border-radius: 10px;
-    background: var(--screna-surface);
+    padding: 0.65rem 0.92rem;
+    border: 1px solid var(--screna-border);
+    border-radius: 13px;
+    background: var(--screna-surface-2);
     color: var(--screna-text);
-    font: 400 0.95rem/1.4 var(--screna-font);
-    transition:
-      border-color 0.15s ease,
-      box-shadow 0.15s ease;
-  }
-
-  .field-input::placeholder {
-    color: #9aa5b1;
-  }
-
-  .field-input:hover:not(:disabled) {
-    border-color: #b7c4d0;
+    font: 400 0.93rem/1.4 var(--screna-font);
   }
 
   .field-input:focus {
     outline: none;
+    background: var(--screna-surface);
     border-color: var(--screna-primary);
-    box-shadow: 0 0 0 3px rgba(10, 127, 157, 0.16);
+    box-shadow: var(--fokus);
   }
 
   .field-input.has-error {
-    border-color: var(--screna-error);
-    background: #fffafa;
-  }
-
-  .field-input:disabled {
-    background: #f5f9fa;
-    color: var(--screna-text-secondary);
-    cursor: not-allowed;
-  }
-
-  .file-input {
-    font: 400 0.86rem var(--screna-font);
-    color: var(--screna-text-secondary);
-    padding: 0.55rem 0.7rem;
-    border: 1.5px dashed #cbd5e1;
-    border-radius: 10px;
-    background: #f8fafc;
-  }
-
-  .file-picked {
-    font-size: 0.8rem;
-    font-weight: 600;
-    color: var(--screna-primary);
+    border-color: var(--t1);
   }
 
   .password-wrap {
@@ -709,16 +874,13 @@
     width: 36px;
     height: 36px;
     border: none;
-    border-radius: 8px;
+    border-radius: 9px;
     background: transparent;
     color: var(--screna-text-secondary);
     display: inline-flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    transition:
-      color 0.15s ease,
-      background-color 0.15s ease;
   }
 
   .eye-btn:hover:not(:disabled) {
@@ -727,61 +889,85 @@
   }
 
   .eye-btn svg {
-    width: 20px;
-    height: 20px;
+    width: 19px;
+    height: 19px;
   }
 
   .field-error {
     margin: 0;
-    font-size: 0.82rem;
-    font-weight: 500;
-    color: var(--screna-error);
-    line-height: 1.4;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--t1-teks);
+  }
+
+  .toggle-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.84rem;
+    color: var(--screna-text-secondary);
+    cursor: pointer;
+  }
+
+  .toggle-check input {
+    width: 17px;
+    height: 17px;
+    min-height: auto;
+    accent-color: var(--screna-primary);
   }
 
   .submit-btn {
-    margin-top: 0.2rem;
+    margin-top: 0.25rem;
     width: 100%;
     min-height: 48px;
     border: none;
-    border-radius: 10px;
-    background: var(--screna-primary);
+    border-radius: 999px;
+    background: var(--screna-primary-gradient);
     color: #ffffff;
-    font: 600 0.96rem/1 var(--screna-font);
+    font: 700 0.95rem/1 var(--screna-font);
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 0.55rem;
     cursor: pointer;
-    transition: background-color 0.15s ease;
+    box-shadow: 0 6px 18px rgba(14, 165, 233, 0.26);
+    transition: transform 0.12s ease, opacity 0.15s ease;
   }
 
   .submit-btn:hover:not(:disabled) {
-    background: var(--screna-primary-hover);
+    opacity: 0.95;
   }
 
   .submit-btn:active:not(:disabled) {
-    background: var(--screna-primary-active);
+    transform: scale(0.98);
   }
 
   .submit-btn:disabled {
-    background: #6fafc0;
+    opacity: 0.55;
     cursor: not-allowed;
   }
 
   .secondary-btn {
     width: 100%;
     min-height: 44px;
-    border: 1.5px solid var(--screna-border);
-    border-radius: 10px;
-    background: #ffffff;
+    border: 1px solid var(--screna-border);
+    border-radius: 999px;
+    background: var(--screna-surface);
     color: var(--screna-text);
-    font: 600 0.9rem/1 var(--screna-font);
+    font: 600 0.88rem/1 var(--screna-font);
     cursor: pointer;
   }
 
   .secondary-btn:hover:not(:disabled) {
-    background: #f5f9fa;
+    background: var(--screna-surface-2);
+  }
+
+  .provision-note {
+    margin: 0.25rem 0 0;
+    text-align: center;
+    font-size: 0.8rem;
+    color: var(--screna-text-secondary);
+    line-height: 1.45;
   }
 
   .btn-spinner {
@@ -799,21 +985,110 @@
     }
   }
 
-  .switch-row {
-    margin: 0.15rem 0 0;
-    text-align: center;
-    font-size: 0.86rem;
+  .demo-acc {
+    background: var(--screna-surface);
+    border: 1px solid var(--screna-border);
+    border-radius: 20px;
+    overflow: hidden;
+    box-shadow: var(--screna-shadow-sm);
+  }
+
+  .demo-acc summary {
+    cursor: pointer;
+    padding: 0.85rem 1.2rem;
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: var(--screna-text-secondary);
+    list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .demo-acc summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .demo-body {
+    padding: 0 1.1rem 1.05rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+  }
+
+  .demo-pw {
+    margin: 0;
+    font-size: 0.8rem;
     color: var(--screna-text-secondary);
   }
 
-  /* Layar Status STR */
+  .demo-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+
+  .demo-btn {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    padding: 0.58rem 0.85rem;
+    border-radius: 12px;
+    border: 1px solid var(--screna-border);
+    background: var(--screna-surface-2);
+    color: var(--screna-text);
+    font: 600 0.82rem/1.3 var(--screna-font);
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 0.14s ease, background-color 0.14s ease, transform 0.1s ease;
+  }
+
+  .demo-btn:hover:not(:disabled) {
+    border-color: var(--screna-primary);
+    background: var(--screna-accent-soft);
+  }
+
+  .demo-btn:active:not(:disabled) {
+    transform: scale(0.99);
+  }
+
+  .demo-tag {
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 0.18rem 0.55rem;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+
+  .demo-tag.admin {
+    background: var(--screna-accent-bg);
+    color: var(--nila-gelap);
+  }
+
+  .demo-tag.verified {
+    background: var(--t3-latar);
+    color: var(--t3-teks);
+  }
+
+  .demo-tag.pending {
+    background: var(--t2-latar);
+    color: var(--t2-teks);
+  }
+
+  .demo-tag.rejected {
+    background: var(--t1-latar);
+    color: var(--t1-teks);
+  }
+
   .status-icon {
     width: 48px;
     height: 48px;
-    border-radius: 12px;
+    border-radius: 14px;
     display: grid;
     place-items: center;
-    margin-bottom: 1rem;
+    margin-bottom: 0.85rem;
   }
 
   .status-icon svg {
@@ -822,13 +1097,13 @@
   }
 
   .status-icon.pending {
-    background: var(--screna-warn-bg);
-    color: var(--screna-warn);
+    background: var(--t2-latar);
+    color: var(--t2-teks);
   }
 
   .status-icon.rejected {
-    background: var(--screna-error-bg);
-    color: var(--screna-error);
+    background: var(--t1-latar);
+    color: var(--t1-teks);
   }
 
   .status-pill {
@@ -836,226 +1111,97 @@
     align-items: center;
     padding: 0.24rem 0.68rem;
     border-radius: 999px;
-    font-size: 0.76rem;
+    font-size: 0.75rem;
     font-weight: 700;
-    margin-bottom: 0.65rem;
+    margin-bottom: 0.45rem;
+  }
+
+  .status-pill.sky {
+    background: var(--screna-accent-bg);
+    color: var(--nila-gelap);
   }
 
   .status-pill.pending {
-    background: var(--screna-warn-bg);
-    color: #9a5b00;
-    border: 1px solid #f7d794;
+    background: var(--t2-latar);
+    color: var(--t2-teks);
   }
 
   .status-pill.rejected {
-    background: var(--screna-error-bg);
-    color: var(--screna-error);
-    border: 1px solid #f5c6cb;
+    background: var(--t1-latar);
+    color: var(--t1-teks);
   }
 
   .info-box {
-    margin: 0 0 1.4rem;
-    padding: 0.95rem 1.05rem;
-    border-radius: 12px;
-    background: #fffcf5;
-    border: 1px solid #f5e2ba;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.75rem 1rem;
+    margin: 0 0 1.25rem;
+    padding: 0.9rem 1rem;
+    border-radius: 14px;
+    background: var(--screna-surface-2);
+    border: 1px solid var(--screna-border);
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+  }
+
+  .info-box > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.75rem;
+    font-size: 0.84rem;
   }
 
   .info-box dt {
-    font-size: 0.74rem;
-    font-weight: 600;
     color: var(--screna-text-secondary);
-    margin-bottom: 0.12rem;
   }
 
   .info-box dd {
     margin: 0;
-    font-size: 0.86rem;
     font-weight: 600;
     color: var(--screna-text);
-    word-break: break-word;
+    text-align: right;
   }
 
   .info-box dd.mono {
     font-family: var(--font-mono);
-    font-size: 0.8rem;
   }
 
   .reason-box {
-    background: var(--screna-error-bg);
-    border: 1px solid #f5c6cb;
-    border-radius: 12px;
-    padding: 0.9rem 1rem;
-    margin-bottom: 1.35rem;
-    color: #8f1d1d;
-    font-size: 0.87rem;
-  }
-
-  .reason-box strong {
-    display: block;
-    margin-bottom: 0.25rem;
-    color: var(--screna-error);
+    padding: 0.85rem 1rem;
+    border-radius: 14px;
+    background: var(--t1-latar);
+    border: 1px solid var(--t1-garis);
+    color: var(--t1-teks);
+    font-size: 0.85rem;
+    margin-bottom: 1.1rem;
   }
 
   .reason-box p {
-    margin: 0;
-    line-height: 1.5;
+    margin: 0.3rem 0 0;
+  }
+
+  .file-input {
+    font: 400 0.84rem var(--screna-font);
+    color: var(--screna-text-secondary);
+    padding: 0.55rem 0.7rem;
+    border: 1.5px dashed var(--screna-border);
+    border-radius: 12px;
+    background: var(--screna-surface-2);
+  }
+
+  .file-picked {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--screna-primary);
+  }
+
+  .action-row {
+    display: grid;
+    grid-template-columns: 1fr 1.3fr;
+    gap: 0.65rem;
   }
 
   .action-stack {
     display: flex;
     flex-direction: column;
     gap: 0.65rem;
-  }
-
-  .action-row {
-    display: grid;
-    grid-template-columns: 1fr 1.4fr;
-    gap: 0.65rem;
-  }
-
-  /* Akun demo */
-  .demo-acc {
-    background: var(--screna-surface);
-    border: 1px solid #e2ecf0;
-    border-radius: 14px;
-    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
-  }
-
-  .demo-acc > summary {
-    cursor: pointer;
-    list-style: none;
-    padding: 0.95rem 1.25rem;
-    font-size: 0.94rem;
-    font-weight: 700;
-    color: var(--screna-text);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    border-radius: 14px;
-  }
-
-  .demo-acc > summary::-webkit-details-marker {
-    display: none;
-  }
-
-  .demo-acc > summary::after {
-    content: '';
-    width: 0.5rem;
-    height: 0.5rem;
-    border-right: 2px solid var(--screna-primary);
-    border-bottom: 2px solid var(--screna-primary);
-    transform: rotate(45deg) translate(-1px, -2px);
-    transition: transform 0.2s ease;
-    flex-shrink: 0;
-  }
-
-  .demo-acc[open] > summary::after {
-    transform: rotate(-135deg) translate(-1px, -2px);
-  }
-
-  .demo-body {
-    padding: 0 1.25rem 1.15rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-  }
-
-  .demo-pw {
-    margin: 0;
-    font-size: 0.85rem;
-    color: var(--screna-text-secondary);
-  }
-
-  .demo-pw code {
-    font-family: var(--font-mono);
-    font-size: 0.85em;
-    background: var(--screna-accent-bg);
-    color: var(--screna-primary);
-    padding: 0.12rem 0.45rem;
-    border-radius: 6px;
-    font-weight: 600;
-  }
-
-  .demo-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-  }
-
-  .demo-btn {
-    width: 100%;
-    min-height: 40px;
-    padding: 0.52rem 0.85rem;
-    border-radius: 9px;
-    border: 1.5px solid #c2e4ed;
-    background: var(--screna-surface);
-    color: var(--screna-primary);
-    font: 600 0.84rem/1.2 var(--screna-font);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-    cursor: pointer;
-    transition:
-      background-color 0.15s ease,
-      border-color 0.15s ease,
-      color 0.15s ease;
-  }
-
-  .demo-btn:hover:not(:disabled) {
-    background: var(--screna-accent-bg);
-    border-color: var(--screna-primary);
-    color: var(--screna-primary-hover);
-  }
-
-  .demo-btn:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-  }
-
-  .demo-tag {
-    font-size: 0.72rem;
-    font-weight: 700;
-    padding: 0.16rem 0.5rem;
-    border-radius: 999px;
-    flex-shrink: 0;
-  }
-
-  .demo-tag.admin {
-    background: #eef2f6;
-    color: #334e68;
-  }
-
-  .demo-tag.verified {
-    background: var(--screna-ok-bg);
-    color: var(--screna-ok);
-  }
-
-  .demo-tag.pending {
-    background: var(--screna-warn-bg);
-    color: #9a5b00;
-  }
-
-  .demo-tag.rejected {
-    background: var(--screna-error-bg);
-    color: var(--screna-error);
-  }
-
-  @media (max-width: 480px) {
-    .screna-shell {
-      padding: 1.25rem 1rem;
-    }
-    .login-card,
-    .status-card {
-      padding: 1.75rem 1.35rem;
-      border-radius: 14px;
-    }
-    .info-box {
-      grid-template-columns: 1fr;
-    }
   }
 </style>

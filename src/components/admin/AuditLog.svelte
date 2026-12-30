@@ -9,8 +9,6 @@
     type AuditTimeSort,
   } from '../../lib/adminAuditLog';
 
-  type SimState = 'data' | 'loading' | 'empty';
-
   interface Props {
     searchQuery?: string;
     refreshKey?: number;
@@ -18,12 +16,11 @@
 
   let { searchQuery = '', refreshKey = 0 }: Props = $props();
 
-  const PAGE_SIZE = 5;
+  const PAGE_SIZE = 8;
 
   let activityFilter = $state<AuditActivityFilter>('semua');
   let sort = $state<AuditTimeSort>('waktu_desc');
   let page = $state(1);
-  let simState = $state<SimState>('data');
 
   let items = $state<AdminAuditLogItem[]>([]);
   let total = $state(0);
@@ -70,11 +67,7 @@
     }
   });
 
-  const isLoadingView = $derived(simState === 'loading' || (simState === 'data' && loading));
-  const isEmptyView = $derived(
-    simState === 'empty' || (simState === 'data' && !loading && !error && items.length === 0)
-  );
-
+  const isEmptyView = $derived(!loading && !error && items.length === 0);
   const rangeStart = $derived(isEmptyView || total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1);
   const rangeEnd = $derived(isEmptyView || total === 0 ? 0 : Math.min(page * PAGE_SIZE, total));
   const pageNumbers = $derived(Array.from({ length: totalPages }, (_, i) => i + 1));
@@ -91,7 +84,6 @@
 
   function resetFilters() {
     activityFilter = 'semua';
-    simState = 'data';
     sort = 'waktu_desc';
     page = 1;
     void loadAuditLogs(1);
@@ -121,7 +113,7 @@
   <div class="section-top">
     <div class="section-copy">
       <h2 id="audit-heading">Log Audit</h2>
-      <p>Catatan aktivitas administratif dan perubahan versi basis pengetahuan.</p>
+      <p>Catatan aktivitas administratif, pengelolaan akun, dan perubahan versi basis pengetahuan (UU PDP).</p>
     </div>
 
     <div class="section-controls">
@@ -137,39 +129,7 @@
         </select>
       </label>
 
-      <div class="state-toggle" role="group" aria-label="Simulasi tampilan tabel log audit">
-        <button
-          type="button"
-          class:active={simState === 'data'}
-          aria-pressed={simState === 'data'}
-          onclick={() => (simState = 'data')}
-        >
-          Data
-        </button>
-        <button
-          type="button"
-          class:active={simState === 'loading'}
-          aria-pressed={simState === 'loading'}
-          onclick={() => (simState = 'loading')}
-        >
-          Muat
-        </button>
-        <button
-          type="button"
-          class:active={simState === 'empty'}
-          aria-pressed={simState === 'empty'}
-          onclick={() => (simState = 'empty')}
-        >
-          Kosong
-        </button>
-      </div>
-
-      <button
-        type="button"
-        class="export-btn"
-        disabled={exporting || isLoadingView}
-        onclick={handleExportCsv}
-      >
+      <button type="button" class="export-btn" disabled={exporting || loading} onclick={handleExportCsv}>
         <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
           <path
             d="M10 3.25V12.25M10 12.25L6.5 8.75M10 12.25L13.5 8.75"
@@ -192,13 +152,7 @@
 
   {#if notice}
     <div class="toast success" role="status" aria-live="polite">
-      <div class="toast-body">
-        <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-          <circle cx="10" cy="10" r="8.25" stroke="currentColor" stroke-width="1.6" />
-          <path d="M6.75 10.25L9 12.5L13.5 7.75" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
-        <span>{notice}</span>
-      </div>
+      <span>{notice}</span>
       <button type="button" class="toast-close" aria-label="Tutup notifikasi" onclick={() => (notice = null)}>
         &times;
       </button>
@@ -207,14 +161,7 @@
 
   {#if error}
     <div class="toast danger" role="alert">
-      <div class="toast-body">
-        <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-          <circle cx="10" cy="10" r="8.25" stroke="currentColor" stroke-width="1.6" />
-          <path d="M10 6.25V10.75" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
-          <circle cx="10" cy="13.5" r="0.95" fill="currentColor" />
-        </svg>
-        <span>{error}</span>
-      </div>
+      <span>{error}</span>
       <button type="button" class="retry-link" onclick={() => loadAuditLogs(page)}>Muat ulang</button>
     </div>
   {/if}
@@ -233,14 +180,14 @@
                 <svg class="sort-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                   <path
                     d="M5.5 6.25L8 3.75L10.5 6.25"
-                    stroke={sort === 'waktu_asc' ? '#0A7F9D' : '#9AA5B1'}
+                    stroke={sort === 'waktu_asc' ? 'var(--screna-primary)' : 'currentColor'}
                     stroke-width="1.6"
                     stroke-linecap="round"
                     stroke-linejoin="round"
                   />
                   <path
                     d="M5.5 9.75L8 12.25L10.5 9.75"
-                    stroke={sort === 'waktu_desc' ? '#0A7F9D' : '#9AA5B1'}
+                    stroke={sort === 'waktu_desc' ? 'var(--screna-primary)' : 'currentColor'}
                     stroke-width="1.6"
                     stroke-linecap="round"
                     stroke-linejoin="round"
@@ -252,9 +199,9 @@
         </thead>
 
         <tbody>
-          {#if isLoadingView}
-            {#each [1, 2, 3] as row (row)}
-              <tr class="skeleton-row" aria-hidden="true">
+          {#if loading}
+            {#each [1, 2, 3, 4] as row (row)}
+              <tr aria-hidden="true">
                 <td><div class="sk sk-actor"></div></td>
                 <td><div class="sk sk-action"></div></td>
                 <td><div class="sk sk-entity"></div></td>
@@ -265,29 +212,15 @@
             <tr>
               <td colspan="4" class="empty-cell">
                 <div class="empty-state">
-                  <div class="empty-icon" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none">
-                      <path
-                        d="M7 4.5H14.5L18.5 8.5V19.5H7C5.9 19.5 5 18.6 5 17.5V6.5C5 5.4 5.9 4.5 7 4.5Z"
-                        stroke="currentColor"
-                        stroke-width="1.7"
-                        stroke-linejoin="round"
-                      />
-                      <path d="M14 4.5V9H18.5" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
-                      <path d="M8.5 13H15M8.5 16H13" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
-                    </svg>
-                  </div>
                   <h3>Tidak ada entri log audit</h3>
                   <p>
-                    {#if simState === 'empty'}
-                      Mode simulasi kosong aktif. Pilih <strong>Data</strong> untuk kembali menampilkan catatan log audit.
-                    {:else if searchQuery.trim() || activityFilter !== 'semua'}
+                    {#if searchQuery.trim() || activityFilter !== 'semua'}
                       Tidak ditemukan aktivitas yang sesuai dengan filter atau kata kunci pencarian saat ini.
                     {:else}
                       Belum ada catatan aktivitas sistem yang terekam.
                     {/if}
                   </p>
-                  {#if simState === 'empty' || activityFilter !== 'semua'}
+                  {#if activityFilter !== 'semua'}
                     <button type="button" class="reset-btn" onclick={resetFilters}>Tampilkan semua aktivitas</button>
                   {/if}
                 </div>
@@ -311,12 +244,12 @@
 
     <div class="table-footer">
       <span class="table-count">
-        {#if isLoadingView}
+        {#if loading}
           Memuat catatan log audit...
         {:else if isEmptyView}
           Menampilkan 0 dari 0 entri
         {:else}
-          Menampilkan {rangeStart}–{rangeEnd} dari {total} entri
+          Menampilkan {rangeStart} - {rangeEnd} dari {total} entri
         {/if}
       </span>
 
@@ -324,7 +257,7 @@
         <button
           type="button"
           class="page-btn"
-          disabled={isLoadingView || isEmptyView || page <= 1}
+          disabled={loading || isEmptyView || page <= 1}
           onclick={() => goToPage(page - 1)}
         >
           Sebelumnya
@@ -336,7 +269,7 @@
             class="page-num"
             class:active={p === page && !isEmptyView}
             aria-current={p === page && !isEmptyView ? 'page' : undefined}
-            disabled={isLoadingView || isEmptyView}
+            disabled={loading || isEmptyView}
             onclick={() => goToPage(p)}
           >
             {p}
@@ -346,7 +279,7 @@
         <button
           type="button"
           class="page-btn"
-          disabled={isLoadingView || isEmptyView || page >= totalPages}
+          disabled={loading || isEmptyView || page >= totalPages}
           onclick={() => goToPage(page + 1)}
         >
           Berikutnya
@@ -360,7 +293,7 @@
   .audit-section {
     display: flex;
     flex-direction: column;
-    gap: 1.15rem;
+    gap: 1.1rem;
   }
 
   .sr-only {
@@ -384,78 +317,38 @@
   }
 
   .section-copy h2 {
-    margin: 0 0 0.25rem;
-    font-size: 1.15rem;
-    font-weight: 700;
-    color: #0f172a;
-    letter-spacing: -0.01em;
-    font-family: var(--screna-font, 'Inter', 'Poppins', sans-serif);
+    margin: 0 0 0.2rem;
+    font-size: 1.2rem;
+    font-weight: 800;
+    color: var(--screna-text);
+    letter-spacing: -0.025em;
   }
 
   .section-copy p {
     margin: 0;
-    font-size: 0.88rem;
-    color: #475569;
+    font-size: 0.86rem;
+    color: var(--screna-text-secondary);
   }
 
   .section-controls {
     display: flex;
     align-items: center;
-    gap: 0.7rem;
+    gap: 0.65rem;
     flex-wrap: wrap;
   }
 
   .select-wrap select {
     min-height: 38px;
     height: 38px;
-    padding: 0.35rem 2rem 0.35rem 0.85rem;
-    border: 1px solid #dce7ec;
-    border-radius: 9px;
-    background: #ffffff;
-    color: #0f172a;
-    font: 600 0.84rem/1.2 var(--screna-font, 'Inter', 'Poppins', sans-serif);
+    padding: 0.35rem 2rem 0.35rem 0.9rem;
+    border: 1px solid var(--screna-border);
+    border-radius: 999px;
+    background: var(--screna-surface);
+    color: var(--screna-text);
+    font: 600 0.84rem/1.2 var(--screna-font);
     width: auto;
-    min-width: 165px;
+    min-width: 170px;
     cursor: pointer;
-  }
-
-  .select-wrap select:focus {
-    outline: none;
-    border-color: #0a7f9d;
-    box-shadow: 0 0 0 3px rgba(10, 127, 157, 0.14);
-  }
-
-  .state-toggle {
-    display: inline-flex;
-    align-items: center;
-    background: #eef2f6;
-    border: 1px solid #dce7ec;
-    border-radius: 9px;
-    padding: 3px;
-    gap: 2px;
-  }
-
-  .state-toggle button {
-    border: none;
-    background: transparent;
-    color: #52606d;
-    border-radius: 7px;
-    padding: 0.36rem 0.7rem;
-    font: 600 0.8rem/1 var(--screna-font, 'Inter', 'Poppins', sans-serif);
-    cursor: pointer;
-    transition:
-      background-color 0.15s ease,
-      color 0.15s ease;
-  }
-
-  .state-toggle button:hover {
-    color: #0f172a;
-  }
-
-  .state-toggle button.active {
-    background: #ffffff;
-    color: #0a7f9d;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.1);
   }
 
   .export-btn {
@@ -463,30 +356,28 @@
     display: inline-flex;
     align-items: center;
     gap: 0.45rem;
-    padding: 0.45rem 0.9rem;
-    border-radius: 9px;
-    border: 1.5px solid #0a7f9d;
-    background: #ffffff;
-    color: #0a7f9d;
-    font: 600 0.84rem/1 var(--screna-font, 'Inter', 'Poppins', sans-serif);
+    padding: 0.45rem 1rem;
+    border-radius: 999px;
+    border: 1px solid var(--screna-accent-border);
+    background: var(--screna-accent-bg);
+    color: var(--nila-gelap);
+    font: 700 0.84rem/1 var(--screna-font);
     cursor: pointer;
-    transition: background-color 0.15s ease;
-    white-space: nowrap;
+    transition: opacity 0.15s ease, transform 0.12s ease;
   }
 
-  .export-btn:hover:not(:disabled) {
-    background: #e6f5f9;
+  .export-btn:active:not(:disabled) {
+    transform: scale(0.97);
   }
 
   .export-btn:disabled {
-    opacity: 0.6;
+    opacity: 0.55;
     cursor: not-allowed;
   }
 
   .export-btn svg {
     width: 17px;
     height: 17px;
-    flex-shrink: 0;
   }
 
   .toast {
@@ -494,34 +385,22 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
-    padding: 0.85rem 1.05rem;
-    border-radius: 11px;
-    font-size: 0.88rem;
+    padding: 0.82rem 1.05rem;
+    border-radius: 14px;
+    font-size: 0.86rem;
     font-weight: 600;
   }
 
   .toast.success {
-    background: #e8f5e9;
-    border: 1px solid #c8e6c9;
-    color: #2e7d32;
+    background: var(--t3-latar);
+    border: 1px solid var(--t3-garis);
+    color: var(--t3-teks);
   }
 
   .toast.danger {
-    background: #fef2f2;
-    border: 1px solid #f5c6cb;
-    color: #c62828;
-  }
-
-  .toast-body {
-    display: flex;
-    align-items: center;
-    gap: 0.55rem;
-  }
-
-  .toast-body svg {
-    width: 18px;
-    height: 18px;
-    flex-shrink: 0;
+    background: var(--t1-latar);
+    border: 1px solid var(--t1-garis);
+    color: var(--t1-teks);
   }
 
   .toast-close {
@@ -529,27 +408,25 @@
     background: none;
     color: inherit;
     font-size: 1.25rem;
-    line-height: 1;
     cursor: pointer;
-    padding: 0 0.25rem;
   }
 
   .retry-link {
     border: 1px solid currentColor;
-    background: #ffffff;
+    background: var(--screna-surface);
     color: inherit;
-    border-radius: 7px;
-    padding: 0.35rem 0.7rem;
-    font: 600 0.8rem var(--screna-font, 'Inter', 'Poppins', sans-serif);
+    border-radius: 999px;
+    padding: 0.35rem 0.8rem;
+    font: 600 0.8rem var(--screna-font);
     cursor: pointer;
   }
 
   .table-card {
-    background: #ffffff;
-    border: 1px solid #e2ecf0;
-    border-radius: 14px;
+    background: var(--screna-surface);
+    border: 1px solid var(--screna-border);
+    border-radius: 20px;
     overflow: hidden;
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+    box-shadow: var(--screna-shadow-sm);
   }
 
   .table-scroll {
@@ -563,30 +440,26 @@
   }
 
   .audit-table thead th {
-    background: #f8fafc;
-    color: #52606d;
-    font-size: 0.78rem;
+    background: var(--screna-surface-2);
+    color: var(--screna-text-secondary);
+    font-size: 0.75rem;
     font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.03em;
+    letter-spacing: 0.04em;
     padding: 0.85rem 1.15rem;
-    border-bottom: 1px solid #e2ecf0;
+    border-bottom: 1px solid var(--screna-border);
     white-space: nowrap;
   }
 
   .audit-table tbody td {
-    padding: 0.95rem 1.15rem;
-    border-bottom: 1px solid #eef2f6;
+    padding: 0.92rem 1.15rem;
+    border-bottom: 1px solid var(--garis-lembut);
     vertical-align: middle;
-    color: #0f172a;
+    color: var(--screna-text);
   }
 
   .audit-table tbody tr:last-child td {
     border-bottom: none;
-  }
-
-  .audit-table tbody tr:hover td {
-    background: #f0fafc;
   }
 
   .col-time {
@@ -607,10 +480,6 @@
     cursor: pointer;
   }
 
-  .sort-btn:hover {
-    color: #0a7f9d;
-  }
-
   .sort-icon {
     width: 15px;
     height: 15px;
@@ -618,62 +487,56 @@
 
   .actor-cell {
     font-weight: 700;
-    color: #0f172a;
-    min-width: 185px;
+    min-width: 170px;
   }
 
   .entity-cell {
-    color: #334e68;
-    min-width: 190px;
+    color: var(--screna-text-secondary);
+    min-width: 185px;
   }
 
   .time-cell {
     text-align: right;
     white-space: nowrap;
-    color: #475569;
+    color: var(--screna-text-secondary);
     font-variant-numeric: tabular-nums;
-    font-size: 0.84rem;
+    font-size: 0.83rem;
   }
 
   .action-pill {
     display: inline-flex;
     align-items: center;
-    padding: 0.24rem 0.65rem;
+    padding: 0.24rem 0.68rem;
     border-radius: 999px;
-    font-size: 0.78rem;
-    font-weight: 600;
+    font-size: 0.76rem;
+    font-weight: 700;
     white-space: nowrap;
-    background: #f1f5f9;
-    color: #334e68;
-  }
-
-  .action-pill.autentikasi {
-    background: #eef2f6;
-    color: #334e68;
+    background: var(--screna-surface-2);
+    color: var(--screna-text);
   }
 
   .action-pill.verifikasi_str {
-    background: #e6f5f9;
-    color: #0a7f9d;
+    background: var(--screna-accent-bg);
+    color: var(--nila-gelap);
   }
 
   .action-pill.manajemen_akun {
-    background: #fef2f2;
-    color: #c62828;
+    background: var(--t1-latar);
+    color: var(--t1-teks);
   }
 
   .action-pill.uji_regresi {
-    background: #fff4e0;
-    color: #9a5b00;
+    background: var(--t2-latar);
+    color: var(--t2-teks);
   }
 
   .action-pill.publikasi_versi {
-    background: #e8f5e9;
-    color: #2e7d32;
+    background: var(--t3-latar);
+    color: var(--t3-teks);
   }
 
   .empty-cell {
-    padding: 2.75rem 1.5rem !important;
+    padding: 2.5rem 1.5rem !important;
   }
 
   .empty-state {
@@ -681,54 +544,29 @@
     flex-direction: column;
     align-items: center;
     text-align: center;
-    gap: 0.5rem;
-  }
-
-  .empty-icon {
-    width: 46px;
-    height: 46px;
-    border-radius: 12px;
-    background: #f1f5f9;
-    color: #475569;
-    display: grid;
-    place-items: center;
-    margin-bottom: 0.25rem;
-  }
-
-  .empty-icon svg {
-    width: 22px;
-    height: 22px;
+    gap: 0.45rem;
   }
 
   .empty-state h3 {
     margin: 0;
     font-size: 1rem;
-    font-weight: 700;
-    color: #0f172a;
-    font-family: var(--screna-font, 'Inter', 'Poppins', sans-serif);
   }
 
   .empty-state p {
     margin: 0;
-    font-size: 0.86rem;
-    color: #475569;
-    max-width: 44ch;
+    font-size: 0.85rem;
+    color: var(--screna-text-secondary);
   }
 
   .reset-btn {
-    margin-top: 0.5rem;
-    border: 1.5px solid #c2e4ed;
-    background: #ffffff;
-    color: #0a7f9d;
-    border-radius: 8px;
-    padding: 0.48rem 0.95rem;
-    font: 600 0.82rem var(--screna-font, 'Inter', 'Poppins', sans-serif);
+    margin-top: 0.4rem;
+    border: 1px solid var(--screna-accent-border);
+    background: var(--screna-accent-bg);
+    color: var(--nila-gelap);
+    border-radius: 999px;
+    padding: 0.45rem 0.95rem;
+    font: 600 0.82rem var(--screna-font);
     cursor: pointer;
-  }
-
-  .reset-btn:hover {
-    background: #e6f5f9;
-    border-color: #0a7f9d;
   }
 
   .table-footer {
@@ -738,13 +576,13 @@
     gap: 0.75rem 1rem;
     flex-wrap: wrap;
     padding: 0.85rem 1.15rem;
-    border-top: 1px solid #eef2f6;
-    background: #f0fafc;
+    border-top: 1px solid var(--screna-border);
+    background: var(--screna-surface-2);
   }
 
   .table-count {
     font-size: 0.82rem;
-    color: #475569;
+    color: var(--screna-text-secondary);
     font-weight: 500;
   }
 
@@ -758,16 +596,12 @@
   .page-num {
     min-height: 34px;
     padding: 0.35rem 0.75rem;
-    border-radius: 8px;
-    border: 1px solid #dce7ec;
-    background: #ffffff;
-    color: #334e68;
-    font: 600 0.8rem/1 var(--screna-font, 'Inter', 'Poppins', sans-serif);
+    border-radius: 999px;
+    border: 1px solid var(--screna-border);
+    background: var(--screna-surface);
+    color: var(--screna-text);
+    font: 600 0.8rem/1 var(--screna-font);
     cursor: pointer;
-    transition:
-      background-color 0.15s ease,
-      border-color 0.15s ease,
-      color 0.15s ease;
   }
 
   .page-num {
@@ -775,65 +609,26 @@
     padding: 0.35rem 0.5rem;
   }
 
-  .page-btn:hover:not(:disabled),
-  .page-num:hover:not(:disabled) {
-    background: #e6f5f9;
-    border-color: #0a7f9d;
-    color: #0a7f9d;
-  }
-
   .page-num.active {
-    background: #0a7f9d;
-    border-color: #0a7f9d;
+    background: var(--screna-primary);
+    border-color: var(--screna-primary);
     color: #ffffff;
   }
 
   .page-btn:disabled,
   .page-num:disabled {
-    opacity: 0.5;
+    opacity: 0.45;
     cursor: not-allowed;
   }
 
-  /* Skeleton */
-  .skeleton-row td {
-    pointer-events: none;
-  }
-
   .sk {
-    border-radius: 7px;
-    background: linear-gradient(90deg, #edf1f5 25%, #f6f8fa 50%, #edf1f5 75%);
-    background-size: 200% 100%;
-    animation: aud-shimmer 1.3s ease infinite;
-  }
-
-  .sk-actor {
-    width: 160px;
     height: 14px;
+    border-radius: 6px;
+    background: var(--screna-surface-2);
   }
 
-  .sk-action {
-    width: 145px;
-    height: 24px;
-    border-radius: 999px;
-  }
-
-  .sk-entity {
-    width: 200px;
-    height: 14px;
-  }
-
-  .sk-time {
-    width: 135px;
-    height: 14px;
-    margin-left: auto;
-  }
-
-  @keyframes aud-shimmer {
-    from {
-      background-position: 200% 0;
-    }
-    to {
-      background-position: -200% 0;
-    }
-  }
+  .sk-actor { width: 130px; }
+  .sk-action { width: 120px; }
+  .sk-entity { width: 160px; }
+  .sk-time { width: 110px; margin-left: auto; }
 </style>

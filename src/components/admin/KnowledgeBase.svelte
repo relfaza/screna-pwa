@@ -1,12 +1,8 @@
 <script lang="ts">
-  import { errorMessage } from '../../lib/api';
-  import {
-    fetchAdminKnowledgeBase,
-    publishAdminKbCondition,
-    runAdminKbRegression,
-    type ConditionReleaseItem,
-    type KbRegressionSummary,
-  } from '../../lib/adminKnowledgeBase';
+  import { onMount } from 'svelte';
+  import type { KbVersionMeta } from '../../../shared/api';
+  import type { RegressionReport } from '../../../shared/types';
+  import { api, errorMessage } from '../../lib/api';
   import { formatWibTimestamp } from '../../lib/adminOverview';
 
   interface Props {
@@ -16,86 +12,81 @@
 
   let { searchQuery = '', onDataChanged }: Props = $props();
 
-  let items = $state<ConditionReleaseItem[]>([]);
-  let lastRegression = $state<KbRegressionSummary | null>(null);
+  let versions = $state<KbVersionMeta[]>([]);
   let loading = $state(true);
-  let regressionBusy = $state(false);
   let error = $state<string | null>(null);
   let notice = $state<string | null>(null);
 
-  let publishTarget = $state<ConditionReleaseItem | null>(null);
+  let busyVersion = $state<number | null>(null);
+  let lastRegression = $state<{ versi: number; report: RegressionReport } | null>(null);
+  let publishTarget = $state<KbVersionMeta | null>(null);
   let publishBusy = $state(false);
 
-  let lastQueryKey = '\0';
-  let requestSeq = 0;
+  const publishedVersion = $derived(versions.find((v) => v.status === 'PUBLISHED') ?? null);
+  const openVersion = $derived(versions.find((v) => v.status === 'DRAFT' || v.status === 'VALIDATED') ?? null);
 
-  async function loadKnowledgeBase(q = searchQuery) {
-    const seq = ++requestSeq;
+  const filteredVersions = $derived.by(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return versions;
+    return versions.filter((v) => {
+      const text = `v${v.versi} ${v.status} ${v.catatan ?? ''} ${v.divalidasiDokter ?? ''}`.toLowerCase();
+      return text.includes(q);
+    });
+  });
+
+  function statusLabel(status: KbVersionMeta['status']): string {
+    switch (status) {
+      case 'PUBLISHED':
+        return 'Terbit (Aktif di Android)';
+      case 'VALIDATED':
+        return 'Tervalidasi Empat Mata';
+      case 'DRAFT':
+        return 'Draf Pakar';
+      default:
+        return 'Arsip';
+    }
+  }
+
+  async function loadVersions() {
     loading = true;
     error = null;
     try {
-      const res = await fetchAdminKnowledgeBase(q);
-      if (seq !== requestSeq) return;
-      items = res.items;
-      if (res.lastRegression) lastRegression = res.lastRegression;
+      versions = await api.get<KbVersionMeta[]>('/api/kb-admin/versions');
     } catch (err) {
-      if (seq !== requestSeq) return;
       error = errorMessage(err);
     } finally {
-      if (seq === requestSeq) loading = false;
+      loading = false;
     }
   }
 
-  $effect(() => {
-    const key = searchQuery.trim();
-    if (key !== lastQueryKey) {
-      lastQueryKey = key;
-      void loadKnowledgeBase(key);
-    }
+  onMount(() => {
+    void loadVersions();
   });
 
-  function canPublish(item: ConditionReleaseItem): boolean {
-    return item.status === 'Tervalidasi' && item.regressionPassed !== false;
-  }
-
-  function disabledTooltip(item: ConditionReleaseItem): string | undefined {
-    if (item.status === 'Draf') return 'Versi Draf belum divalidasi oleh Pakar.';
-    if (item.status === 'Terbit') return 'Versi ini sudah diterbitkan.';
-    if (item.regressionPassed === false) return 'Publikasi ditahan karena uji regresi gagal. Diperlukan revisi Pakar.';
-    return undefined;
-  }
-
-  async function handleRunRegression() {
-    if (regressionBusy) return;
-    regressionBusy = true;
+  async function handleRunRegression(v: KbVersionMeta) {
+    if (busyVersion !== null) return;
+    busyVersion = v.versi;
     error = null;
     notice = null;
     try {
-      const res = await runAdminKbRegression();
-      lastRegression = res.report;
-      await loadKnowledgeBase(searchQuery);
+      const report = await api.post<RegressionReport>(`/api/kb-admin/versions/${v.versi}/regression`);
+      lastRegression = { versi: v.versi, report };
+      await loadVersions();
       onDataChanged?.();
-      if (res.report.passed) {
-        notice = `Uji regresi selesai: ${res.report.passedCases}/${res.report.totalCases} kasus lulus (akurasi triase ${res.report.triageAccuracy}%, sensitivitas red flag ${res.report.redFlagSensitivity}%).`;
+      if (report.passed) {
+        notice = `Uji regresi KB v${v.versi} LULUS: akurasi triase ${report.triageAccuracy}%, sensitivitas red flag ${report.redFlagSensitivity}%.`;
       } else {
-        error =
-          'Uji regresi menemukan ketidaksesuaian keselamatan klinis. Publikasi ditahan dan diperlukan revisi oleh Pakar.';
+        error = `Uji regresi KB v${v.versi} GAGAL. Publikasi ditahan hingga Ahli Pakar melakukan revisi.`;
       }
     } catch (err) {
       error = errorMessage(err);
     } finally {
-      regressionBusy = false;
+      busyVersion = null;
     }
   }
 
-  function openPublishModal(item: ConditionReleaseItem) {
-    if (!canPublish(item)) return;
-    publishTarget = item;
-  }
-
-  function closePublishModal() {
-    if (publishBusy) return;
-    publishTarget = null;
+  function canPublish(v: KbVersionMeta): boolean {
+    return v.status === 'VALIDATED' && v.ujiRegresiLulus;
   }
 
   async function confirmPublish() {
@@ -103,11 +94,12 @@
     publishBusy = true;
     error = null;
     notice = null;
+    const target = publishTarget;
     try {
-      const res = await publishAdminKbCondition(publishTarget.code);
-      notice = res.message;
+      await api.post(`/api/kb-admin/versions/${target.versi}/publish`);
       publishTarget = null;
-      await loadKnowledgeBase(searchQuery);
+      notice = `Basis Pengetahuan v${target.versi} berhasil diterbitkan dan langsung aktif untuk aplikasi Android Screna.`;
+      await loadVersions();
       onDataChanged?.();
     } catch (err) {
       error = errorMessage(err);
@@ -116,54 +108,65 @@
       publishBusy = false;
     }
   }
-
-  function handleWindowKeydown(e: KeyboardEvent) {
-    if (e.key === 'Escape' && publishTarget && !publishBusy) {
-      closePublishModal();
-    }
-  }
 </script>
-
-<svelte:window onkeydown={handleWindowKeydown} />
 
 <section class="kb-section" aria-labelledby="kb-heading">
   <header class="section-header">
-    <h2 id="kb-heading">Basis Pengetahuan</h2>
-    <p class="section-subtitle">
-      Kelola rilis versi aturan klinis untuk 5 kondisi pencernaan utama. Publikasi hanya aktif untuk versi berstatus
-      Tervalidasi.
-    </p>
-    <div class="header-action">
-      <button type="button" class="regression-btn" disabled={regressionBusy} onclick={handleRunRegression}>
-        {#if regressionBusy}
-          <span class="btn-spinner" aria-hidden="true"></span>
-          <span>Menjalankan Uji Regresi...</span>
-        {:else}
-          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-            <rect x="2.75" y="2.75" width="14.5" height="14.5" rx="3.5" stroke="currentColor" stroke-width="1.6" />
-            <path
-              d="M6.5 10.25L8.9 12.6L13.75 7.6"
-              stroke="currentColor"
-              stroke-width="1.75"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-          </svg>
-          <span>Jalankan Uji Regresi</span>
-        {/if}
-      </button>
+    <div>
+      <h2 id="kb-heading">Tata Kelola Basis Pengetahuan (Live Android)</h2>
+      <p class="section-subtitle">
+        Alur resmi K9: Pakar menyusun draf, uji regresi klinis (red flag 100% dan triase minimal 90%), validasi empat
+        mata oleh Pakar lain, lalu Admin menerbitkan ke Android.
+      </p>
     </div>
+    <a class="inspect-link" href="#/kb">Buka Halaman Versi Lengkap</a>
   </header>
+
+  <div class="summary-grid">
+    <article class="summary-card active-kb">
+      <span class="sum-label">Versi Aktif di Aplikasi Android</span>
+      <div class="sum-value">
+        {publishedVersion ? `v${publishedVersion.versi}` : '-'}
+        {#if publishedVersion}
+          <span class="badge green">Aktif</span>
+        {/if}
+      </div>
+      <p class="sum-meta">
+        {#if publishedVersion}
+          {publishedVersion.jumlahAturan} aturan aktif &bull; Diperbarui {formatWibTimestamp(publishedVersion.updatedAt)}
+        {:else}
+          Belum ada versi terbit.
+        {/if}
+      </p>
+    </article>
+
+    <article class="summary-card">
+      <span class="sum-label">Antrean Draf / Validasi</span>
+      <div class="sum-value">
+        {#if openVersion}
+          v{openVersion.versi}
+          <span class={`badge ${openVersion.status === 'VALIDATED' ? 'amber' : 'gray'}`}>
+            {openVersion.status === 'VALIDATED' ? 'Siap Terbit' : 'Draf'}
+          </span>
+        {:else}
+          Tidak ada
+        {/if}
+      </div>
+      <p class="sum-meta">
+        {#if !openVersion}
+          Semua perubahan Pakar sudah dipublikasikan atau belum ada draf baru.
+        {:else if openVersion.status === 'VALIDATED'}
+          Sudah divalidasi oleh {openVersion.divalidasiDokter ?? 'Pakar'}. Siap Anda publikasikan.
+        {:else}
+          Sedang disusun oleh Ahli Pakar dan menunggu validasi empat mata.
+        {/if}
+      </p>
+    </article>
+  </div>
 
   {#if notice}
     <div class="toast success" role="status" aria-live="polite">
-      <div class="toast-body">
-        <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-          <circle cx="10" cy="10" r="8.25" stroke="currentColor" stroke-width="1.6" />
-          <path d="M6.75 10.25L9 12.5L13.5 7.75" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
-        <span>{notice}</span>
-      </div>
+      <span>{notice}</span>
       <button type="button" class="toast-close" aria-label="Tutup notifikasi" onclick={() => (notice = null)}>
         &times;
       </button>
@@ -172,105 +175,95 @@
 
   {#if error}
     <div class="toast danger" role="alert">
-      <div class="toast-body">
-        <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-          <circle cx="10" cy="10" r="8.25" stroke="currentColor" stroke-width="1.6" />
-          <path d="M10 6.25V10.75" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
-          <circle cx="10" cy="13.5" r="0.95" fill="currentColor" />
-        </svg>
-        <span>{error}</span>
-      </div>
-      <button type="button" class="retry-link" onclick={() => loadKnowledgeBase(searchQuery)}>Muat ulang</button>
+      <span>{error}</span>
+      <button type="button" class="retry-link" onclick={loadVersions}>Muat ulang</button>
     </div>
   {/if}
 
   {#if lastRegression}
-    <div
-      class="regression-card"
-      class:passed={lastRegression.passed}
-      class:failed={!lastRegression.passed}
-      role="region"
-      aria-label="Ringkasan hasil uji regresi"
-    >
+    <div class="reg-card" class:passed={lastRegression.report.passed} class:failed={!lastRegression.report.passed}>
       <div class="reg-head">
-        <div class="reg-title-row">
-          <span class="reg-pill">{lastRegression.passed ? 'Uji Regresi Lulus' : 'Uji Regresi Gagal — Perlu Revisi Pakar'}</span>
-          {#if lastRegression.testedTargets.length > 0}
-            <span class="reg-targets">Versi teruji: {lastRegression.testedTargets.join(', ')}</span>
-          {/if}
-        </div>
-        <span class="reg-time">{formatWibTimestamp(lastRegression.executedAt)}</span>
-      </div>
-
-      <div class="reg-metrics">
-        <div class="reg-metric">
-          <span class="reg-metric-label">Kasus Uji Lulus</span>
-          <strong>{lastRegression.passedCases} / {lastRegression.totalCases}</strong>
-          <small>{lastRegression.tcPassed}/{lastRegression.tcTotal} test case &bull; {lastRegression.vignettePassed}/{lastRegression.vignetteTotal} vinyet</small>
-        </div>
-        <div class="reg-metric">
-          <span class="reg-metric-label">Akurasi Triase</span>
-          <strong>{lastRegression.triageAccuracy}%</strong>
-          <small>Ambang minimum &ge; 90%</small>
-        </div>
-        <div class="reg-metric">
-          <span class="reg-metric-label">Sensitivitas Red Flag</span>
-          <strong>{lastRegression.redFlagSensitivity}%</strong>
-          <small>Wajib 100% deterministik</small>
-        </div>
+        <strong>
+          Hasil Uji Regresi KB v{lastRegression.versi}: {lastRegression.report.passed ? 'LULUS' : 'GAGAL'}
+        </strong>
+        <span>
+          Akurasi triase {lastRegression.report.triageAccuracy}% &bull; Sensitivitas red flag
+          {lastRegression.report.redFlagSensitivity}%
+        </span>
       </div>
     </div>
   {/if}
 
-  {#if loading && items.length === 0}
-    <div class="cards-stack" aria-busy="true" aria-label="Memuat daftar kondisi basis pengetahuan">
-      {#each [1, 2, 3, 4, 5] as row (row)}
-        <div class="condition-card skeleton">
-          <div class="card-info">
-            <div class="sk sk-title"></div>
-            <div class="sk sk-desc"></div>
-          </div>
-          <div class="sk sk-btn"></div>
-        </div>
-      {/each}
-    </div>
-  {:else if items.length === 0}
+  {#if loading && versions.length === 0}
+    <div class="spinner" role="status" aria-label="Memuat daftar versi KB"></div>
+  {:else if filteredVersions.length === 0}
     <div class="empty-card">
-      <h3>Kondisi tidak ditemukan</h3>
-      <p>Tidak ada kondisi pencernaan atau nomor versi yang cocok dengan kata kunci "{searchQuery.trim()}".</p>
+      <h3>Versi basis pengetahuan tidak ditemukan</h3>
+      <p>Tidak ada versi yang cocok dengan kata kunci pencarian Anda.</p>
     </div>
   {:else}
     <div class="cards-stack">
-      {#each items as item (item.code)}
-        <article class="condition-card">
+      {#each filteredVersions as v (v.versi)}
+        <article class="version-card" class:is-live={v.status === 'PUBLISHED'}>
           <div class="card-info">
             <div class="card-title-row">
-              <h3>{item.name}</h3>
-              <span class="version-chip">{item.version}</span>
-              {#if item.status === 'Tervalidasi'}
-                <span class="status-badge validated">Tervalidasi</span>
-              {:else if item.status === 'Terbit'}
-                <span class="status-badge published">Terbit</span>
-              {:else}
-                <span class="status-badge draft">Draf</span>
-              {/if}
+              <h3>Versi v{v.versi}</h3>
+              <span
+                class="status-badge"
+                class:published={v.status === 'PUBLISHED'}
+                class:validated={v.status === 'VALIDATED'}
+                class:draft={v.status === 'DRAFT'}
+                class:archived={v.status === 'ARCHIVED'}
+              >
+                {statusLabel(v.status)}
+              </span>
+              <span class="meta-chip">{v.jumlahAturan} aturan</span>
             </div>
-            <p class="card-summary">{item.summary}</p>
-            {#if item.regressionPassed === false}
-              <p class="revision-note">Uji regresi gagal — publikasi ditahan hingga Pakar melakukan revisi.</p>
-            {/if}
+
+            <p class="card-summary">
+              {v.catatan || 'Basis pengetahuan skrining awal 5 gangguan pencernaan Screna.'}
+            </p>
+
+            <div class="meta-row">
+              <span>
+                Regresi:
+                {#if v.sensitivitasRedFlag === null}
+                  <strong>Belum diuji</strong>
+                {:else}
+                  <strong class:ok={v.ujiRegresiLulus} class:bad={!v.ujiRegresiLulus}>
+                    {v.ujiRegresiLulus ? 'Lulus' : 'Gagal'}
+                  </strong>
+                  (Red Flag {v.sensitivitasRedFlag}%, Triase {v.akurasiTriase}%)
+                {/if}
+              </span>
+              <span>Validator empat mata: <strong>{v.divalidasiDokter ?? 'Belum ada'}</strong></span>
+              <span>Diperbarui: {formatWibTimestamp(v.updatedAt)}</span>
+            </div>
           </div>
 
-          <div class="card-action">
-            <button
-              type="button"
-              class="publish-btn"
-              disabled={!canPublish(item)}
-              title={disabledTooltip(item)}
-              onclick={() => openPublishModal(item)}
-            >
-              Publikasikan Versi
-            </button>
+          <div class="card-actions">
+            <a class="btn-outline" href="#/kb/{v.versi}">Lihat Detail</a>
+            {#if v.status === 'DRAFT' || v.status === 'VALIDATED'}
+              <button
+                type="button"
+                class="btn-outline"
+                disabled={busyVersion === v.versi}
+                onclick={() => handleRunRegression(v)}
+              >
+                {busyVersion === v.versi ? 'Menguji...' : 'Uji Regresi'}
+              </button>
+              <button
+                type="button"
+                class="btn-publish"
+                disabled={!canPublish(v) || busyVersion === v.versi}
+                title={canPublish(v)
+                  ? 'Terbitkan versi ini ke aplikasi Android'
+                  : 'Publikasi hanya aktif setelah uji regresi lulus dan divalidasi empat mata oleh Pakar lain.'}
+                onclick={() => (publishTarget = v)}
+              >
+                Publikasikan ke Android
+              </button>
+            {/if}
           </div>
         </article>
       {/each}
@@ -283,33 +276,36 @@
     class="modal-overlay"
     role="presentation"
     onclick={(e) => {
-      if (e.target === e.currentTarget) closePublishModal();
+      if (e.target === e.currentTarget && !publishBusy) publishTarget = null;
     }}
   >
     <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="publish-modal-title">
       <div class="modal-head">
-        <h3 id="publish-modal-title">Konfirmasi Publikasi Versi</h3>
+        <h3 id="publish-modal-title">Konfirmasi Publikasi KB v{publishTarget.versi}</h3>
         <button
           type="button"
           class="modal-x"
           aria-label="Tutup dialog"
           disabled={publishBusy}
-          onclick={closePublishModal}
+          onclick={() => (publishTarget = null)}
         >
           &times;
         </button>
       </div>
 
       <p class="modal-desc">
-        Publikasikan aturan klinis <strong>{publishTarget.name} {publishTarget.version}</strong> ({publishTarget.activeRulesCount}
-        aturan aktif)? Setelah diterbitkan, status berubah menjadi <strong>Terbit</strong> dan aktivitas ini akan dicatat ke
-        <strong>log_audit</strong>.
+        Terbitkan <strong>Basis Pengetahuan v{publishTarget.versi}</strong> ({publishTarget.jumlahAturan} aturan aktif)?
+        Versi sebelumnya akan diarsipkan otomatis, endpoint <code>/kb/version.json</code> dan
+        <code>/kb/knowledge_base.json</code> akan langsung menyalurkan versi ini ke aplikasi Android pasien, dan aktivitas
+        dicatat ke Log Audit.
       </p>
 
       <div class="modal-actions">
-        <button type="button" class="btn-cancel" disabled={publishBusy} onclick={closePublishModal}>Batal</button>
-        <button type="button" class="btn-confirm-teal" disabled={publishBusy} onclick={confirmPublish}>
-          {publishBusy ? 'Mempublikasikan...' : 'Publikasikan Versi'}
+        <button type="button" class="btn-cancel" disabled={publishBusy} onclick={() => (publishTarget = null)}>
+          Batal
+        </button>
+        <button type="button" class="btn-publish" disabled={publishBusy} onclick={confirmPublish}>
+          {publishBusy ? 'Menerbitkan...' : 'Ya, Publikasikan'}
         </button>
       </div>
     </div>
@@ -325,75 +321,82 @@
 
   .section-header {
     display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
   }
 
   .section-header h2 {
-    margin: 0;
-    font-size: 1.15rem;
-    font-weight: 700;
-    color: #0f172a;
-    letter-spacing: -0.01em;
-    font-family: var(--screna-font, 'Inter', 'Poppins', sans-serif);
+    margin: 0 0 0.2rem;
+    font-size: 1.2rem;
+    font-weight: 800;
+    color: var(--screna-text);
+    letter-spacing: -0.025em;
   }
 
   .section-subtitle {
     margin: 0;
-    font-size: 0.88rem;
-    line-height: 1.5;
-    color: #475569;
-    max-width: 74ch;
+    font-size: 0.86rem;
+    color: var(--screna-text-secondary);
+    max-width: 72ch;
   }
 
-  .header-action {
-    margin-top: 0.55rem;
-  }
-
-  .regression-btn {
+  .inspect-link {
     display: inline-flex;
     align-items: center;
-    gap: 0.5rem;
-    padding: 0.62rem 1.05rem;
-    border-radius: 10px;
-    border: 1.5px solid #0a7f9d;
-    background: #ffffff;
-    color: #0a7f9d;
-    font: 600 0.88rem/1 var(--screna-font, 'Inter', 'Poppins', sans-serif);
-    cursor: pointer;
-    transition:
-      background-color 0.15s ease,
-      color 0.15s ease;
+    padding: 0.5rem 1rem;
+    border-radius: 999px;
+    border: 1px solid var(--screna-accent-border);
+    background: var(--screna-accent-bg);
+    color: var(--nila-gelap);
+    font-size: 0.84rem;
+    font-weight: 700;
+    text-decoration: none;
   }
 
-  .regression-btn:hover:not(:disabled) {
-    background: #e6f5f9;
+  .summary-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
   }
 
-  .regression-btn:disabled {
-    opacity: 0.65;
-    cursor: not-allowed;
+  .summary-card {
+    background: var(--screna-surface);
+    border: 1px solid var(--screna-border);
+    border-radius: 20px;
+    padding: 1.2rem 1.3rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    box-shadow: var(--screna-shadow-sm);
   }
 
-  .regression-btn svg {
-    width: 18px;
-    height: 18px;
-    flex-shrink: 0;
+  .summary-card.active-kb {
+    border-color: var(--screna-accent-border);
+    background: linear-gradient(180deg, var(--screna-accent-soft) 0%, var(--screna-surface) 100%);
   }
 
-  .btn-spinner {
-    width: 15px;
-    height: 15px;
-    border: 2px solid rgba(10, 127, 157, 0.25);
-    border-top-color: #0a7f9d;
-    border-radius: 50%;
-    animation: kb-spin 0.75s linear infinite;
+  .sum-label {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--screna-text-secondary);
   }
 
-  @keyframes kb-spin {
-    to {
-      transform: rotate(360deg);
-    }
+  .sum-value {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-size: 1.55rem;
+    font-weight: 800;
+    color: var(--screna-text);
+    letter-spacing: -0.02em;
+  }
+
+  .sum-meta {
+    margin: 0;
+    font-size: 0.82rem;
+    color: var(--screna-text-secondary);
   }
 
   .toast {
@@ -401,34 +404,22 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
-    padding: 0.85rem 1.05rem;
-    border-radius: 11px;
-    font-size: 0.88rem;
+    padding: 0.82rem 1.05rem;
+    border-radius: 14px;
+    font-size: 0.86rem;
     font-weight: 600;
   }
 
   .toast.success {
-    background: #e8f5e9;
-    border: 1px solid #c8e6c9;
-    color: #2e7d32;
+    background: var(--t3-latar);
+    border: 1px solid var(--t3-garis);
+    color: var(--t3-teks);
   }
 
   .toast.danger {
-    background: #fef2f2;
-    border: 1px solid #f5c6cb;
-    color: #c62828;
-  }
-
-  .toast-body {
-    display: flex;
-    align-items: center;
-    gap: 0.55rem;
-  }
-
-  .toast-body svg {
-    width: 18px;
-    height: 18px;
-    flex-shrink: 0;
+    background: var(--t1-latar);
+    border: 1px solid var(--t1-garis);
+    color: var(--t1-teks);
   }
 
   .toast-close {
@@ -436,143 +427,73 @@
     background: none;
     color: inherit;
     font-size: 1.25rem;
-    line-height: 1;
     cursor: pointer;
-    padding: 0 0.25rem;
   }
 
   .retry-link {
     border: 1px solid currentColor;
-    background: #ffffff;
+    background: var(--screna-surface);
     color: inherit;
-    border-radius: 7px;
-    padding: 0.35rem 0.7rem;
-    font: 600 0.8rem var(--screna-font, 'Inter', 'Poppins', sans-serif);
+    border-radius: 999px;
+    padding: 0.32rem 0.8rem;
+    font: 600 0.8rem var(--screna-font);
     cursor: pointer;
   }
 
-  .regression-card {
-    border-radius: 14px;
-    padding: 1.1rem 1.25rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.9rem;
-    background: #ffffff;
-    border: 1px solid #e2ecf0;
+  .reg-card {
+    padding: 0.9rem 1.15rem;
+    border-radius: 16px;
+    font-size: 0.86rem;
   }
 
-  .regression-card.passed {
-    background: #f5fbf6;
-    border-color: #c8e6c9;
+  .reg-card.passed {
+    background: var(--t3-latar);
+    border: 1px solid var(--t3-garis);
+    color: var(--t3-teks);
   }
 
-  .regression-card.failed {
-    background: #fff6f5;
-    border-color: #f5c6cb;
+  .reg-card.failed {
+    background: var(--t1-latar);
+    border: 1px solid var(--t1-garis);
+    color: var(--t1-teks);
   }
 
   .reg-head {
     display: flex;
-    align-items: center;
     justify-content: space-between;
-    gap: 0.5rem 1rem;
+    gap: 0.75rem;
     flex-wrap: wrap;
-  }
-
-  .reg-title-row {
-    display: flex;
-    align-items: center;
-    gap: 0.65rem;
-    flex-wrap: wrap;
-  }
-
-  .reg-pill {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.24rem 0.68rem;
-    border-radius: 999px;
-    font-size: 0.78rem;
-    font-weight: 700;
-  }
-
-  .regression-card.passed .reg-pill {
-    background: #e8f5e9;
-    color: #2e7d32;
-  }
-
-  .regression-card.failed .reg-pill {
-    background: #fef2f2;
-    color: #c62828;
-  }
-
-  .reg-targets,
-  .reg-time {
-    font-size: 0.8rem;
-    color: #475569;
-  }
-
-  .reg-metrics {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.85rem;
-  }
-
-  .reg-metric {
-    background: #ffffff;
-    border: 1px solid #e2ecf0;
-    border-radius: 10px;
-    padding: 0.75rem 0.9rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.15rem;
-  }
-
-  .reg-metric-label {
-    font-size: 0.76rem;
-    font-weight: 600;
-    color: #475569;
-  }
-
-  .reg-metric strong {
-    font-size: 1.25rem;
-    font-weight: 800;
-    color: #0f172a;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .reg-metric small {
-    font-size: 0.75rem;
-    color: #475569;
   }
 
   .cards-stack {
     display: flex;
     flex-direction: column;
-    gap: 0.85rem;
+    gap: 0.9rem;
   }
 
-  .condition-card {
-    background: #ffffff;
-    border: 1px solid #e2ecf0;
-    border-radius: 14px;
+  .version-card {
+    background: var(--screna-surface);
+    border: 1px solid var(--screna-border);
+    border-radius: 20px;
     padding: 1.2rem 1.35rem;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 1rem 1.5rem;
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
-    transition: border-color 0.15s ease;
+    flex-wrap: wrap;
+    box-shadow: var(--screna-shadow-sm);
   }
 
-  .condition-card:hover {
-    border-color: #cbd5e1;
+  .version-card.is-live {
+    border-color: var(--screna-accent-border);
   }
 
   .card-info {
     display: flex;
     flex-direction: column;
-    gap: 0.4rem;
-    min-width: 0;
+    gap: 0.45rem;
+    flex: 1;
+    min-width: 260px;
   }
 
   .card-title-row {
@@ -584,173 +505,144 @@
 
   .card-title-row h3 {
     margin: 0;
-    font-size: 1.02rem;
-    font-weight: 700;
-    color: #0f172a;
-    font-family: var(--screna-font, 'Inter', 'Poppins', sans-serif);
-  }
-
-  .version-chip {
-    display: inline-flex;
-    align-items: center;
-    font-family: var(--font-mono);
-    font-size: 0.78rem;
-    font-weight: 600;
-    color: #334e68;
-    background: #f1f5f9;
-    border: 1px solid #e2e8f0;
-    padding: 0.16rem 0.52rem;
-    border-radius: 7px;
+    font-size: 1.05rem;
+    font-weight: 800;
   }
 
   .status-badge {
     display: inline-flex;
     align-items: center;
-    padding: 0.2rem 0.62rem;
+    padding: 0.2rem 0.65rem;
     border-radius: 999px;
     font-size: 0.75rem;
     font-weight: 700;
   }
 
-  .status-badge.validated {
-    background: #e6f5f9;
-    color: #0a7f9d;
-    border: 1px solid #a8d8e5;
+  .status-badge.published {
+    background: var(--t3-latar);
+    color: var(--t3-teks);
   }
 
-  .status-badge.published {
-    background: #e8f5e9;
-    color: #2e7d32;
-    border: 1px solid #c8e6c9;
+  .status-badge.validated {
+    background: var(--screna-accent-bg);
+    color: var(--nila-gelap);
   }
 
   .status-badge.draft {
-    background: #f1f5f9;
-    color: #52606d;
-    border: 1px solid #dce7ec;
+    background: var(--t2-latar);
+    color: var(--t2-teks);
+  }
+
+  .status-badge.archived {
+    background: var(--screna-surface-2);
+    color: var(--screna-text-secondary);
+  }
+
+  .meta-chip {
+    font-family: var(--font-mono);
+    font-size: 0.76rem;
+    font-weight: 600;
+    padding: 0.16rem 0.55rem;
+    border-radius: 999px;
+    background: var(--screna-surface-2);
+    border: 1px solid var(--screna-border);
+    color: var(--screna-text-secondary);
   }
 
   .card-summary {
     margin: 0;
     font-size: 0.87rem;
-    line-height: 1.5;
-    color: #475569;
+    color: var(--screna-text-secondary);
     max-width: none;
   }
 
-  .revision-note {
-    margin: 0.15rem 0 0;
+  .meta-row {
+    display: flex;
+    gap: 0.4rem 1.25rem;
+    flex-wrap: wrap;
     font-size: 0.8rem;
-    font-weight: 600;
-    color: #c62828;
+    color: var(--screna-text-secondary);
   }
 
-  .card-action {
-    flex-shrink: 0;
+  .meta-row strong.ok {
+    color: var(--t3-teks);
   }
 
-  .publish-btn {
-    min-height: 40px;
-    padding: 0.55rem 1.05rem;
-    border-radius: 9px;
-    border: 1px solid #0a7f9d;
-    background: #0a7f9d;
-    color: #ffffff;
-    font: 600 0.85rem/1 var(--screna-font, 'Inter', 'Poppins', sans-serif);
-    white-space: nowrap;
+  .meta-row strong.bad {
+    color: var(--t1-teks);
+  }
+
+  .card-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    flex-wrap: wrap;
+  }
+
+  .btn-outline {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 38px;
+    padding: 0.45rem 0.95rem;
+    border-radius: 999px;
+    border: 1px solid var(--screna-border);
+    background: var(--screna-surface);
+    color: var(--screna-text);
+    font: 600 0.82rem/1 var(--screna-font);
+    text-decoration: none;
     cursor: pointer;
-    transition: background-color 0.15s ease;
   }
 
-  .publish-btn:hover:not(:disabled) {
-    background: #086982;
+  .btn-outline:hover:not(:disabled) {
+    border-color: var(--screna-primary);
+    color: var(--screna-primary);
   }
 
-  .publish-btn:disabled {
-    background: #f1f5f9;
-    border-color: #dce7ec;
-    color: #9aa5b1;
+  .btn-publish {
+    min-height: 38px;
+    padding: 0.45rem 1.05rem;
+    border-radius: 999px;
+    border: none;
+    background: var(--screna-primary-gradient);
+    color: #ffffff;
+    font: 700 0.82rem/1 var(--screna-font);
+    cursor: pointer;
+  }
+
+  .btn-publish:disabled {
+    opacity: 0.45;
     cursor: not-allowed;
   }
 
   .empty-card {
-    background: #ffffff;
-    border: 1px dashed #cbd5e1;
-    border-radius: 14px;
+    background: var(--screna-surface);
+    border: 1px dashed var(--screna-border);
+    border-radius: 20px;
     padding: 2.25rem 1.5rem;
     text-align: center;
   }
 
-  .empty-card h3 {
-    margin: 0 0 0.35rem;
-    font-size: 1rem;
-    color: #0f172a;
-    font-family: var(--screna-font, 'Inter', 'Poppins', sans-serif);
-  }
-
-  .empty-card p {
-    margin: 0 auto;
-    font-size: 0.86rem;
-    color: #475569;
-  }
-
-  /* Skeleton */
-  .skeleton {
-    pointer-events: none;
-  }
-
-  .sk {
-    border-radius: 7px;
-    background: linear-gradient(90deg, #edf1f5 25%, #f6f8fa 50%, #edf1f5 75%);
-    background-size: 200% 100%;
-    animation: kb-shimmer 1.3s ease infinite;
-  }
-
-  .sk-title {
-    width: 240px;
-    height: 18px;
-  }
-
-  .sk-desc {
-    width: 440px;
-    max-width: 100%;
-    height: 13px;
-  }
-
-  .sk-btn {
-    width: 145px;
-    height: 38px;
-    border-radius: 9px;
-  }
-
-  @keyframes kb-shimmer {
-    from {
-      background-position: 200% 0;
-    }
-    to {
-      background-position: -200% 0;
-    }
-  }
-
-  /* Modal konfirmasi */
   .modal-overlay {
     position: fixed;
     inset: 0;
     background: rgba(15, 23, 42, 0.45);
+    backdrop-filter: blur(8px);
     display: flex;
     align-items: center;
     justify-content: center;
     padding: 1.25rem;
-    z-index: 60;
+    z-index: 65;
   }
 
   .modal-box {
     width: 100%;
-    max-width: 450px;
-    background: #ffffff;
-    border-radius: 16px;
+    max-width: 460px;
+    background: var(--screna-surface);
+    border: 1px solid var(--screna-border);
+    border-radius: 22px;
     padding: 1.5rem;
-    box-shadow: 0 22px 50px rgba(15, 23, 42, 0.22);
+    box-shadow: 0 24px 56px rgba(15, 23, 42, 0.25);
     display: flex;
     flex-direction: column;
     gap: 1rem;
@@ -760,88 +652,46 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 1rem;
   }
 
   .modal-head h3 {
     margin: 0;
     font-size: 1.08rem;
-    font-weight: 700;
-    color: #0f172a;
-    font-family: var(--screna-font, 'Inter', 'Poppins', sans-serif);
   }
 
   .modal-x {
     border: none;
     background: none;
-    color: #475569;
+    color: var(--screna-text-secondary);
     font-size: 1.4rem;
-    line-height: 1;
     cursor: pointer;
-    padding: 0.1rem 0.3rem;
   }
 
   .modal-desc {
     margin: 0;
-    font-size: 0.9rem;
+    font-size: 0.88rem;
     line-height: 1.55;
-    color: #52606d;
+    color: var(--screna-text-secondary);
   }
 
   .modal-actions {
     display: flex;
-    align-items: center;
     justify-content: flex-end;
     gap: 0.65rem;
-    margin-top: 0.25rem;
   }
 
   .btn-cancel {
-    border: 1px solid #dce7ec;
-    background: #ffffff;
-    color: #52606d;
-    border-radius: 9px;
-    padding: 0.6rem 1.05rem;
-    font: 600 0.86rem/1 var(--screna-font, 'Inter', 'Poppins', sans-serif);
+    padding: 0.55rem 1.05rem;
+    border-radius: 999px;
+    border: 1px solid var(--screna-border);
+    background: var(--screna-surface);
+    color: var(--screna-text);
+    font: 600 0.84rem var(--screna-font);
     cursor: pointer;
-  }
-
-  .btn-cancel:hover:not(:disabled) {
-    background: #f5f9fa;
-  }
-
-  .btn-confirm-teal {
-    border: none;
-    background: #0a7f9d;
-    color: #ffffff;
-    border-radius: 9px;
-    padding: 0.62rem 1.1rem;
-    font: 600 0.86rem/1 var(--screna-font, 'Inter', 'Poppins', sans-serif);
-    cursor: pointer;
-  }
-
-  .btn-confirm-teal:hover:not(:disabled) {
-    background: #086982;
-  }
-
-  .btn-cancel:disabled,
-  .btn-confirm-teal:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
   }
 
   @media (max-width: 720px) {
-    .condition-card {
-      flex-direction: column;
-      align-items: flex-start;
-    }
-
-    .card-action,
-    .publish-btn {
-      width: 100%;
-    }
-
-    .reg-metrics {
+    .summary-grid {
       grid-template-columns: 1fr;
     }
   }

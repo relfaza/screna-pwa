@@ -6,6 +6,7 @@
   import UserManagement from '../components/admin/UserManagement.svelte';
   import KnowledgeBase from '../components/admin/KnowledgeBase.svelte';
   import AuditLog from '../components/admin/AuditLog.svelte';
+  import ChangePasswordModal from '../components/ChangePasswordModal.svelte';
   import { errorMessage } from '../lib/api';
   import { clearLastAdminAudit, recordAdminLogoutAudit } from '../lib/adminAuth';
   import { fetchAdminOverview, type AdminOperationalOverview } from '../lib/adminOverview';
@@ -16,6 +17,8 @@
   let searchQuery = $state('');
   let mobileOpen = $state(false);
   let loggingOut = $state(false);
+  let showPasswordModal = $state(false);
+  let globalNotice = $state<string | null>(null);
 
   let overview = $state<AdminOperationalOverview | null>(null);
   let loading = $state(true);
@@ -64,12 +67,13 @@
 </script>
 
 <svelte:head>
-  <title>Dashboard Admin — Screna Admin Portal</title>
+  <title>Dashboard Admin - Screna Admin Portal</title>
 </svelte:head>
 
 <div class="dashboard-shell">
   <AdminSidebar
     active={activeSection}
+    pendingPakar={overview?.users.pendingPakar ?? 0}
     {loggingOut}
     {mobileOpen}
     onSelect={(section) => (activeSection = section)}
@@ -81,40 +85,46 @@
     <AdminTopbar
       user={session.user}
       {searchQuery}
+      pendingPakar={overview?.users.pendingPakar ?? 0}
       onSearchChange={(value) => (searchQuery = value)}
       onOpenMobileMenu={() => (mobileOpen = true)}
+      onOpenChangePassword={() => (showPasswordModal = true)}
     />
 
     <div class="dashboard-content">
+      {#if globalNotice}
+        <div class="global-toast" role="status">
+          <span>{globalNotice}</span>
+          <button type="button" aria-label="Tutup" onclick={() => (globalNotice = null)}>&times;</button>
+        </div>
+      {/if}
+
       {#if activeSection === 'ringkasan'}
         <OperationalSummary {overview} {loading} {error} onRetry={loadOverview} />
       {:else if activeSection === 'pengguna'}
         <UserManagement {searchQuery} onDataChanged={() => notifyAuditUpdated(true)} />
       {:else if activeSection === 'kb'}
-        <KnowledgeBase {searchQuery} onDataChanged={() => notifyAuditUpdated(false)} />
+        <KnowledgeBase {searchQuery} onDataChanged={() => notifyAuditUpdated(true)} />
       {:else}
         <AuditLog {searchQuery} refreshKey={auditRefreshKey} />
       {/if}
     </div>
 
     <footer class="dashboard-footer">
-      <span>Hasil skrining bukan diagnosis medis.</span>
+      <span>Screna adalah alat skrining awal dan edukasi pencernaan. Hasilnya bukan diagnosis medis.</span>
       <strong>Screna Admin Portal</strong>
     </footer>
   </div>
 </div>
 
+<ChangePasswordModal
+  open={showPasswordModal}
+  onClose={() => (showPasswordModal = false)}
+  onSuccess={(msg) => (globalNotice = msg)}
+/>
+
 <style>
   .dashboard-shell {
-    --screna-primary: #0a7f9d;
-    --screna-primary-hover: #086982;
-    --screna-accent-bg: #e6f5f9;
-    --screna-page-bg: #f5f9fa;
-    --screna-surface: #ffffff;
-    --screna-text: #0f172a;
-    --screna-text-secondary: #475569;
-    --screna-font: 'Inter', 'Poppins', var(--font);
-
     min-height: 100vh;
     width: 100%;
     display: flex;
@@ -139,9 +149,33 @@
     padding: 1.85rem 2rem 2.5rem;
   }
 
+  .global-toast {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.8rem 1.05rem;
+    border-radius: 14px;
+    background: var(--t3-latar);
+    border: 1px solid var(--t3-garis);
+    color: var(--t3-teks);
+    font-size: 0.88rem;
+    font-weight: 600;
+    margin-bottom: 1.15rem;
+  }
+
+  .global-toast button {
+    border: none;
+    background: none;
+    color: inherit;
+    font-size: 1.25rem;
+    cursor: pointer;
+    line-height: 1;
+  }
+
   .dashboard-footer {
-    background: #ffffff;
-    border-top: 1px solid #e2ecf0;
+    background: var(--screna-surface);
+    border-top: 1px solid var(--screna-border);
     padding: 0.95rem 2rem;
     display: flex;
     align-items: center;
@@ -149,12 +183,12 @@
     gap: 0.75rem 1.5rem;
     flex-wrap: wrap;
     font-size: 0.82rem;
-    color: #475569;
+    color: var(--screna-text-secondary);
   }
 
   .dashboard-footer strong {
-    font-weight: 600;
-    color: #52606d;
+    font-weight: 700;
+    color: var(--screna-text);
   }
 
   @media (max-width: 960px) {
