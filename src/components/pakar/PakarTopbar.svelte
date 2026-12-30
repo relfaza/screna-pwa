@@ -1,33 +1,36 @@
 <script lang="ts">
   import type { UserProfile } from '../../../shared/types';
   import { getInitials } from '../../lib/adminOverview';
+  import type { PakarClinicalOverview } from '../../lib/pakarSummaries';
   import { webTheme } from '../../lib/theme.svelte';
+  import type { PakarSection } from './PakarSidebar.svelte';
 
   interface Props {
     user: UserProfile | null;
     title?: string;
-    searchQuery: string;
-    baruCount?: number;
-    t1BaruCount?: number;
-    onSearchChange: (value: string) => void;
+    activeVersion?: number | null;
+    openDraft?: PakarClinicalOverview['tataKelola']['drafTerbuka'] | null;
     onOpenMobileMenu: () => void;
-    onOpenChangePassword: () => void;
+    onNavigate: (section: PakarSection) => void;
   }
 
   let {
     user,
-    title = 'Ringkasan Pasien',
-    searchQuery,
-    baruCount = 0,
-    t1BaruCount = 0,
-    onSearchChange,
+    title = 'Dashboard Klinis',
+    activeVersion = null,
+    openDraft = null,
     onOpenMobileMenu,
-    onOpenChangePassword,
+    onNavigate,
   }: Props = $props();
+
   let showNotif = $state(false);
 
   const initials = $derived(getInitials(user?.nama?.replace(/^dr\.\s*/i, '')));
-  const displayName = $derived(user?.nama ?? 'Dokter Pakar');
+  const displayName = $derived(user?.nama ?? 'Ahli Pakar');
+  const displaySpec = $derived(user?.spesialisasi ?? 'Ahli Pakar');
+  const hasActionAlert = $derived(
+    Boolean(openDraft?.butuhValidasiSaya || openDraft?.catatanRevisiAdmin)
+  );
 </script>
 
 <header class="topbar">
@@ -42,27 +45,101 @@
         <path d="M4 7H20M4 12H20M4 17H20" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
       </svg>
     </button>
+
     <h1 class="page-title">{title}</h1>
+
+    {#if activeVersion !== null}
+      <span class="ver-pill">Versi {activeVersion} Aktif</span>
+    {/if}
   </div>
 
   <div class="topbar-right">
-    <label class="search-box">
-      <svg class="search-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-        <circle cx="9" cy="9" r="5.75" stroke="currentColor" stroke-width="1.7" />
-        <path d="M13.5 13.5L17 17" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
-      </svg>
-      <input
-        type="search"
-        value={searchQuery}
-        placeholder="Cari nama pasien, keluhan, atau kode berbagi"
-        aria-label="Cari nama pasien, keluhan, atau kode berbagi"
-        oninput={(e) => onSearchChange(e.currentTarget.value)}
-      />
-    </label>
+    <div class="notif-wrap">
+      <button
+        type="button"
+        class="glass-icon-btn"
+        aria-label="Notifikasi tata kelola"
+        aria-expanded={showNotif}
+        title="Status tata kelola skrining"
+        onclick={() => (showNotif = !showNotif)}
+      >
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path
+            d="M15 17.5H5.5C6.75 16.25 7.25 14.5 7.25 12V10C7.25 7.38 9.38 5.25 12 5.25C14.62 5.25 16.75 7.38 16.75 10V12C16.75 14.5 17.25 16.25 18.5 17.5H15ZM15 17.5C15 19.16 13.66 20.5 12 20.5C10.34 20.5 9 19.16 9 17.5"
+            stroke="currentColor"
+            stroke-width="1.75"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+        {#if hasActionAlert}
+          <span class="notif-dot" aria-hidden="true"></span>
+        {/if}
+      </button>
+
+      {#if showNotif}
+        <div class="notif-popover" role="region" aria-label="Status tata kelola basis pengetahuan">
+          <div class="notif-head">
+            <strong>Status Skrining &amp; Validasi</strong>
+            <button type="button" class="notif-close" onclick={() => (showNotif = false)}>Tutup</button>
+          </div>
+          {#if openDraft?.butuhValidasiSaya}
+            <p class="notif-body">
+              Pembaruan skrining <strong>versi {openDraft.versi}</strong> telah lulus uji keamanan dan siap Anda
+              validasi (pemeriksaan silang dua dokter).
+            </p>
+            <button
+              type="button"
+              class="notif-action"
+              onclick={() => {
+                showNotif = false;
+                onNavigate('validasi');
+              }}
+            >
+              Buka Versi &amp; Validasi
+            </button>
+          {:else if openDraft?.catatanRevisiAdmin}
+            <p class="notif-body">
+              Draf <strong>versi {openDraft.versi}</strong> memiliki catatan revisi dari Admin:
+              {openDraft.catatanRevisiAdmin}
+            </p>
+            <button
+              type="button"
+              class="notif-action"
+              onclick={() => {
+                showNotif = false;
+                onNavigate('studio');
+              }}
+            >
+              Perbaiki di Manajemen Skrining
+            </button>
+          {:else if openDraft}
+            <p class="notif-body">
+              Draf <strong>versi {openDraft.versi}</strong> sedang dalam tahap
+              {openDraft.status === 'VALIDATED' ? 'menunggu publikasi Admin' : 'penyusunan dan pengujian keamanan'}.
+            </p>
+            <button
+              type="button"
+              class="notif-action"
+              onclick={() => {
+                showNotif = false;
+                onNavigate('validasi');
+              }}
+            >
+              Lihat Status Versi
+            </button>
+          {:else}
+            <p class="notif-body">
+              Seluruh pertanyaan skrining dan panduan edukasi berada dalam kondisi sinkron dengan aplikasi Android.
+            </p>
+          {/if}
+        </div>
+      {/if}
+    </div>
 
     <button
       type="button"
-      class="icon-btn"
+      class="glass-icon-btn"
       aria-label="Ubah tema tampilan"
       title={webTheme.isDark ? 'Beralih ke Mode Terang' : 'Beralih ke Mode Gelap'}
       onclick={() => webTheme.toggle()}
@@ -91,66 +168,16 @@
 
     <button
       type="button"
-      class="icon-btn"
-      aria-label="Ubah kata sandi"
-      title="Ubah kata sandi"
-      onclick={onOpenChangePassword}
+      class="profile-pill"
+      title="Buka Profil Dokter"
+      onclick={() => onNavigate('profil')}
     >
-      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <rect x="5" y="11" width="14" height="9" rx="2.5" stroke="currentColor" stroke-width="1.75" />
-        <path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
-      </svg>
-    </button>
-
-    <div class="notif-wrap">
-      <button
-        type="button"
-        class="icon-btn"
-        aria-label="Info klinis"
-        aria-expanded={showNotif}
-        onclick={() => (showNotif = !showNotif)}
-      >
-        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <path
-            d="M15 17.5H5.5C6.75 16.25 7.25 14.5 7.25 12V10C7.25 7.38 9.38 5.25 12 5.25C14.62 5.25 16.75 7.38 16.75 10V12C16.75 14.5 17.25 16.25 18.5 17.5H15ZM15 17.5C15 19.16 13.66 20.5 12 20.5C10.34 20.5 9 19.16 9 17.5"
-            stroke="currentColor"
-            stroke-width="1.75"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-        </svg>
-        {#if baruCount > 0}
-          <span class="notif-dot" class:urgent={t1BaruCount > 0} aria-hidden="true"></span>
-        {/if}
-      </button>
-
-      {#if showNotif}
-        <div class="notif-popover" role="region" aria-label="Notifikasi ringkasan masuk">
-          <div class="notif-head">
-            <strong>Antrean Pasien Live</strong>
-            <button type="button" class="notif-close" onclick={() => (showNotif = false)}>Tutup</button>
-          </div>
-          <p class="notif-empty">
-            {#if t1BaruCount > 0}
-              Prioritas tinggi: <strong>{t1BaruCount} kasus Gawat Darurat (IGD)</strong> dan total
-              <strong>{baruCount} ringkasan baru</strong> menunggu tinjauan Anda.
-            {:else if baruCount > 0}
-              Terdapat <strong>{baruCount} ringkasan baru</strong> dari aplikasi Android pasien yang belum diberi catatan tindak lanjut.
-            {:else}
-              Semua ringkasan masuk sudah ditinjau. Daftar menyegarkan otomatis setiap 20 detik.
-            {/if}
-          </p>
-        </div>
-      {/if}
-    </div>
-
-    <div class="profile-chip" title={user?.email ?? ''}>
       <div class="avatar" aria-hidden="true">{initials}</div>
       <div class="profile-meta">
         <span class="profile-name">{displayName}</span>
-        <span class="profile-role">Ahli Pakar</span>
+        <span class="profile-role">{displaySpec}</span>
       </div>
-    </div>
+    </button>
   </div>
 </header>
 
@@ -159,11 +186,12 @@
     position: sticky;
     top: 0;
     z-index: 20;
-    min-height: 70px;
+    min-height: 68px;
     background: var(--screna-glass);
-    backdrop-filter: saturate(1.6) blur(14px);
+    backdrop-filter: saturate(1.8) blur(20px);
+    -webkit-backdrop-filter: saturate(1.8) blur(20px);
     border-bottom: 1px solid var(--screna-glass-border);
-    padding: 0.7rem 2rem;
+    padding: 0.65rem 2rem;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -181,9 +209,9 @@
     display: none;
     width: 38px;
     height: 38px;
-    border-radius: 11px;
-    border: 1px solid var(--screna-border);
-    background: var(--screna-surface);
+    border-radius: 12px;
+    border: 1px solid var(--screna-glass-border);
+    background: var(--screna-glass-strong);
     color: var(--screna-text);
     align-items: center;
     justify-content: center;
@@ -198,61 +226,39 @@
 
   .page-title {
     margin: 0;
-    font-size: 1.2rem;
+    font-size: 1.18rem;
     font-weight: 800;
     color: var(--screna-text);
     letter-spacing: -0.025em;
     white-space: nowrap;
   }
 
+  .ver-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.22rem 0.65rem;
+    border-radius: 999px;
+    background: var(--t3-latar);
+    color: var(--t3-teks);
+    font-size: 0.73rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
   .topbar-right {
     display: flex;
     align-items: center;
-    gap: 0.6rem;
+    gap: 0.55rem;
   }
 
-  .search-box {
-    position: relative;
-    display: flex;
-    align-items: center;
-    width: 280px;
-  }
-
-  .search-icon {
-    position: absolute;
-    left: 0.85rem;
-    width: 17px;
-    height: 17px;
-    color: var(--screna-text-secondary);
-    pointer-events: none;
-  }
-
-  .search-box input {
-    width: 100%;
-    min-height: 38px;
-    height: 38px;
-    padding: 0.4rem 0.9rem 0.4rem 2.35rem;
-    border: 1px solid var(--screna-border);
-    border-radius: 999px;
-    background: var(--screna-surface-2);
-    color: var(--screna-text);
-    font: 400 0.86rem/1.3 var(--screna-font);
-  }
-
-  .search-box input:focus {
-    outline: none;
-    background: var(--screna-surface);
-    border-color: var(--screna-primary);
-    box-shadow: var(--fokus);
-  }
-
-  .icon-btn {
+  .glass-icon-btn {
     position: relative;
     width: 38px;
     height: 38px;
     border-radius: 999px;
-    border: 1px solid var(--screna-border);
-    background: var(--screna-surface);
+    border: 1px solid var(--screna-glass-border);
+    background: var(--screna-glass-strong);
+    box-shadow: var(--screna-glass-specular);
     color: var(--screna-text-secondary);
     display: inline-flex;
     align-items: center;
@@ -261,17 +267,18 @@
     transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
   }
 
-  .icon-btn:hover {
+  .glass-icon-btn:hover {
     background: var(--screna-accent-soft);
     color: var(--screna-primary);
     border-color: var(--screna-accent-border);
   }
 
-  .icon-btn:active {
-    transform: scale(0.96);
+  .glass-icon-btn:active,
+  .profile-pill:active {
+    transform: scale(0.97);
   }
 
-  .icon-btn svg {
+  .glass-icon-btn svg {
     width: 19px;
     height: 19px;
   }
@@ -287,33 +294,33 @@
     width: 8px;
     height: 8px;
     border-radius: 999px;
-    background: var(--screna-primary);
+    background: var(--t2);
     border: 1.5px solid var(--screna-surface);
-  }
-
-  .notif-dot.urgent {
-    background: var(--t1);
   }
 
   .notif-popover {
     position: absolute;
     right: 0;
     top: calc(100% + 10px);
-    width: 310px;
-    background: var(--screna-surface);
-    border: 1px solid var(--screna-border);
-    border-radius: 18px;
-    padding: 0.95rem 1.05rem;
-    box-shadow: var(--screna-shadow-md);
+    width: 320px;
+    background: var(--screna-glass-strong);
+    backdrop-filter: saturate(1.8) blur(22px);
+    -webkit-backdrop-filter: saturate(1.8) blur(22px);
+    border: 1px solid var(--screna-glass-border);
+    box-shadow: var(--screna-glass-specular), var(--screna-shadow-md);
+    border-radius: 20px;
+    padding: 1rem 1.1rem;
     z-index: 45;
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
   }
 
   .notif-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 0.45rem;
-    font-size: 0.86rem;
+    font-size: 0.85rem;
     color: var(--screna-text);
   }
 
@@ -321,33 +328,54 @@
     border: none;
     background: none;
     color: var(--screna-primary);
-    font: 600 0.78rem var(--screna-font);
+    font: 700 0.78rem var(--screna-font);
     cursor: pointer;
     padding: 0;
   }
 
-  .notif-empty {
+  .notif-body {
     margin: 0;
     font-size: 0.82rem;
     line-height: 1.5;
     color: var(--screna-text-secondary);
   }
 
-  .profile-chip {
-    display: flex;
+  .notif-action {
+    align-self: flex-start;
+    border: none;
+    border-radius: 999px;
+    padding: 0.42rem 0.9rem;
+    background: var(--screna-primary-gradient);
+    color: #ffffff;
+    font: 700 0.78rem/1 var(--screna-font);
+    cursor: pointer;
+  }
+
+  .profile-pill {
+    display: inline-flex;
     align-items: center;
-    gap: 0.65rem;
-    padding-left: 0.75rem;
-    border-left: 1px solid var(--screna-border);
+    gap: 0.6rem;
+    padding: 0.24rem 0.85rem 0.24rem 0.28rem;
+    border-radius: 999px;
+    border: 1px solid var(--screna-glass-border);
+    background: var(--screna-glass-strong);
+    box-shadow: var(--screna-glass-specular);
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+  }
+
+  .profile-pill:hover {
+    background: var(--screna-accent-soft);
+    border-color: var(--screna-accent-border);
   }
 
   .avatar {
-    width: 36px;
-    height: 36px;
+    width: 32px;
+    height: 32px;
     border-radius: 999px;
-    background: var(--screna-accent-bg);
-    color: var(--nila-gelap);
-    font-size: 0.82rem;
+    background: var(--screna-primary-gradient);
+    color: #ffffff;
+    font-size: 0.78rem;
     font-weight: 800;
     display: grid;
     place-items: center;
@@ -357,47 +385,49 @@
   .profile-meta {
     display: flex;
     flex-direction: column;
-    line-height: 1.2;
-    max-width: 175px;
+    align-items: flex-start;
+    line-height: 1.18;
+    max-width: 170px;
   }
 
   .profile-name {
-    font-size: 0.86rem;
+    font-size: 0.82rem;
     font-weight: 700;
     color: var(--screna-text);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    max-width: 160px;
   }
 
   .profile-role {
-    font-size: 0.74rem;
+    font-size: 0.7rem;
     font-weight: 600;
     color: var(--screna-text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 160px;
   }
 
   @media (max-width: 960px) {
     .topbar {
-      padding: 0.7rem 1.25rem;
+      padding: 0.65rem 1.25rem;
     }
 
     .menu-btn {
       display: inline-flex;
     }
-
-    .search-box {
-      width: 200px;
-    }
   }
 
   @media (max-width: 680px) {
-    .search-box,
+    .ver-pill,
     .profile-meta {
       display: none;
     }
 
-    .profile-chip {
-      padding-left: 0.45rem;
+    .profile-pill {
+      padding: 0.24rem;
     }
   }
 </style>

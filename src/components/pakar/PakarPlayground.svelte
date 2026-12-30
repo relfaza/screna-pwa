@@ -515,7 +515,7 @@
     notice = null;
     try {
       const created = await api.post<KbVersionMeta>('/api/kb-admin/versions', {
-        catatan: 'Pembaruan alur pertanyaan, logika, dan edukasi melalui Playground Pakar',
+        catatan: 'Pembaruan alur pertanyaan, logika, dan edukasi melalui Manajemen Skrining',
       });
       // Otomatis selaraskan bank pertanyaan Mobile agar Pakar langsung menyunting isi identik dengan HP
       await api.post(`/api/kb-admin/versions/${created.versi}/sync-mobile-preset`);
@@ -932,11 +932,11 @@
 </script>
 
 <section class="playground" aria-labelledby="pg-title">
-  <!-- Header Playground -->
+  <!-- Header Manajemen Skrining -->
   <header class="pg-head">
     <div class="pg-head-copy">
       <div class="pg-title-row">
-        <h2 id="pg-title">Playground Skrining &amp; Edukasi</h2>
+        <h2 id="pg-title">Manajemen Skrining &amp; Edukasi</h2>
         {#if rawDetail}
           <span class="status-pill" class:draft={isEditable} class:validated={rawDetail.meta.status === 'VALIDATED'}>
             {#if rawDetail.meta.status === 'PUBLISHED'}
@@ -1010,7 +1010,7 @@
   {/if}
 
   {#if loading && !rawDetail}
-    <div class="spinner" role="status" aria-label="Memuat playground klinis"></div>
+    <div class="spinner" role="status" aria-label="Memuat manajemen skrining klinis"></div>
   {:else if effectiveKb && rawDetail}
     <!-- Bar Tahapan Persetujuan Klinis (Ringkas & Manusiawi) -->
     <div class="workflow-strip">
@@ -1087,8 +1087,8 @@
       </div>
     {/if}
 
-    <!-- Segmented Control 5 Ruang Kerja Playground -->
-    <div class="segmented-bar" role="tablist" aria-label="Ruang kerja playground pakar">
+    <!-- Segmented Control 5 Ruang Kerja Klinis -->
+    <div class="segmented-bar" role="tablist" aria-label="Ruang kerja manajemen skrining">
       {#each [
         { id: 'alur', label: 'Alur & Pertanyaan' },
         { id: 'hasil', label: 'Hasil & Penanganan' },

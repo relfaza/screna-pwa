@@ -1,6 +1,11 @@
 <script lang="ts">
   import type { ShareOptions } from '../../../shared/api';
-  import { cleanTechnicalCodes, triggerHumanLabel } from '../../../shared/clinicalLabels';
+  import {
+    cleanTechnicalCodes,
+    complaintHumanLabel,
+    painLocationHumanLabel,
+    triggerHumanLabel,
+  } from '../../../shared/clinicalLabels';
   import { errorMessage } from '../../lib/api';
   import { formatAuditWibTime } from '../../lib/adminAuditLog';
   import {
@@ -24,10 +29,56 @@
   let loadError = $state<string | null>(null);
 
   let explainOpen = $state(true);
+  let deniedOpen = $state(false);
   let noteText = $state('');
   let noteError = $state<string | null>(null);
   let saveBusy = $state(false);
   let saveNotice = $state<string | null>(null);
+
+  const NOTE_TEMPLATES: Array<{ label: string; text: string }> = [
+    {
+      label: 'Evaluasi IGD',
+      text: 'Berdasarkan tanda bahaya yang dilaporkan, mohon segera menuju IGD rumah sakit terdekat atau hubungi 119 untuk pemeriksaan langsung oleh dokter. Hindari menunda pemeriksaan dan jangan berkendara sendiri.',
+    },
+    {
+      label: 'Pemeriksaan Dokter',
+      text: 'Disarankan melakukan pemeriksaan fisik langsung ke dokter umum atau dokter penyakit dalam untuk memastikan penyebab keluhan pencernaan dan rencana penanganan yang tepat.',
+    },
+    {
+      label: 'Hidrasi & Pola Makan',
+      text: 'Lakukan pemantauan mandiri dengan menjaga asupan cairan bertahap, mengonsumsi makanan lunak atau mudah dicerna dalam porsi kecil, dan mencatat perubahan gejala setiap hari.',
+    },
+    {
+      label: 'Tanda Bahaya Kembali',
+      text: 'Segera cari pertolongan medis darurat bila muncul muntah atau BAB berdarah, demam tinggi menetap, nyeri perut kanan bawah yang memberat, sesak napas, atau tanda dehidrasi berat.',
+    },
+  ];
+
+  const redFlagPositives = $derived(
+    (detail?.jawabanGejala ?? []).filter(
+      (s) => s.isRedFlag && (s.isPositif ?? !s.jawaban.toLowerCase().startsWith('tidak'))
+    )
+  );
+  const regularPositives = $derived(
+    (detail?.jawabanGejala ?? []).filter(
+      (s) => !s.isRedFlag && (s.isPositif ?? !s.jawaban.toLowerCase().startsWith('tidak'))
+    )
+  );
+  const deniedSymptoms = $derived(
+    (detail?.jawabanGejala ?? []).filter(
+      (s) => !(s.isPositif ?? !s.jawaban.toLowerCase().startsWith('tidak'))
+    )
+  );
+
+  function applyTemplate(text: string) {
+    noteError = null;
+    if (!noteText.trim()) noteText = text;
+    else noteText = `${noteText.trim()}\n\n${text}`;
+  }
+
+  function handlePrint() {
+    window.print();
+  }
 
   let lastLoadedId = -1;
   let requestSeq = 0;
@@ -44,6 +95,7 @@
       detail = res;
       noteText = res.catatanDokter ?? '';
       explainOpen = true;
+      deniedOpen = false;
     } catch (err) {
       if (seq !== requestSeq) return;
       detail = null;
@@ -163,7 +215,8 @@
           </div>
         </div>
 
-        <div class="header-right">
+        <div class="header-right no-print">
+          <button type="button" class="print-btn" onclick={handlePrint}>Cetak Ringkasan</button>
           <span class="code-pill">{detail.kode}</span>
           <span class="access-pill">Sisa akses: {detail.sisaHariAkses} hari</span>
         </div>
@@ -173,22 +226,67 @@
         <div class="col-stack">
           <article class="panel">
             <div class="panel-head">
-              <h3>Jawaban Gejala</h3>
-              <span class="sub-chip">{detail.jawabanGejala.length} gejala tercatat</span>
+              <h3>Ringkasan Jawaban Gejala</h3>
+              <span class="sub-chip">{detail.jawabanGejala.length} pertanyaan tercatat</span>
             </div>
 
             {#if detail.jawabanGejala.length === 0}
               <p class="muted-note">Pasien memilih mode berbagi ringkasan saja (daftar jawaban gejala tidak disertakan).</p>
             {:else}
-              <ul class="symptom-list">
-                {#each detail.jawabanGejala as sym (sym.kode)}
-                  {@const tone = answerTone(sym.jawaban, sym.isRedFlag)}
-                  <li>
-                    <span class="sym-label">{sym.label}</span>
-                    <span class={`sym-answer ${tone}`}>{sym.jawaban}</span>
-                  </li>
-                {/each}
-              </ul>
+              {#if redFlagPositives.length > 0}
+                <div class="sym-group danger-group">
+                  <span class="sg-title danger">Tanda Bahaya Terdeteksi ({redFlagPositives.length})</span>
+                  <ul class="symptom-list">
+                    {#each redFlagPositives as sym (sym.kode)}
+                      <li>
+                        <span class="sym-label">{sym.label}</span>
+                        <span class="sym-answer red">{sym.jawaban}</span>
+                      </li>
+                    {/each}
+                  </ul>
+                </div>
+              {/if}
+
+              <div class="sym-group">
+                <span class="sg-title">Keluhan &amp; Gejala yang Dialami ({regularPositives.length})</span>
+                {#if regularPositives.length === 0}
+                  <p class="muted-note">Tidak ada gejala pendukung positif lainnya yang tercatat.</p>
+                {:else}
+                  <ul class="symptom-list">
+                    {#each regularPositives as sym (sym.kode)}
+                      {@const tone = answerTone(sym.jawaban, false)}
+                      <li>
+                        <span class="sym-label">{sym.label}</span>
+                        <span class={`sym-answer ${tone}`}>{sym.jawaban}</span>
+                      </li>
+                    {/each}
+                  </ul>
+                {/if}
+              </div>
+
+              {#if deniedSymptoms.length > 0}
+                <div class="denied-wrap">
+                  <button
+                    type="button"
+                    class="denied-toggle"
+                    aria-expanded={deniedOpen}
+                    onclick={() => (deniedOpen = !deniedOpen)}
+                  >
+                    <span>Gejala yang Disangkal / Tidak Dialami ({deniedSymptoms.length})</span>
+                    <span class="acc-chevron small" class:open={deniedOpen} aria-hidden="true"></span>
+                  </button>
+                  {#if deniedOpen}
+                    <ul class="symptom-list denied-list">
+                      {#each deniedSymptoms as sym (sym.kode)}
+                        <li>
+                          <span class="sym-label">{sym.label}</span>
+                          <span class="sym-answer no">{sym.jawaban}</span>
+                        </li>
+                      {/each}
+                    </ul>
+                  {/if}
+                </div>
+              {/if}
             {/if}
           </article>
 
@@ -239,9 +337,13 @@
                 {#if detail.lokasiNyeri}
                   <div class="clinical-item">
                     <span>Lokasi Nyeri</span>
-                    <strong>{detail.lokasiNyeri}</strong>
+                    <strong>{painLocationHumanLabel(detail.lokasiNyeri)}</strong>
                   </div>
                 {/if}
+                <div class="clinical-item">
+                  <span>Keluhan Utama</span>
+                  <strong>{complaintHumanLabel(detail.keluhanUtama)}</strong>
+                </div>
                 {#if detail.jamMakanTerakhir}
                   <div class="clinical-item">
                     <span>Jam Makan Terakhir</span>
@@ -276,7 +378,7 @@
               <span class="triage-kicker">Rekomendasi Penanganan</span>
               <h3>{detail.labelTriase}</h3>
               <p class="suspected-line">
-                Dugaan utama: <strong>{detail.dugaanUtama}</strong>
+                Dugaan utama: <strong>{cleanTechnicalCodes(detail.dugaanUtama)}</strong>
                 {#if detail.cfDugaanAkhir !== null}
                   <span class="cf-pill">Tingkat keyakinan {Math.round(detail.cfDugaanAkhir * 100)}%</span>
                 {/if}
@@ -345,6 +447,20 @@
             {/if}
 
             <form class="note-form" novalidate onsubmit={handleSaveNote}>
+              <div class="template-row no-print" role="group" aria-label="Template catatan klinis cepat">
+                <span class="tpl-label">Template cepat:</span>
+                {#each NOTE_TEMPLATES as tpl (tpl.label)}
+                  <button
+                    type="button"
+                    class="tpl-chip"
+                    disabled={saveBusy}
+                    onclick={() => applyTemplate(tpl.text)}
+                  >
+                    + {tpl.label}
+                  </button>
+                {/each}
+              </div>
+
               <label class="sr-only" for="pakar-followup-note">Catatan tindak lanjut klinis</label>
               <textarea
                 id="pakar-followup-note"
@@ -963,6 +1079,116 @@
   @media (max-width: 600px) {
     .facts-grid {
       grid-template-columns: 1fr;
+    }
+  }
+
+  .print-btn {
+    border: 1px solid var(--screna-border);
+    background: var(--screna-surface);
+    color: var(--screna-text);
+    border-radius: 999px;
+    padding: 0.34rem 0.85rem;
+    font: 700 0.78rem/1 var(--screna-font);
+    cursor: pointer;
+  }
+
+  .print-btn:hover {
+    background: var(--screna-accent-soft);
+    border-color: var(--screna-accent-border);
+    color: var(--screna-primary);
+  }
+
+  .sym-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  .sym-group.danger-group {
+    background: var(--t1-latar);
+    border: 1px solid var(--t1-garis);
+    border-radius: 14px;
+    padding: 0.75rem 0.9rem;
+  }
+
+  .sg-title {
+    font-size: 0.75rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--screna-text-secondary);
+  }
+
+  .sg-title.danger {
+    color: var(--t1-teks);
+  }
+
+  .denied-wrap {
+    border-top: 1px solid var(--garis-lembut);
+    padding-top: 0.6rem;
+  }
+
+  .denied-toggle {
+    width: 100%;
+    border: none;
+    background: none;
+    padding: 0.3rem 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font: 700 0.8rem/1.2 var(--screna-font);
+    color: var(--screna-text-secondary);
+    cursor: pointer;
+  }
+
+  .acc-chevron.small {
+    width: 0.42rem;
+    height: 0.42rem;
+    border-color: var(--screna-text-secondary);
+  }
+
+  .denied-list {
+    margin-top: 0.35rem;
+  }
+
+  .template-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  .tpl-label {
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: var(--screna-text-secondary);
+  }
+
+  .tpl-chip {
+    border: 1px solid var(--screna-accent-border);
+    background: var(--screna-accent-soft);
+    color: var(--nila-gelap);
+    border-radius: 999px;
+    padding: 0.24rem 0.65rem;
+    font: 700 0.73rem/1.2 var(--screna-font);
+    cursor: pointer;
+  }
+
+  .tpl-chip:hover:not(:disabled) {
+    background: var(--screna-accent-bg);
+  }
+
+  @media print {
+    .no-print {
+      display: none !important;
+    }
+    .detail-grid {
+      grid-template-columns: 1fr;
+    }
+    .panel,
+    .triage-card {
+      box-shadow: none;
+      break-inside: avoid;
     }
   }
 </style>

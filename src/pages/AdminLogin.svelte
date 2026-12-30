@@ -684,15 +684,15 @@
   }
 
   .status-card.pending {
-    border-top: 4px solid var(--t2);
+    border-color: var(--t2-garis);
   }
 
   .status-card.rejected {
-    border-top: 4px solid var(--t1);
+    border-color: var(--t1-garis);
   }
 
   .status-card.force-pw {
-    border-top: 4px solid var(--screna-primary);
+    border-color: var(--screna-accent-border);
   }
 
   .brand-header {

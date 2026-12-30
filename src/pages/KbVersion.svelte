@@ -690,7 +690,8 @@
   .triage {
     display: grid;
     gap: 0.45rem;
-    border-left: 6px solid var(--tc);
+    border: 1px solid var(--screna-border);
+    border-radius: 16px;
   }
   .triage ul {
     margin: 0;

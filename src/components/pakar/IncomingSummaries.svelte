@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { formatWaitDuration } from '../../../shared/clinicalLabels';
   import { errorMessage } from '../../lib/api';
   import {
     fetchPakarSummaries,
@@ -9,13 +10,14 @@
     type PakarStatusFilter,
     type PakarSummaryItem,
     type PakarSummaryStats,
+    type PakarTriageFilter,
   } from '../../lib/pakarSummaries';
 
   interface Props {
     searchQuery?: string;
     selectedId?: number | null;
     refreshKey?: number;
-    onSelectSummary: (item: PakarSummaryItem) => void;
+    onSelectSummary: (item: PakarSummaryItem, openDetail?: boolean) => void;
     onStatsChange?: (stats: PakarSummaryStats) => void;
   }
 
@@ -24,6 +26,7 @@
   const PAGE_SIZE = 6;
 
   let statusFilter = $state<PakarStatusFilter>('semua');
+  let triageFilter = $state<PakarTriageFilter>('semua');
   let sort = $state<PakarDateSort>('tanggal_desc');
   let page = $state(1);
 
@@ -54,6 +57,7 @@
     try {
       const res = await fetchPakarSummaries({
         status: statusFilter,
+        triage: triageFilter,
         q: searchQuery,
         sort,
         page: targetPage,
@@ -98,7 +102,7 @@
   });
 
   $effect(() => {
-    const key = `${statusFilter}|${searchQuery.trim()}|${sort}`;
+    const key = `${statusFilter}|${triageFilter}|${searchQuery.trim()}|${sort}`;
     if (key !== lastQueryKey) {
       lastQueryKey = key;
       page = 1;
@@ -130,6 +134,7 @@
 
   function resetFilters() {
     statusFilter = 'semua';
+    triageFilter = 'semua';
     sort = 'tanggal_desc';
     page = 1;
     void loadSummaries(1);
@@ -246,12 +251,36 @@
     </div>
   {/if}
 
+  <div class="triage-filter-strip" role="tablist" aria-label="Filter tingkat penanganan">
+    {#each [
+      { id: 'semua', label: 'Semua Penanganan' },
+      { id: 'T1', label: 'Gawat Darurat' },
+      { id: 'T2', label: 'Konsultasi Dokter' },
+      { id: 'T3', label: 'Perawatan Mandiri' },
+    ] as opt (opt.id)}
+      <button
+        type="button"
+        role="tab"
+        class="tf-pill"
+        class:active={triageFilter === opt.id}
+        class:t1={opt.id === 'T1'}
+        class:t2={opt.id === 'T2'}
+        class:t3={opt.id === 'T3'}
+        aria-selected={triageFilter === opt.id}
+        onclick={() => (triageFilter = opt.id as PakarTriageFilter)}
+      >
+        {opt.label}
+      </button>
+    {/each}
+  </div>
+
   <div class="table-card">
     <div class="table-scroll">
       <table class="summary-table">
         <thead>
           <tr>
             <th>Pasien &amp; Keluhan</th>
+            <th>Dugaan Utama</th>
             <th>Kode</th>
             <th>
               <button type="button" class="sort-btn" onclick={toggleSort} aria-label="Urutkan berdasarkan tanggal">
@@ -274,9 +303,9 @@
                 </svg>
               </button>
             </th>
-            <th>Triase</th>
+            <th>Penanganan</th>
             <th>Status</th>
-            <th class="col-access">Sisa Akses</th>
+            <th class="col-access">Akses &amp; Aksi</th>
           </tr>
         </thead>
 
@@ -285,6 +314,7 @@
             {#each [1, 2, 3] as row (row)}
               <tr aria-hidden="true">
                 <td><div class="sk sk-age"></div></td>
+                <td><div class="sk sk-date"></div></td>
                 <td><div class="sk sk-code"></div></td>
                 <td><div class="sk sk-date"></div></td>
                 <td><div class="sk sk-triage"></div></td>
@@ -294,18 +324,18 @@
             {/each}
           {:else if isEmptyView}
             <tr>
-              <td colspan="6" class="empty-cell">
+              <td colspan="7" class="empty-cell">
                 <div class="empty-state">
                   <h3>Belum ada ringkasan masuk</h3>
                   <p>
-                    {#if searchQuery.trim() || statusFilter !== 'semua'}
+                    {#if searchQuery.trim() || statusFilter !== 'semua' || triageFilter !== 'semua'}
                       Tidak ditemukan ringkasan skrining yang sesuai dengan filter atau pencarian saat ini.
                     {:else}
                       Belum ada pasien yang membagikan ringkasan skrining. Gunakan kolom Kode Berbagi di atas jika pasien
                       membawa kode SCR dari aplikasi Android.
                     {/if}
                   </p>
-                  {#if statusFilter !== 'semua'}
+                  {#if statusFilter !== 'semua' || triageFilter !== 'semua'}
                     <button type="button" class="reset-btn" onclick={resetFilters}>Tampilkan semua ringkasan</button>
                   {/if}
                 </div>
@@ -331,13 +361,28 @@
                         <span class="age-meta">({item.usiaTahun} th)</span>
                       {/if}
                     </span>
-                    <span class="age-sub">{item.keluhanUtama}</span>
+                    <span class="age-sub">
+                      {item.keluhanUtama}
+                      {#if item.kelompokRentan}
+                        <span class="mini-flag">Rentan</span>
+                      {/if}
+                      {#if item.adaTandaBahaya}
+                        <span class="mini-flag danger">Bahaya</span>
+                      {/if}
+                    </span>
                   </div>
                 </td>
 
+                <td class="suspected-cell">{item.dugaanUtama}</td>
+
                 <td><span class="code-pill">{item.kode}</span></td>
 
-                <td class="date-cell">{formatPakarDate(item.tanggal)}</td>
+                <td class="date-cell">
+                  <div>{formatPakarDate(item.tanggal)}</div>
+                  {#if !item.isExpired && item.status === 'Baru' && item.menungguMenit !== undefined}
+                    <small class="wait-sub">Menunggu {formatWaitDuration(item.menungguMenit)}</small>
+                  {/if}
+                </td>
 
                 <td>
                   {#if item.kodeTriase === 'T1'}
@@ -356,13 +401,25 @@
                 </td>
 
                 <td class="col-access">
-                  {#if item.isExpired}
-                    <span class="access-expired">
-                      {item.alasanKedaluwarsa === 'revoked' ? 'Dicabut pasien' : 'Kedaluwarsa'}
-                    </span>
-                  {:else}
-                    <span class="access-active">{item.sisaHariAkses} hari tersisa</span>
-                  {/if}
+                  <div class="access-action-wrap">
+                    {#if item.isExpired}
+                      <span class="access-expired">
+                        {item.alasanKedaluwarsa === 'revoked' ? 'Dicabut pasien' : 'Kedaluwarsa'}
+                      </span>
+                    {:else}
+                      <span class="access-active">{item.sisaHariAkses} hr lagi</span>
+                      <button
+                        type="button"
+                        class="row-open-btn"
+                        onclick={(e) => {
+                          e.stopPropagation();
+                          onSelectSummary(item, true);
+                        }}
+                      >
+                        Tinjau
+                      </button>
+                    {/if}
+                  </div>
                 </td>
               </tr>
             {/each}
@@ -657,10 +714,6 @@
     background: var(--screna-accent-soft);
   }
 
-  .clickable-row.selected td:first-child {
-    box-shadow: inset 4px 0 0 var(--screna-primary);
-  }
-
   .clickable-row.expired td {
     opacity: 0.65;
   }
@@ -869,4 +922,102 @@
   .sk-triage { width: 135px; }
   .sk-status { width: 70px; }
   .sk-access { width: 90px; margin-left: auto; }
+
+  .triage-filter-strip {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+  }
+
+  .tf-pill {
+    border: 1px solid var(--screna-border);
+    background: var(--screna-surface);
+    color: var(--screna-text-secondary);
+    border-radius: 999px;
+    padding: 0.4rem 0.9rem;
+    font: 700 0.8rem/1.1 var(--screna-font);
+    cursor: pointer;
+    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+  }
+
+  .tf-pill.active {
+    background: var(--screna-accent-bg);
+    border-color: var(--screna-accent-border);
+    color: var(--nila-gelap);
+  }
+
+  .tf-pill.active.t1 {
+    background: var(--t1-latar);
+    border-color: var(--t1-garis);
+    color: var(--t1-teks);
+  }
+
+  .tf-pill.active.t2 {
+    background: var(--t2-latar);
+    border-color: var(--t2-garis);
+    color: var(--t2-teks);
+  }
+
+  .tf-pill.active.t3 {
+    background: var(--t3-latar);
+    border-color: var(--t3-garis);
+    color: var(--t3-teks);
+  }
+
+  .suspected-cell {
+    font-size: 0.83rem;
+    font-weight: 600;
+    color: var(--screna-text);
+    max-width: 210px;
+  }
+
+  .mini-flag {
+    display: inline-flex;
+    align-items: center;
+    margin-left: 0.35rem;
+    padding: 0.08rem 0.42rem;
+    border-radius: 999px;
+    background: var(--screna-accent-bg);
+    color: var(--nila-gelap);
+    font-size: 0.68rem;
+    font-weight: 700;
+    vertical-align: middle;
+  }
+
+  .mini-flag.danger {
+    background: var(--t1-latar);
+    color: var(--t1-teks);
+  }
+
+  .wait-sub {
+    display: block;
+    margin-top: 0.12rem;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--t2-teks);
+  }
+
+  .access-action-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    justify-content: flex-end;
+  }
+
+  .row-open-btn {
+    border: 1px solid var(--screna-accent-border);
+    background: var(--screna-accent-bg);
+    color: var(--nila-gelap);
+    border-radius: 999px;
+    padding: 0.28rem 0.72rem;
+    font: 700 0.76rem/1 var(--screna-font);
+    cursor: pointer;
+  }
+
+  .row-open-btn:hover {
+    background: var(--screna-primary);
+    border-color: var(--screna-primary);
+    color: #ffffff;
+  }
 </style>

@@ -1,33 +1,44 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import PakarSidebar, { type PakarSection } from '../components/pakar/PakarSidebar.svelte';
   import PakarTopbar from '../components/pakar/PakarTopbar.svelte';
-  import IncomingSummaries from '../components/pakar/IncomingSummaries.svelte';
-  import ScreeningDetail from '../components/pakar/ScreeningDetail.svelte';
+  import PakarOverviewDashboard from '../components/pakar/PakarOverviewDashboard.svelte';
   import PakarPlayground from '../components/pakar/PakarPlayground.svelte';
+  import PakarGovernance from '../components/pakar/PakarGovernance.svelte';
+  import PakarProfile from '../components/pakar/PakarProfile.svelte';
   import ChangePasswordModal from '../components/ChangePasswordModal.svelte';
   import { recordPakarLogoutAudit } from '../lib/pakarAuth';
-  import type { PakarSummaryDetail, PakarSummaryItem, PakarSummaryStats } from '../lib/pakarSummaries';
+  import { fetchPakarOverview, type PakarClinicalOverview } from '../lib/pakarSummaries';
   import { go } from '../lib/router.svelte';
   import { clearAuth, session } from '../lib/session.svelte';
 
-  let activeSection = $state<PakarSection>('ringkasan');
-  let searchQuery = $state('');
+  let activeSection = $state<PakarSection>('dashboard');
   let mobileOpen = $state(false);
   let loggingOut = $state(false);
-  let selectedSummary = $state<PakarSummaryItem | null>(null);
   let hasOpenDraft = $state(false);
-  let summariesRefreshKey = $state(0);
-  let summaryStats = $state<PakarSummaryStats>({ totalAktif: 0, baruCount: 0, t1BaruCount: 0, ditinjauCount: 0 });
+  let overviewMeta = $state<PakarClinicalOverview | null>(null);
+  let refreshKey = $state(0);
   let showPasswordModal = $state(false);
   let globalNotice = $state<string | null>(null);
 
   const pageTitle = $derived(
-    activeSection === 'playground'
-      ? 'Playground Skrining'
-      : activeSection === 'detail'
-        ? 'Detail Skrining'
-        : 'Ringkasan Pasien'
+    activeSection === 'studio'
+      ? 'Manajemen Skrining'
+      : activeSection === 'validasi'
+        ? 'Versi & Validasi'
+        : activeSection === 'profil'
+          ? 'Profil Dokter'
+          : 'Dashboard Klinis'
   );
+
+  const needsActionCount = $derived(
+    overviewMeta?.tataKelola.drafTerbuka?.butuhValidasiSaya ||
+      overviewMeta?.tataKelola.drafTerbuka?.catatanRevisiAdmin
+      ? 1
+      : 0
+  );
+
+  const openDraftFlag = $derived(hasOpenDraft || Boolean(overviewMeta?.tataKelola.drafTerbuka));
 
   $effect(() => {
     if (!session.ready) return;
@@ -37,13 +48,25 @@
     }
   });
 
-  function handleSelectSummary(item: PakarSummaryItem) {
-    selectedSummary = item;
+  async function refreshOverviewMeta() {
+    try {
+      overviewMeta = await fetchPakarOverview();
+    } catch {
+      // Abaikan jika gagal menyegarkan metadata ringan; halaman aktif menangani error sendiri.
+    }
   }
 
-  function handleNoteSaved(updated: PakarSummaryDetail) {
-    selectedSummary = updated;
-    summariesRefreshKey += 1;
+  onMount(() => {
+    void refreshOverviewMeta();
+  });
+
+  function handleOverviewSync(data: PakarClinicalOverview) {
+    overviewMeta = data;
+  }
+
+  function handleDataChanged() {
+    refreshKey += 1;
+    void refreshOverviewMeta();
   }
 
   async function handleLogout() {
@@ -60,17 +83,15 @@
 </script>
 
 <svelte:head>
-  <title>Dashboard Pakar - Screna Pakar Portal</title>
+  <title>{pageTitle} - Screna Portal Ahli Pakar</title>
 </svelte:head>
 
 <div class="pakar-dashboard-shell">
   <PakarSidebar
     active={activeSection}
     user={session.user}
-    hasSelectedSummary={Boolean(selectedSummary)}
-    {hasOpenDraft}
-    baruCount={summaryStats.baruCount}
-    t1BaruCount={summaryStats.t1BaruCount}
+    hasOpenDraft={openDraftFlag}
+    {needsActionCount}
     {loggingOut}
     {mobileOpen}
     onSelect={(section) => (activeSection = section)}
@@ -82,12 +103,10 @@
     <PakarTopbar
       user={session.user}
       title={pageTitle}
-      {searchQuery}
-      baruCount={summaryStats.baruCount}
-      t1BaruCount={summaryStats.t1BaruCount}
-      onSearchChange={(value) => (searchQuery = value)}
+      activeVersion={overviewMeta?.tataKelola.versiAktif ?? null}
+      openDraft={overviewMeta?.tataKelola.drafTerbuka ?? null}
       onOpenMobileMenu={() => (mobileOpen = true)}
-      onOpenChangePassword={() => (showPasswordModal = true)}
+      onNavigate={(section) => (activeSection = section)}
     />
 
     <div class="dashboard-content">
@@ -98,36 +117,40 @@
         </div>
       {/if}
 
-      {#if activeSection === 'ringkasan'}
-        <div class="content-stack">
-          <IncomingSummaries
-            {searchQuery}
-            selectedId={selectedSummary?.id ?? null}
-            refreshKey={summariesRefreshKey}
-            onSelectSummary={handleSelectSummary}
-            onStatsChange={(s) => (summaryStats = s)}
-          />
-
-          <ScreeningDetail
-            selectedId={selectedSummary?.id ?? null}
-            onNoteSaved={handleNoteSaved}
-          />
-        </div>
-      {:else if activeSection === 'detail'}
-        <ScreeningDetail
-          selectedId={selectedSummary?.id ?? null}
-          showBackButton={true}
-          onBackToList={() => (activeSection = 'ringkasan')}
-          onNoteSaved={handleNoteSaved}
+      {#if activeSection === 'dashboard'}
+        <PakarOverviewDashboard
+          user={session.user}
+          {refreshKey}
+          onNavigate={(section) => (activeSection = section)}
+          onOverviewSync={handleOverviewSync}
+        />
+      {:else if activeSection === 'studio'}
+        <PakarPlayground
+          onDraftChange={(v) => {
+            hasOpenDraft = v;
+            void refreshOverviewMeta();
+          }}
+        />
+      {:else if activeSection === 'validasi'}
+        <PakarGovernance
+          onOpenStudio={() => (activeSection = 'studio')}
+          onChanged={handleDataChanged}
         />
       {:else}
-        <PakarPlayground onDraftChange={(v) => (hasOpenDraft = v)} />
+        <PakarProfile
+          user={session.user}
+          kontribusi={overviewMeta?.kontribusiSaya ?? null}
+          {loggingOut}
+          onOpenChangePassword={() => (showPasswordModal = true)}
+          onLogout={handleLogout}
+          onProfileUpdated={(msg) => (globalNotice = msg)}
+        />
       {/if}
     </div>
 
     <footer class="dashboard-footer">
-      <span>Screna adalah alat skrining awal dan edukasi pencernaan. Hasilnya bukan diagnosis medis.</span>
-      <strong>Screna Pakar Portal</strong>
+      <span>Screna adalah alat skrining awal dan edukasi pencernaan. Pasien diarahkan ke faskes terdekat, bukan diagnosis.</span>
+      <strong>Screna Portal Ahli Pakar</strong>
     </footer>
   </div>
 </div>
@@ -143,7 +166,7 @@
     min-height: 100vh;
     width: 100%;
     display: flex;
-    background: var(--screna-page-bg);
+    background: var(--screna-ambient-bg);
     color: var(--screna-text);
     font-family: var(--screna-font);
   }
@@ -159,9 +182,9 @@
   .dashboard-content {
     flex: 1;
     width: 100%;
-    max-width: 1220px;
+    max-width: 1240px;
     margin: 0 auto;
-    padding: 1.85rem 2rem 2.5rem;
+    padding: 1.75rem 2rem 2.5rem;
   }
 
   .global-toast {
@@ -169,8 +192,8 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
-    padding: 0.8rem 1.05rem;
-    border-radius: 14px;
+    padding: 0.82rem 1.1rem;
+    border-radius: 16px;
     background: var(--t3-latar);
     border: 1px solid var(--t3-garis);
     color: var(--t3-teks);
@@ -188,22 +211,18 @@
     line-height: 1;
   }
 
-  .content-stack {
-    display: flex;
-    flex-direction: column;
-    gap: 1.65rem;
-  }
-
   .dashboard-footer {
-    background: var(--screna-surface);
-    border-top: 1px solid var(--screna-border);
-    padding: 0.95rem 2rem;
+    background: var(--screna-glass);
+    backdrop-filter: saturate(1.6) blur(14px);
+    -webkit-backdrop-filter: saturate(1.6) blur(14px);
+    border-top: 1px solid var(--screna-glass-border);
+    padding: 0.9rem 2rem;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem 1.5rem;
     flex-wrap: wrap;
-    font-size: 0.82rem;
+    font-size: 0.8rem;
     color: var(--screna-text-secondary);
   }
 
@@ -214,11 +233,11 @@
 
   @media (max-width: 960px) {
     .dashboard-content {
-      padding: 1.4rem 1.25rem 2rem;
+      padding: 1.35rem 1.25rem 2rem;
     }
 
     .dashboard-footer {
-      padding: 0.9rem 1.25rem;
+      padding: 0.85rem 1.25rem;
     }
   }
 </style>

@@ -32,7 +32,15 @@
   --screna-surface: #ffffff;
   --screna-surface-2: #f8fafc;
   --screna-glass: rgba(255, 255, 255, 0.82);
+  --screna-glass-card: rgba(255, 255, 255, 0.78);
+  --screna-glass-strong: rgba(255, 255, 255, 0.88);
+  --screna-glass-hairline: rgba(255, 255, 255, 0.65);
+  --screna-glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.78);
   --screna-glass-border: rgba(229, 229, 234, 0.9);
+  --screna-ambient-bg:
+    radial-gradient(ellipse 80% 50% at 15% 0%, rgba(56, 189, 248, 0.14), transparent 60%),
+    radial-gradient(ellipse 70% 45% at 88% 8%, rgba(14, 165, 233, 0.1), transparent 55%),
+    linear-gradient(180deg, #f0f6fc 0%, #f2f2f7 42%, #f5f7fa 100%);
   --screna-text: #0f172a;
   --screna-text-secondary: #64748b;
   --screna-border: #e5e5ea;
@@ -111,7 +119,15 @@
   --screna-surface: #1c1c1e;
   --screna-surface-2: #242426;
   --screna-glass: rgba(28, 28, 30, 0.82);
+  --screna-glass-card: rgba(28, 28, 30, 0.72);
+  --screna-glass-strong: rgba(28, 28, 30, 0.84);
+  --screna-glass-hairline: rgba(255, 255, 255, 0.12);
+  --screna-glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.08);
   --screna-glass-border: rgba(255, 255, 255, 0.12);
+  --screna-ambient-bg:
+    radial-gradient(ellipse 80% 50% at 18% 0%, rgba(14, 165, 233, 0.18), transparent 60%),
+    radial-gradient(ellipse 70% 45% at 85% 10%, rgba(56, 189, 248, 0.1), transparent 55%),
+    linear-gradient(180deg, #050a14 0%, #000000 48%, #04070d 100%);
   --screna-text: #f8fafc;
   --screna-text-secondary: #94a3b8;
   --screna-border: #2c2c2e;
