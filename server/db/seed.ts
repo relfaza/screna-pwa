@@ -466,20 +466,35 @@ export async function buildKnowledgeBaseFromPg(
     is_red_flag: boolean;
     lokasi_nyeri: string | null;
     kategori_keluhan: string[];
+    tipe_jawaban: string | null;
+    petunjuk_jawaban: string | null;
+    opsi_jawaban: import('../../shared/types').SymptomOptionDef[] | null;
+    pertanyaan_per_jalur: Record<string, string> | null;
+    khusus_perempuan_reproduktif: boolean | null;
   }>('SELECT * FROM gejala_versi WHERE versi_kb = $1 ORDER BY kode ASC', [vRow.versi]);
 
-  const symptoms: SymptomInfo[] = symRes.rows.map((s) => ({
-    code: s.kode,
-    question: s.pertanyaan,
-    label: s.label,
-    explanation: s.penjelasan,
-    isRedFlag: Boolean(s.is_red_flag),
-    painRegion: s.lokasi_nyeri,
-    relatedDiseases: diseases
-      .filter((d) => d.relatedSymptoms.includes(s.kode))
-      .map((d) => d.code),
-    complaintCategories: Array.isArray(s.kategori_keluhan) ? s.kategori_keluhan : [],
-  }));
+  const symptoms: SymptomInfo[] = symRes.rows.map((s) => {
+    const out: SymptomInfo = {
+      code: s.kode,
+      question: s.pertanyaan,
+      label: s.label,
+      explanation: s.penjelasan,
+      isRedFlag: Boolean(s.is_red_flag),
+      painRegion: s.lokasi_nyeri,
+      relatedDiseases: diseases
+        .filter((d) => d.relatedSymptoms.includes(s.kode))
+        .map((d) => d.code),
+      complaintCategories: Array.isArray(s.kategori_keluhan) ? s.kategori_keluhan : [],
+    };
+    if (s.tipe_jawaban) out.answerType = s.tipe_jawaban;
+    if (s.petunjuk_jawaban) out.promptHint = s.petunjuk_jawaban;
+    if (Array.isArray(s.opsi_jawaban) && s.opsi_jawaban.length > 0) out.options = s.opsi_jawaban;
+    if (s.pertanyaan_per_jalur && typeof s.pertanyaan_per_jalur === 'object' && Object.keys(s.pertanyaan_per_jalur).length > 0) {
+      out.questionsByPathway = s.pertanyaan_per_jalur;
+    }
+    if (s.khusus_perempuan_reproduktif === true) out.femaleReproductiveOnly = true;
+    return out;
+  });
 
   const rulesRes = await db.query<{
     id: number;

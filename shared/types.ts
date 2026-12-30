@@ -2,6 +2,7 @@ export type TriageCode = 'T1' | 'T2' | 'T3';
 export type DiseaseCode = 'P01' | 'P02' | 'P03' | 'P04' | 'P05';
 export type RuleType = 'RED_FLAG' | 'DIAGNOSIS' | 'TRIAGE' | 'DEFAULT';
 export type PremiseOperator = 'EQ' | 'NEQ' | 'GTE' | 'GT' | 'LTE' | 'LT';
+export type AnswerTypeCode = 'YES_NO' | 'FREQUENCY' | 'INTENSITY_3' | 'TEMPERATURE' | 'BRISTOL';
 export type UserRole = 'pasien' | 'dokter' | 'admin';
 export type DoctorVerificationStatus = 'PENDING' | 'VERIFIED' | 'REJECTED';
 export type KbStatus = 'DRAFT' | 'VALIDATED' | 'PUBLISHED' | 'ARCHIVED';
@@ -41,8 +42,10 @@ export interface EducationGuideDef {
 }
 
 export interface PathwayGate {
-  symptomCode: string;
-  minCf: number;
+  symptomCode?: string | null;
+  minCf?: number;
+  whenNegative?: boolean;
+  painLocations?: string[];
 }
 
 export interface PathwayStepDefinition {
@@ -77,6 +80,14 @@ export interface DiseaseInfo {
   references?: string[];
 }
 
+export interface SymptomOptionDef {
+  id: string;
+  label: string;
+  subtitle?: string | null;
+  cfUser: number;
+  isHighFever?: boolean;
+}
+
 export interface SymptomInfo {
   code: string;
   question: string;
@@ -86,6 +97,12 @@ export interface SymptomInfo {
   painRegion: string | null;
   relatedDiseases?: string[];
   complaintCategories: string[];
+  /** Field KB v2 data-driven (K5/K10/K13): tipe input, opsi CF_user, pertanyaan per jalur, filter demografi. */
+  answerType?: AnswerTypeCode | string;
+  promptHint?: string;
+  options?: SymptomOptionDef[];
+  questionsByPathway?: Record<string, string>;
+  femaleReproductiveOnly?: boolean;
 }
 
 export interface RulePremise {

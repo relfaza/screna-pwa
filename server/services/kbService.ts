@@ -10,18 +10,47 @@ import type {
   KbContributor,
   KbVersionDetail,
   KbVersionMeta,
+  PathwayUpdateRequest,
   RuleUpsertRequest,
   SymptomUpsertRequest,
   TriageUpdateRequest,
 } from '../../shared/api';
-import type { EducationGuideDef, KbStatus, KnowledgeBase, RegressionReport, RulePremise, UserProfile } from '../../shared/types';
+import type {
+  AnswerTypeCode,
+  EducationGuideDef,
+  KbStatus,
+  KnowledgeBase,
+  PathwayDefinition,
+  RegressionReport,
+  RulePremise,
+  SymptomOptionDef,
+  UserProfile,
+} from '../../shared/types';
+import {
+  ANSWER_TYPE_PRESETS,
+  MOBILE_DEFAULT_CF_PAKAR,
+  MOBILE_DEFAULT_PATHWAYS,
+  MOBILE_SUPPLEMENTAL_SYMPTOMS,
+  MOBILE_SYMPTOM_K5_DEFAULTS,
+} from '../../shared/mobileScreeningPreset';
+import { SUPPLEMENTAL_RED_FLAGS } from '../../shared/forwardChainingEngine';
 import { writeAuditLog } from '../lib/auth';
 import { badRequest, conflict, HttpError, notFound, toIso } from '../lib/http';
 
 const RULE_TYPES = ['RED_FLAG', 'DIAGNOSIS', 'TRIAGE', 'DEFAULT'] as const;
 const EDITABLE: KbStatus[] = ['DRAFT', 'VALIDATED'];
 const COMPLAINT_CATEGORIES = ['CHEST_EPIGASTRIC', 'DIARRHEA', 'CONSTIPATION', 'ABDOMINAL_PAIN'] as const;
-const PAIN_REGIONS = ['chest', 'epigastric', 'general_abdomen', 'lower_abdomen', 'umbilical_to_rlq', 'rlq'] as const;
+const ANSWER_TYPES: AnswerTypeCode[] = ['YES_NO', 'FREQUENCY', 'INTENSITY_3', 'TEMPERATURE', 'BRISTOL'];
+const PAIN_REGIONS = [
+  'chest',
+  'epigastric',
+  'general_abdomen',
+  'general',
+  'lower_abdomen',
+  'umbilical_to_rlq',
+  'rlq',
+  'lower_right',
+] as const;
 
 /** Teks wajib: dipangkas, tidak kosong, dan dibatasi panjangnya. */
 function text(value: unknown, field: string, max: number): string {
@@ -45,6 +74,7 @@ interface VersionRow {
   versi: number;
   status: KbStatus;
   catatan: string | null;
+  catatan_revisi_admin: string | null;
   uji_regresi_lulus: boolean;
   sensitivitas_red_flag: number | null;
   akurasi_triase: number | null;
@@ -58,7 +88,7 @@ interface VersionRow {
 }
 
 const VERSION_SELECT = `
-  SELECT v.versi, v.status, v.catatan, v.uji_regresi_lulus, v.sensitivitas_red_flag,
+  SELECT v.versi, v.status, v.catatan, v.catatan_revisi_admin, v.uji_regresi_lulus, v.sensitivitas_red_flag,
          v.akurasi_triase, v.laporan_regresi, v.created_at, v.updated_at,
          ub.nama AS dibuat_nama, uv.nama AS validator_nama, up.nama AS publisher_nama,
          (SELECT COUNT(*)::int FROM aturan a WHERE a.versi_kb = v.versi) AS jumlah_aturan
@@ -72,6 +102,7 @@ function toMeta(r: VersionRow): KbVersionMeta {
     versi: r.versi,
     status: r.status,
     catatan: r.catatan,
+    catatanRevisiAdmin: r.catatan_revisi_admin ?? null,
     dibuatOleh: r.dibuat_nama,
     divalidasiDokter: r.validator_nama,
     dipublikasikanOleh: r.publisher_nama,
@@ -138,12 +169,27 @@ export class KbService {
   }
 
   private async contributors(versi: number): Promise<KbContributor[]> {
-    const { rows } = await this.db.query<{ user_id: number; nama: string; terakhir_ubah: Date | string }>(
-      `SELECT k.user_id, u.nama, k.terakhir_ubah FROM kontributor_versi k
-       JOIN users u ON u.id = k.user_id WHERE k.versi_kb = $1 ORDER BY k.terakhir_ubah`,
+    const { rows } = await this.db.query<{
+      user_id: number;
+      nama: string;
+      spesialisasi: string | null;
+      instansi: string | null;
+      terakhir_ubah: Date | string;
+    }>(
+      `SELECT k.user_id, u.nama, pd.spesialisasi, pd.instansi, k.terakhir_ubah
+       FROM kontributor_versi k
+       JOIN users u ON u.id = k.user_id
+       LEFT JOIN profil_dokter pd ON pd.user_id = u.id
+       WHERE k.versi_kb = $1 ORDER BY k.terakhir_ubah`,
       [versi]
     );
-    return rows.map((r) => ({ userId: r.user_id, nama: r.nama, terakhirUbah: toIso(r.terakhir_ubah) }));
+    return rows.map((r) => ({
+      userId: r.user_id,
+      nama: r.nama,
+      spesialisasi: r.spesialisasi,
+      instansi: r.instansi,
+      terakhirUbah: toIso(r.terakhir_ubah),
+    }));
   }
 
   /** Catat pakar sebagai pengubah draf (dipakai aturan empat mata saat validasi). */
@@ -195,8 +241,10 @@ export class KbService {
         [versi, base]
       );
       await tx.query(
-        `INSERT INTO gejala_versi (versi_kb, kode, pertanyaan, label, penjelasan, is_red_flag, lokasi_nyeri, kategori_keluhan)
-         SELECT $1, kode, pertanyaan, label, penjelasan, is_red_flag, lokasi_nyeri, kategori_keluhan
+        `INSERT INTO gejala_versi (versi_kb, kode, pertanyaan, label, penjelasan, is_red_flag, lokasi_nyeri, kategori_keluhan,
+                                   tipe_jawaban, petunjuk_jawaban, opsi_jawaban, pertanyaan_per_jalur, khusus_perempuan_reproduktif)
+         SELECT $1, kode, pertanyaan, label, penjelasan, is_red_flag, lokasi_nyeri, kategori_keluhan,
+                tipe_jawaban, petunjuk_jawaban, opsi_jawaban, pertanyaan_per_jalur, khusus_perempuan_reproduktif
          FROM gejala_versi WHERE versi_kb = $2`,
         [versi, base]
       );
@@ -439,7 +487,7 @@ export class KbService {
     }
     await this.db.transaction(async (tx) => {
       await tx.query(
-        `UPDATE versi_kb SET status = 'VALIDATED', divalidasi_dokter_id = $2, updated_at = NOW() WHERE versi = $1`,
+        `UPDATE versi_kb SET status = 'VALIDATED', divalidasi_dokter_id = $2, catatan_revisi_admin = NULL, updated_at = NOW() WHERE versi = $1`,
         [versi, doctor.id]
       );
       await tx.query(
@@ -484,7 +532,7 @@ export class KbService {
     return this.getVersion(versi);
   }
 
-  /** Tambah gejala baru (kode Gxx) atau ubah gejala yang ada pada draf. */
+  /** Tambah gejala baru (kode Gxx) atau ubah gejala yang ada pada draf, termasuk tipe jawaban K5, opsi CF_user, dan pertanyaan per jalur. */
   async upsertSymptom(versi: number, actor: UserProfile, rawCode: string, input: SymptomUpsertRequest): Promise<KbVersionDetail> {
     const code = rawCode.trim().toUpperCase();
     if (!/^G\d{2,3}$/.test(code)) throw badRequest('Kode gejala harus berformat G diikuti 2-3 angka (mis. G21).');
@@ -505,6 +553,74 @@ export class KbService {
       const unknown = categories.find((c) => !(COMPLAINT_CATEGORIES as readonly string[]).includes(c));
       if (unknown) throw badRequest(`Kategori keluhan "${unknown}" tidak dikenal.`);
     }
+
+    // Validasi metode K5 (tipe jawaban & opsi CF_user): Red Flag wajib YES_NO deterministik tanpa CF.
+    let answerType: string | null = null;
+    let promptHint: string | null = null;
+    let optionsJson: string | null = null;
+    if (input.answerType !== undefined && input.answerType !== null && String(input.answerType).trim() !== '') {
+      const candidate = String(input.answerType).trim().toUpperCase() as AnswerTypeCode;
+      if (!ANSWER_TYPES.includes(candidate)) {
+        throw badRequest('Tipe jawaban harus YES_NO, FREQUENCY, INTENSITY_3, TEMPERATURE, atau BRISTOL.');
+      }
+      if (isRedFlag && candidate !== 'YES_NO') {
+        throw badRequest('Gejala tanda bahaya (Red Flag) wajib memakai tipe jawaban YES_NO biner, tidak boleh memakai skala CF.');
+      }
+      answerType = isRedFlag ? 'YES_NO' : candidate;
+    } else if (isRedFlag && input.options) {
+      answerType = 'YES_NO';
+    }
+
+    if (typeof input.promptHint === 'string' && input.promptHint.trim()) {
+      promptHint = input.promptHint.trim().slice(0, 240);
+    }
+
+    if (Array.isArray(input.options) && input.options.length > 0) {
+      if (isRedFlag) {
+        optionsJson = JSON.stringify(ANSWER_TYPE_PRESETS.YES_NO);
+      } else {
+        if (input.options.length < 2 || input.options.length > 10) {
+          throw badRequest('Opsi jawaban harus antara 2 hingga 10 pilihan.');
+        }
+        const cleaned: SymptomOptionDef[] = input.options.map((opt, idx) => {
+          const cf = Number(opt?.cfUser);
+          if (!Number.isFinite(cf) || cf < 0 || cf > 1) {
+            throw badRequest(`Opsi #${idx + 1}: bobot CF_user harus antara 0.0 dan 1.0.`);
+          }
+          const id = String(opt?.id || `${code.toLowerCase()}_${idx}`).trim().slice(0, 40);
+          return {
+            id,
+            label: text(opt?.label, `Opsi #${idx + 1}: label`, 120),
+            ...(opt?.subtitle?.trim() ? { subtitle: opt.subtitle.trim().slice(0, 200) } : {}),
+            cfUser: Math.round(cf * 100) / 100,
+            ...(opt?.isHighFever ? { isHighFever: true } : {}),
+          };
+        });
+        const hasNeg = cleaned.some((o) => o.cfUser < 0.2);
+        const hasPos = cleaned.some((o) => o.cfUser >= 0.2);
+        if (!hasNeg || !hasPos) {
+          throw badRequest('Opsi jawaban wajib memiliki minimal 1 pilihan negatif (CF < 0.2) dan 1 pilihan positif (CF >= 0.2).');
+        }
+        optionsJson = JSON.stringify(cleaned);
+      }
+    }
+
+    let questionsByPathwayJson: string | null = null;
+    if (input.questionsByPathway && typeof input.questionsByPathway === 'object') {
+      const cleanedMap: Record<string, string> = {};
+      for (const [k, v] of Object.entries(input.questionsByPathway)) {
+        const cat = k.trim().toUpperCase();
+        if ((COMPLAINT_CATEGORIES as readonly string[]).includes(cat) && typeof v === 'string' && v.trim()) {
+          cleanedMap[cat] = v.trim().slice(0, 300);
+        }
+      }
+      if (Object.keys(cleanedMap).length > 0) {
+        questionsByPathwayJson = JSON.stringify(cleanedMap);
+      }
+    }
+
+    const femaleOnly = input.femaleReproductiveOnly === true ? true : null;
+
     const existing = await this.db.query('SELECT 1 FROM gejala_versi WHERE versi_kb = $1 AND kode = $2', [versi, code]);
     const isNew = !existing.rows[0];
     return this.editContent(
@@ -514,19 +630,301 @@ export class KbService {
         aksi: isNew ? 'KB_TAMBAH_GEJALA' : 'KB_UBAH_GEJALA',
         entitas: 'gejala',
         kode: code,
-        detail: `${code} ${label}${isRedFlag ? ' (red flag)' : ''}`,
+        detail: `${code} ${label}${isRedFlag ? ' (red flag)' : ''}${answerType ? ` [${answerType}]` : ''}`,
       },
       async (tx) => {
         await tx.query(
-          `INSERT INTO gejala_versi (versi_kb, kode, pertanyaan, label, penjelasan, is_red_flag, lokasi_nyeri, kategori_keluhan)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
+          `INSERT INTO gejala_versi (versi_kb, kode, pertanyaan, label, penjelasan, is_red_flag, lokasi_nyeri, kategori_keluhan,
+                                     tipe_jawaban, petunjuk_jawaban, opsi_jawaban, pertanyaan_per_jalur, khusus_perempuan_reproduktif)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $11::jsonb, $12::jsonb, $13)
            ON CONFLICT (versi_kb, kode) DO UPDATE SET pertanyaan = EXCLUDED.pertanyaan, label = EXCLUDED.label,
              penjelasan = EXCLUDED.penjelasan, is_red_flag = EXCLUDED.is_red_flag,
-             lokasi_nyeri = EXCLUDED.lokasi_nyeri, kategori_keluhan = EXCLUDED.kategori_keluhan`,
-          [versi, code, question, label, explanation, isRedFlag, painRegion, JSON.stringify(categories)]
+             lokasi_nyeri = EXCLUDED.lokasi_nyeri, kategori_keluhan = EXCLUDED.kategori_keluhan,
+             tipe_jawaban = COALESCE(EXCLUDED.tipe_jawaban, gejala_versi.tipe_jawaban),
+             petunjuk_jawaban = EXCLUDED.petunjuk_jawaban,
+             opsi_jawaban = COALESCE(EXCLUDED.opsi_jawaban, gejala_versi.opsi_jawaban),
+             pertanyaan_per_jalur = EXCLUDED.pertanyaan_per_jalur,
+             khusus_perempuan_reproduktif = EXCLUDED.khusus_perempuan_reproduktif`,
+          [
+            versi,
+            code,
+            question,
+            label,
+            explanation,
+            isRedFlag,
+            painRegion,
+            JSON.stringify(categories),
+            answerType,
+            promptHint,
+            optionsJson,
+            questionsByPathwayJson,
+            femaleOnly,
+          ]
         );
       }
     );
+  }
+
+  /** Ubah urutan pertanyaan, gerbang adaptif (showIf), prioritas red flag, dan chip durasi F01 pada satu jalur keluhan (K10/K13). */
+  async updatePathway(
+    versi: number,
+    actor: UserProfile,
+    rawCode: string,
+    input: PathwayUpdateRequest
+  ): Promise<KbVersionDetail> {
+    const code = rawCode.trim().toUpperCase();
+    if (!(COMPLAINT_CATEGORIES as readonly string[]).includes(code)) {
+      throw badRequest(`Kode jalur keluhan "${code}" tidak dikenal.`);
+    }
+    const draft = await buildKnowledgeBaseFromPg(this.db, versi);
+    const symByCode = new Map(draft.symptoms.map((s) => [s.code, s]));
+
+    if (!Array.isArray(input.steps) || input.steps.length === 0) {
+      throw badRequest('Jalur pertanyaan wajib memiliki minimal 1 langkah gejala.');
+    }
+    if (input.steps.length > 25) {
+      throw badRequest('Jalur pertanyaan maksimal 25 langkah agar skrining tetap efisien.');
+    }
+
+    const validPainLocations = new Set(['EPIGASTRIC', 'UMBILICAL', 'RLQ', 'LLQ', 'DIFFUSE']);
+    const seenStepCodes = new Set<string>();
+    const cleanedSteps = input.steps.map((st, idx) => {
+      const symCode = String(st?.symptomCode ?? '').trim().toUpperCase();
+      const sym = symByCode.get(symCode);
+      if (!sym) throw badRequest(`Langkah #${idx + 1}: pertanyaan "${symCode}" belum terdaftar di versi ini.`);
+      if (sym.isRedFlag) {
+        throw badRequest(
+          `Langkah #${idx + 1}: tanda bahaya darurat wajib ditanyakan di tahap pertama dan tidak boleh dilewati oleh syarat jalur.`
+        );
+      }
+      if (seenStepCodes.has(symCode)) {
+        throw badRequest(`Langkah #${idx + 1}: pertanyaan duplikat dalam alur yang sama.`);
+      }
+      let showIf: import('../../shared/types').PathwayGate | null = null;
+      if (st.showIf) {
+        const rawGateCode = st.showIf.symptomCode ? String(st.showIf.symptomCode).trim().toUpperCase() : '';
+        const rawLocations = Array.isArray(st.showIf.painLocations)
+          ? [...new Set(st.showIf.painLocations.map((l) => String(l).trim().toUpperCase()).filter(Boolean))]
+          : [];
+        for (const loc of rawLocations) {
+          if (!validPainLocations.has(loc)) {
+            throw badRequest(`Langkah #${idx + 1}: lokasi nyeri "${loc}" tidak dikenal.`);
+          }
+        }
+        if (rawGateCode) {
+          if (!seenStepCodes.has(rawGateCode)) {
+            throw badRequest(
+              `Langkah #${idx + 1}: gejala pemicu syarat harus berada pada langkah sebelumnya.`
+            );
+          }
+          const minCf = Number(st.showIf.minCf ?? 0.2);
+          if (!Number.isFinite(minCf) || minCf < 0.2 || minCf > 1.0) {
+            throw badRequest(`Langkah #${idx + 1}: ambang keyakinan syarat harus antara 0.2 dan 1.0.`);
+          }
+          showIf = {
+            symptomCode: rawGateCode,
+            minCf: Math.round(minCf * 100) / 100,
+            ...(st.showIf.whenNegative === true ? { whenNegative: true } : {}),
+            ...(rawLocations.length > 0 ? { painLocations: rawLocations } : {}),
+          };
+        } else if (rawLocations.length > 0) {
+          showIf = { painLocations: rawLocations };
+        }
+      }
+      seenStepCodes.add(symCode);
+      return {
+        symptomCode: symCode,
+        showIf,
+        isCrossSafety: st.isCrossSafety === true,
+      };
+    });
+
+    const durationChips = Array.isArray(input.durationChips) && input.durationChips.length > 0
+      ? input.durationChips.slice(0, 6).map((c, idx) => {
+          const val = Number(c?.value);
+          if (!Number.isInteger(val) || val < 0 || val > 365) {
+            throw badRequest(`Chip durasi #${idx + 1}: nilai hari harus bilangan bulat 0-365.`);
+          }
+          return { label: text(c?.label, `Chip durasi #${idx + 1}: label`, 40), value: val };
+        })
+      : undefined;
+
+    if (durationChips && durationChips.length >= 2) {
+      for (let i = 1; i < durationChips.length; i++) {
+        if (durationChips[i].value <= durationChips[i - 1].value) {
+          throw badRequest('Nilai hari pada chip durasi jalur harus berurutan naik.');
+        }
+      }
+    }
+
+    const redFlagPriorityOrder = Array.isArray(input.redFlagPriorityOrder) && input.redFlagPriorityOrder.length > 0
+      ? [...new Set(input.redFlagPriorityOrder.map((c) => String(c).trim().toUpperCase()).filter((c) => /^G\d{2,3}$/.test(c)))]
+      : undefined;
+
+    const updatedPathway: PathwayDefinition = {
+      code,
+      label: input.label?.trim() || MOBILE_DEFAULT_PATHWAYS.find((p) => p.code === code)?.label || code,
+      ...(redFlagPriorityOrder ? { redFlagPriorityOrder } : {}),
+      ...(durationChips ? { durationChips } : {}),
+      ...(Array.isArray(input.riskItemCodes) && input.riskItemCodes.length > 0 ? { riskItemCodes: input.riskItemCodes } : {}),
+      steps: cleanedSteps,
+    };
+
+    return this.editContent(
+      versi,
+      actor,
+      {
+        aksi: 'KB_UBAH_JALUR',
+        entitas: 'jalur_skrining',
+        kode: code,
+        detail: `Jalur ${code} diperbarui (${cleanedSteps.length} langkah pertanyaan)`,
+      },
+      async (tx) => {
+        const cur = await tx.query<{ jalur_skrining: PathwayDefinition[] | null }>(
+          'SELECT jalur_skrining FROM versi_kb WHERE versi = $1',
+          [versi]
+        );
+        const existingList: PathwayDefinition[] = Array.isArray(cur.rows[0]?.jalur_skrining) && cur.rows[0].jalur_skrining.length > 0
+          ? [...cur.rows[0].jalur_skrining]
+          : MOBILE_DEFAULT_PATHWAYS.map((p) => ({ ...p }));
+        const idx = existingList.findIndex((p) => p.code === code);
+        if (idx >= 0) existingList[idx] = updatedPathway;
+        else existingList.push(updatedPathway);
+        await tx.query('UPDATE versi_kb SET jalur_skrining = $2::jsonb WHERE versi = $1', [
+          versi,
+          JSON.stringify(existingList),
+        ]);
+      }
+    );
+  }
+
+  /**
+   * Sinkronisasi 1-klik preset pertanyaan Mobile K5/K10/K13 ke draf KB:
+   * melengkapi G21-G23 + aturan R02b-R02d, tipe jawaban K5 & opsi CF_user untuk G01-G23,
+   * 4 jalur adaptif beserta gerbangnya, dan bobot CF_pakar R03-R12.
+   */
+  async syncMobilePreset(versi: number, actor: UserProfile): Promise<KbVersionDetail> {
+    return this.editContent(
+      versi,
+      actor,
+      {
+        aksi: 'KB_SINKRON_PRESET_MOBILE',
+        entitas: 'versi_kb',
+        kode: `v${versi}`,
+        detail: 'Sinkronisasi preset lengkap pertanyaan Mobile K5/K13 (G01-G23, 4 jalur adaptif, bobot CF)',
+      },
+      async (tx) => {
+        // 1. Pastikan G21, G22, G23 terdaftar di gejala_versi + aturan RED_FLAG R02b, R02c, R02d.
+        for (const sup of MOBILE_SUPPLEMENTAL_SYMPTOMS) {
+          await tx.query(
+            `INSERT INTO gejala_versi (versi_kb, kode, pertanyaan, label, penjelasan, is_red_flag, lokasi_nyeri, kategori_keluhan,
+                                       tipe_jawaban, opsi_jawaban, khusus_perempuan_reproduktif)
+             VALUES ($1, $2, $3, $4, $5, TRUE, $6, $7::jsonb, 'YES_NO', $8::jsonb, $9)
+             ON CONFLICT (versi_kb, kode) DO NOTHING`,
+            [
+              versi,
+              sup.code,
+              sup.question,
+              sup.label,
+              sup.explanation,
+              sup.painRegion,
+              JSON.stringify(sup.complaintCategories),
+              JSON.stringify(sup.options ?? ANSWER_TYPE_PRESETS.YES_NO),
+              sup.femaleReproductiveOnly === true ? true : null,
+            ]
+          );
+          const rfMeta = SUPPLEMENTAL_RED_FLAGS[sup.code];
+          if (rfMeta) {
+            const existsRule = await tx.query<{ id: number }>(
+              'SELECT id FROM aturan WHERE versi_kb = $1 AND kode = $2',
+              [versi, rfMeta.ruleCode]
+            );
+            if (!existsRule.rows[0]) {
+              const ins = await tx.query<{ id: number }>(
+                `INSERT INTO aturan (versi_kb, kode, jenis, prioritas, ekspresi, konklusi, label_konklusi, penjelasan, status_validasi, diusulkan_oleh)
+                 VALUES ($1, $2, 'RED_FLAG', 1, $3, 'T1', $4, $5, 'DRAFT', $6)
+                 RETURNING id`,
+                [versi, rfMeta.ruleCode, rfMeta.code, rfMeta.conclusionLabel, rfMeta.explanation, actor.id]
+              );
+              await tx.query(
+                `INSERT INTO detail_aturan (aturan_id, clause_group, kode_fakta, operator, nilai)
+                 VALUES ($1, 1, $2, 'EQ', 'true')`,
+                [ins.rows[0].id, rfMeta.code]
+              );
+            }
+          }
+        }
+
+        // 2. Lengkapi tipe jawaban K5, opsi CF_user, dan pertanyaan kontekstual per jalur untuk G01-G23.
+        for (const [symCode, preset] of Object.entries(MOBILE_SYMPTOM_K5_DEFAULTS)) {
+          await tx.query(
+            `UPDATE gejala_versi
+             SET tipe_jawaban = COALESCE(tipe_jawaban, $3),
+                 petunjuk_jawaban = COALESCE(petunjuk_jawaban, $4),
+                 opsi_jawaban = COALESCE(opsi_jawaban, $5::jsonb),
+                 pertanyaan_per_jalur = COALESCE(pertanyaan_per_jalur, $6::jsonb),
+                 khusus_perempuan_reproduktif = COALESCE(khusus_perempuan_reproduktif, $7)
+             WHERE versi_kb = $1 AND kode = $2`,
+            [
+              versi,
+              symCode,
+              preset.answerType,
+              preset.promptHint ?? null,
+              JSON.stringify(preset.options),
+              preset.questionsByPathway ? JSON.stringify(preset.questionsByPathway) : null,
+              preset.femaleReproductiveOnly === true ? true : null,
+            ]
+          );
+        }
+
+        // 3. Lengkapi 4 jalur skrining adaptif K13 bila belum diisi di draf.
+        await tx.query(
+          `UPDATE versi_kb
+           SET jalur_skrining = COALESCE(jalur_skrining, $2::jsonb)
+           WHERE versi = $1`,
+          [versi, JSON.stringify(MOBILE_DEFAULT_PATHWAYS)]
+        );
+
+        // 4. Lengkapi bobot CF_pakar K4 pada aturan DIAGNOSIS (R03-R12) bila masih kosong.
+        for (const [ruleCode, cfVal] of Object.entries(MOBILE_DEFAULT_CF_PAKAR)) {
+          await tx.query(
+            `UPDATE aturan SET cf_pakar = COALESCE(cf_pakar, $3)
+             WHERE versi_kb = $1 AND kode = $2 AND jenis = 'DIAGNOSIS'`,
+            [versi, ruleCode, cfVal]
+          );
+        }
+      }
+    );
+  }
+
+  /** Admin meminta revisi atas versi VALIDATED/DRAFT dengan alasan jelas -> kembali ke DRAFT untuk diperbaiki Pakar. */
+  async requestRevision(versi: number, admin: UserProfile, rawAlasan: string): Promise<KbVersionMeta> {
+    const row = await this.getVersionRow(versi);
+    if (row.status !== 'VALIDATED' && row.status !== 'DRAFT') {
+      throw conflict(`Hanya versi VALIDATED atau DRAFT yang dapat dikembalikan untuk revisi (status saat ini ${row.status}).`);
+    }
+    const alasan = text(rawAlasan, 'Catatan revisi Admin', 600);
+    await this.db.transaction(async (tx) => {
+      await tx.query(
+        `UPDATE versi_kb
+         SET status = 'DRAFT', divalidasi_dokter_id = NULL, catatan_revisi_admin = $2, updated_at = NOW()
+         WHERE versi = $1`,
+        [versi, alasan]
+      );
+      await tx.query(
+        `UPDATE aturan SET status_validasi = 'DRAFT', divalidasi_oleh = NULL WHERE versi_kb = $1`,
+        [versi]
+      );
+      await writeAuditLog(tx, {
+        userId: admin.id,
+        peran: admin.peran,
+        aksi: 'KB_MINTA_REVISI',
+        entitas: 'versi_kb',
+        entitasId: versi,
+        detail: `Admin meminta revisi v${versi}: ${alasan}`,
+      });
+    });
+    return toMeta(await this.getVersionRow(versi));
   }
 
   /** Ubah deskripsi, gejala terkait, dan edukasi penyakit pada draf. */
@@ -834,7 +1232,7 @@ export class KbService {
     await this.db.transaction(async (tx) => {
       await tx.query(`UPDATE versi_kb SET status = 'ARCHIVED', updated_at = NOW() WHERE status = 'PUBLISHED'`);
       await tx.query(
-        `UPDATE versi_kb SET status = 'PUBLISHED', published_by = $2, updated_at = NOW() WHERE versi = $1`,
+        `UPDATE versi_kb SET status = 'PUBLISHED', published_by = $2, catatan_revisi_admin = NULL, updated_at = NOW() WHERE versi = $1`,
         [versi, admin.id]
       );
       await this.syncRegistry(tx, versi);

@@ -319,11 +319,17 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_sesi_user_client_uuid
   ON sesi_skrining(user_id, client_uuid)
   WHERE client_uuid IS NOT NULL;
 
--- Ekstensi KB v2 data-driven (K4/K10/K13: CF pakar, panduan edukasi praktis, jalur skrining, edukasi penyakit kaya)
+-- Ekstensi KB v2 data-driven (K4/K5/K10/K13: CF pakar, panduan edukasi praktis, jalur skrining, tipe jawaban, opsi CF_user)
 ALTER TABLE versi_kb ADD COLUMN IF NOT EXISTS panduan_edukasi JSONB;
 ALTER TABLE versi_kb ADD COLUMN IF NOT EXISTS jalur_skrining JSONB;
+ALTER TABLE versi_kb ADD COLUMN IF NOT EXISTS catatan_revisi_admin TEXT;
 ALTER TABLE aturan ADD COLUMN IF NOT EXISTS cf_pakar REAL;
 ALTER TABLE penyakit_versi ADD COLUMN IF NOT EXISTS edukasi_lanjutan JSONB;
+ALTER TABLE gejala_versi ADD COLUMN IF NOT EXISTS tipe_jawaban TEXT;
+ALTER TABLE gejala_versi ADD COLUMN IF NOT EXISTS petunjuk_jawaban TEXT;
+ALTER TABLE gejala_versi ADD COLUMN IF NOT EXISTS opsi_jawaban JSONB;
+ALTER TABLE gejala_versi ADD COLUMN IF NOT EXISTS pertanyaan_per_jalur JSONB;
+ALTER TABLE gejala_versi ADD COLUMN IF NOT EXISTS khusus_perempuan_reproduktif BOOLEAN;
 
 CREATE TABLE IF NOT EXISTS notifikasi (
   id SERIAL PRIMARY KEY,

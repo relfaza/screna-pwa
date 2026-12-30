@@ -224,6 +224,7 @@ export interface KbVersionMeta {
   versi: number;
   status: KbStatus;
   catatan: string | null;
+  catatanRevisiAdmin?: string | null;
   dibuatOleh: string | null;
   divalidasiDokter: string | null;
   dipublikasikanOleh: string | null;
@@ -238,6 +239,8 @@ export interface KbVersionMeta {
 export interface KbContributor {
   userId: number;
   nama: string;
+  spesialisasi?: string | null;
+  instansi?: string | null;
   terakhirUbah: string;
 }
 
@@ -256,7 +259,7 @@ export interface KbVersionDetail {
   lastRegression: RegressionReport | null;
 }
 
-/** Tambah/ubah gejala pada draf. Gejala red flag wajib berkategori RED_FLAG saja. */
+/** Tambah/ubah gejala pada draf. Gejala red flag wajib berkategori RED_FLAG saja & selalu YES_NO. */
 export interface SymptomUpsertRequest {
   question: string;
   label: string;
@@ -264,7 +267,15 @@ export interface SymptomUpsertRequest {
   isRedFlag: boolean;
   painRegion: string | null;
   complaintCategories: string[];
+  answerType?: string | null;
+  promptHint?: string | null;
+  options?: import('./types').SymptomOptionDef[] | null;
+  questionsByPathway?: Record<string, string> | null;
+  femaleReproductiveOnly?: boolean | null;
 }
+
+/** Ubah konfigurasi jalur pertanyaan, gerbang adaptif (showIf), urutan red flag, dan chip durasi F01. */
+export type PathwayUpdateRequest = Omit<import('./types').PathwayDefinition, 'code'>;
 
 /** Ubah deskripsi & edukasi penyakit pada draf (kode penyakit tetap). */
 export interface DiseaseUpdateRequest {
