@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { ShareOptions } from '../../../shared/api';
+  import { cleanTechnicalCodes, triggerHumanLabel } from '../../../shared/clinicalLabels';
   import { errorMessage } from '../../lib/api';
   import { formatAuditWibTime } from '../../lib/adminAuditLog';
   import {
@@ -258,10 +259,10 @@
 
             {#if detail.metadataKlinis?.triggers && detail.metadataKlinis.triggers.length > 0}
               <div class="triggers-wrap">
-                <span class="fact-label">Faktor Pemicu (3 Hari Terakhir)</span>
+                <span class="fact-label">Faktor Pemicu yang Dilaporkan</span>
                 <div class="trigger-chips">
                   {#each detail.metadataKlinis.triggers as trig (trig)}
-                    <span class="trigger-chip">{trig}</span>
+                    <span class="trigger-chip">{triggerHumanLabel(trig)}</span>
                   {/each}
                 </div>
               </div>
@@ -272,23 +273,23 @@
         <div class="col-stack">
           <article class={`triage-card ${detail.kodeTriase.toLowerCase()}`}>
             <div class="triage-copy">
-              <span class="triage-kicker">Hasil Triase Deterministik</span>
-              <h3>{detail.kodeTriase} &bull; {detail.labelTriase}</h3>
+              <span class="triage-kicker">Rekomendasi Penanganan</span>
+              <h3>{detail.labelTriase}</h3>
               <p class="suspected-line">
                 Dugaan utama: <strong>{detail.dugaanUtama}</strong>
                 {#if detail.cfDugaanAkhir !== null}
-                  <span class="cf-pill">Keyakinan CF {Math.round(detail.cfDugaanAkhir * 100)}%</span>
+                  <span class="cf-pill">Tingkat keyakinan {Math.round(detail.cfDugaanAkhir * 100)}%</span>
                 {/if}
               </p>
               {#if detail.metadataKlinis?.skippedAfterRedFlag}
-                <p class="skip-note">Pasien melewati sisa pertanyaan setelah tanda bahaya terdeteksi (K6).</p>
+                <p class="skip-note">Pasien memilih melewati sisa pertanyaan setelah tanda bahaya terdeteksi.</p>
               {/if}
               {#if detail.metadataKlinis?.suspectedCf && detail.metadataKlinis.suspectedCf.length > 0}
                 <div class="cf-list">
                   {#each detail.metadataKlinis.suspectedCf as item (item.code)}
                     {@const pct = Math.round(item.cf * 100)}
                     <div class="cf-row">
-                      <span>{item.name} ({item.code})</span>
+                      <span>{item.name}</span>
                       <div class="cf-track"><div class="cf-fill" style={`width: ${pct}%`}></div></div>
                       <strong>{pct}%</strong>
                     </div>
@@ -305,23 +306,22 @@
               aria-expanded={explainOpen}
               onclick={() => (explainOpen = !explainOpen)}
             >
-              <span class="acc-title">Mengapa hasil ini? (Jejak Aturan)</span>
+              <span class="acc-title">Alasan Penentuan Hasil</span>
               <span class="acc-chevron" class:open={explainOpen} aria-hidden="true"></span>
             </button>
 
             {#if explainOpen}
               <div class="accordion-body">
                 {#if detail.jejakAturan.length === 0}
-                  <p class="muted-note">Jejak inferensi rinci tidak disertakan pada opsi berbagi ringkasan.</p>
+                  <p class="muted-note">Penjelasan rinci tidak disertakan sesuai pilihan privasi pasien.</p>
                 {:else}
                   <ul class="rule-list">
                     {#each detail.jejakAturan as rule (rule.kode)}
                       <li class="rule-item">
                         <div class="rule-head">
-                          <span class="rule-code">{rule.kode}</span>
-                          <strong class="rule-title">{rule.judul}</strong>
+                          <strong class="rule-title">{cleanTechnicalCodes(rule.judul)}</strong>
                         </div>
-                        <p class="rule-reason">{rule.alasan}</p>
+                        <p class="rule-reason">{cleanTechnicalCodes(rule.alasan)}</p>
                       </li>
                     {/each}
                   </ul>

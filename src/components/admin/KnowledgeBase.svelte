@@ -3,6 +3,7 @@
   import type { KbVersionDetail, KbVersionMeta } from '../../../shared/api';
   import type { RegressionReport, RuleType } from '../../../shared/types';
   import { formatExpression } from '../../../shared/expression';
+  import { MOBILE_DEFAULT_PATHWAYS, SCREENING_CATEGORIES } from '../../../shared/mobileScreeningPreset';
   import { api, errorMessage } from '../../lib/api';
   import { formatWibTimestamp } from '../../lib/adminOverview';
 
@@ -15,6 +16,7 @@
 
   let versions = $state<KbVersionMeta[]>([]);
   let inspectedDetail = $state<KbVersionDetail | null>(null);
+  let inspectTab = $state<'pertanyaan' | 'aturan'>('pertanyaan');
   let ruleFilter = $state<'ALL' | RuleType>('ALL');
   let loading = $state(true);
   let error = $state<string | null>(null);
@@ -24,6 +26,9 @@
   let lastRegression = $state<{ versi: number; report: RegressionReport } | null>(null);
   let publishTarget = $state<KbVersionMeta | null>(null);
   let publishBusy = $state(false);
+  let reviseTarget = $state<KbVersionMeta | null>(null);
+  let reviseReason = $state('');
+  let reviseBusy = $state(false);
 
   const publishedVersion = $derived(versions.find((v) => v.status === 'PUBLISHED') ?? null);
   const openVersion = $derived(versions.find((v) => v.status === 'DRAFT' || v.status === 'VALIDATED') ?? null);
@@ -135,6 +140,32 @@
       publishTarget = null;
     } finally {
       publishBusy = false;
+    }
+  }
+
+  async function confirmRevise(e: SubmitEvent) {
+    e.preventDefault();
+    if (!reviseTarget || reviseBusy) return;
+    const alasan = reviseReason.trim();
+    if (alasan.length < 5) {
+      error = 'Tuliskan catatan revisi minimal 5 karakter agar Ahli Pakar tahu bagian yang perlu diperbaiki.';
+      return;
+    }
+    reviseBusy = true;
+    error = null;
+    notice = null;
+    const target = reviseTarget;
+    try {
+      await api.post(`/api/kb-admin/versions/${target.versi}/reject`, { alasan });
+      reviseTarget = null;
+      reviseReason = '';
+      notice = `KB v${target.versi} dikembalikan ke status Draf dengan catatan revisi untuk Ahli Pakar.`;
+      await loadVersions();
+      onDataChanged?.();
+    } catch (err) {
+      error = errorMessage(err);
+    } finally {
+      reviseBusy = false;
     }
   }
 </script>
@@ -272,7 +303,7 @@
 
           <div class="card-actions">
             <button type="button" class="btn-outline" onclick={() => inspectVersionRules(v.versi)}>
-              Aturan IF-THEN
+              Tinjau Isi &amp; IF-THEN
             </button>
             <a class="btn-outline" href="#/kb/{v.versi}">Lihat Detail</a>
             {#if v.status === 'DRAFT' || v.status === 'VALIDATED'}
@@ -283,6 +314,17 @@
                 onclick={() => handleRunRegression(v)}
               >
                 {busyVersion === v.versi ? 'Menguji...' : 'Uji Regresi'}
+              </button>
+              <button
+                type="button"
+                class="btn-outline warn-btn"
+                disabled={busyVersion === v.versi}
+                onclick={() => {
+                  reviseTarget = v;
+                  reviseReason = v.catatanRevisiAdmin ?? '';
+                }}
+              >
+                Minta Revisi
               </button>
               <button
                 type="button"
@@ -306,11 +348,96 @@
     <div class="rules-preview-card">
       <div class="rules-preview-head">
         <div>
-          <h3>Aturan Produksi IF-THEN (KB v{inspectedDetail.meta.versi} &bull; {inspectedDetail.meta.status})</h3>
+          <h3>Tinjauan Klinis KB v{inspectedDetail.meta.versi} &bull; {inspectedDetail.meta.status}</h3>
           <p class="rules-preview-sub">
-            Inspeksi hanya-baca untuk Admin. Penyuntingan aturan IF-THEN dilakukan oleh Ahli Pakar pada draf (K9).
+            Pakar Penyusun:
+            <strong>
+              {inspectedDetail.kontributor.length > 0
+                ? inspectedDetail.kontributor
+                    .map((k) => `${k.nama}${k.spesialisasi ? ` (${k.spesialisasi})` : ''}`)
+                    .join(', ')
+                : inspectedDetail.meta.dibuatOleh ?? 'Seed awal'}
+            </strong>
+            &bull; Validator Empat Mata:
+            <strong>{inspectedDetail.meta.divalidasiDokter ?? 'Belum divalidasi'}</strong>
           </p>
         </div>
+
+        <div class="inspect-tabs" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            class="rule-chip"
+            class:active={inspectTab === 'pertanyaan'}
+            aria-selected={inspectTab === 'pertanyaan'}
+            onclick={() => (inspectTab = 'pertanyaan')}
+          >
+            Pertanyaan &amp; Jalur ({inspectedDetail.symptoms.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="rule-chip"
+            class:active={inspectTab === 'aturan'}
+            aria-selected={inspectTab === 'aturan'}
+            onclick={() => (inspectTab = 'aturan')}
+          >
+            Aturan IF-THEN ({inspectedDetail.rules.length})
+          </button>
+        </div>
+      </div>
+
+      {#if inspectedDetail.meta.catatanRevisiAdmin}
+        <div class="revise-note-box">
+          <strong>Catatan Revisi Admin sebelumnya:</strong> {inspectedDetail.meta.catatanRevisiAdmin}
+        </div>
+      {/if}
+
+      {#if inspectTab === 'pertanyaan'}
+        <div class="admin-cat-groups">
+          {#each SCREENING_CATEGORIES as cat (cat.code)}
+            {@const pw = (inspectedDetail.pathways ?? MOBILE_DEFAULT_PATHWAYS).find((p) => p.code === cat.code)}
+            {@const catSymptoms =
+              cat.code === 'RED_FLAG'
+                ? inspectedDetail.symptoms.filter((s) => s.isRedFlag)
+                : inspectedDetail.symptoms.filter(
+                    (s) =>
+                      !s.isRedFlag &&
+                      (s.complaintCategories.includes(cat.code) ||
+                        pw?.steps?.some((st) => st.symptomCode === s.code))
+                  )}
+            <div class="admin-cat-block" class:rf={cat.code === 'RED_FLAG'}>
+              <div class="admin-cat-head">
+                <strong>{cat.shortName}</strong>
+                <span>{catSymptoms.length} pertanyaan &bull; {cat.methodBadge}</span>
+              </div>
+              <div class="admin-q-grid">
+                {#each catSymptoms as s (s.code)}
+                  {@const step = pw?.steps?.find((st) => st.symptomCode === s.code)}
+                  <div class="admin-q-card">
+                    <div class="ifthen-top">
+                      <span class="ifthen-code">{s.code}</span>
+                      <span class="ifthen-type">{s.isRedFlag ? 'YES_NO (Red Flag)' : s.answerType ?? 'YES_NO'}</span>
+                      {#if step?.showIf}
+                        <span class="ifthen-cf">Gerbang: {step.showIf.symptomCode} &gt;= {step.showIf.minCf}</span>
+                      {/if}
+                    </div>
+                    <strong class="admin-q-label">{s.label}</strong>
+                    <p class="admin-q-text">{s.questionsByPathway?.[cat.code] ?? s.question}</p>
+                    {#if s.options && s.options.length > 0}
+                      <div class="admin-opt-pills">
+                        {#each s.options as o (o.id)}
+                          <span class="opt-pill">{o.label} (CF {o.cfUser})</span>
+                        {/each}
+                      </div>
+                    {/if}
+                  </div>
+                {/each}
+              </div>
+            </div>
+          {/each}
+        </div>
+      {:else}
         <div class="rule-filter-row">
           {#each ['ALL', 'RED_FLAG', 'DIAGNOSIS', 'TRIAGE', 'DEFAULT'] as t (t)}
             <button
@@ -323,33 +450,82 @@
             </button>
           {/each}
         </div>
-      </div>
 
-      <div class="ifthen-grid">
-        {#each filteredRules as r (r.code)}
-          <div class="ifthen-item" class:rf={r.type === 'RED_FLAG'}>
-            <div class="ifthen-top">
-              <span class="ifthen-code">{r.code}</span>
-              <span class="ifthen-type">{r.type} &bull; P{r.priority}</span>
-              {#if r.cfPakar !== undefined && r.cfPakar !== null}
-                <span class="ifthen-cf">CF {r.cfPakar}</span>
-              {/if}
+        <div class="ifthen-grid">
+          {#each filteredRules as r (r.code)}
+            <div class="ifthen-item" class:rf={r.type === 'RED_FLAG'}>
+              <div class="ifthen-top">
+                <span class="ifthen-code">{r.code}</span>
+                <span class="ifthen-type">{r.type} &bull; P{r.priority}</span>
+                {#if r.cfPakar !== undefined && r.cfPakar !== null}
+                  <span class="ifthen-cf">CF {r.cfPakar}</span>
+                {/if}
+              </div>
+              <div class="ifthen-line">
+                <span class="tag-if">IF</span>
+                <code>{formatExpression(r.premises)}</code>
+              </div>
+              <div class="ifthen-line">
+                <span class="tag-then">THEN</span>
+                <strong>{r.conclusion}</strong>
+                <span class="ifthen-label">{r.conclusionLabel}</span>
+              </div>
             </div>
-            <div class="ifthen-line">
-              <span class="tag-if">IF</span>
-              <code>{formatExpression(r.premises)}</code>
-            </div>
-            <div class="ifthen-line">
-              <span class="tag-then">THEN</span>
-              <strong>{r.conclusion}</strong>
-              <span class="ifthen-label">{r.conclusionLabel}</span>
-            </div>
-          </div>
-        {/each}
-      </div>
+          {/each}
+        </div>
+      {/if}
     </div>
   {/if}
 </section>
+
+{#if reviseTarget}
+  <div
+    class="modal-overlay"
+    role="presentation"
+    onclick={(e) => {
+      if (e.target === e.currentTarget && !reviseBusy) reviseTarget = null;
+    }}
+  >
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="revise-modal-title">
+      <form class="revise-form" onsubmit={confirmRevise}>
+        <div class="modal-head">
+          <h3 id="revise-modal-title">Minta Revisi KB v{reviseTarget.versi}</h3>
+          <button
+            type="button"
+            class="modal-x"
+            aria-label="Tutup dialog"
+            disabled={reviseBusy}
+            onclick={() => (reviseTarget = null)}
+          >
+            &times;
+          </button>
+        </div>
+
+        <p class="modal-desc">
+          Versi v{reviseTarget.versi} akan dikembalikan ke status <strong>DRAFT</strong> agar Ahli Pakar dapat memperbaiki
+          pertanyaan, tipe jawaban, atau aturan IF-THEN sebelum divalidasi ulang.
+        </p>
+
+        <textarea
+          rows="3"
+          class="revise-textarea"
+          placeholder="Tuliskan catatan pemeriksaan Admin (mis. perjelas bahasa awam pada pertanyaan G24)..."
+          bind:value={reviseReason}
+          disabled={reviseBusy}
+        ></textarea>
+
+        <div class="modal-actions">
+          <button type="button" class="btn-cancel" disabled={reviseBusy} onclick={() => (reviseTarget = null)}>
+            Batal
+          </button>
+          <button type="submit" class="btn-publish" disabled={reviseBusy}>
+            {reviseBusy ? 'Mengirim...' : 'Kembalikan ke Pakar'}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+{/if}
 
 {#if publishTarget}
   <div
@@ -911,6 +1087,118 @@
   .tag-then {
     background: var(--t3-latar);
     color: var(--t3-teks);
+  }
+
+  .inspect-tabs {
+    display: flex;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+  }
+
+  .warn-btn {
+    border-color: var(--t2-garis);
+    color: var(--t2-teks);
+  }
+
+  .revise-note-box {
+    background: var(--t2-latar);
+    border: 1px solid var(--t2-garis);
+    color: var(--t2-teks);
+    border-radius: 12px;
+    padding: 0.65rem 0.9rem;
+    font-size: 0.81rem;
+  }
+
+  .admin-cat-groups {
+    display: flex;
+    flex-direction: column;
+    gap: 0.95rem;
+  }
+
+  .admin-cat-block {
+    border: 1px solid var(--screna-border);
+    border-radius: 16px;
+    padding: 0.9rem 1rem;
+    background: var(--screna-surface-2);
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+  }
+
+  .admin-cat-block.rf {
+    border-color: var(--t1-garis);
+  }
+
+  .admin-cat-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    font-size: 0.84rem;
+  }
+
+  .admin-cat-head span {
+    font-size: 0.75rem;
+    color: var(--screna-text-secondary);
+  }
+
+  .admin-q-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 0.6rem;
+  }
+
+  .admin-q-card {
+    background: var(--screna-surface);
+    border: 1px solid var(--screna-border);
+    border-radius: 12px;
+    padding: 0.72rem 0.82rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+  }
+
+  .admin-q-label {
+    font-size: 0.82rem;
+    line-height: 1.3;
+  }
+
+  .admin-q-text {
+    margin: 0;
+    font-size: 0.78rem;
+    line-height: 1.4;
+    color: var(--screna-text-secondary);
+  }
+
+  .admin-opt-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    margin-top: 0.2rem;
+  }
+
+  .opt-pill {
+    font-size: 0.69rem;
+    font-weight: 600;
+    padding: 0.12rem 0.45rem;
+    border-radius: 999px;
+    background: var(--screna-surface-2);
+    border: 1px solid var(--screna-border);
+    color: var(--screna-text-secondary);
+  }
+
+  .revise-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+  }
+
+  .revise-textarea {
+    width: 100%;
+    border-radius: 12px;
+    padding: 0.65rem 0.8rem;
+    font: 500 0.85rem/1.45 var(--screna-font);
   }
 
   @media (max-width: 720px) {

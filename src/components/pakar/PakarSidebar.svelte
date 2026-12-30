@@ -2,12 +2,13 @@
   import type { UserProfile } from '../../../shared/types';
   import BrandLogo from '../BrandLogo.svelte';
 
-  export type PakarSection = 'ringkasan' | 'detail' | 'konten';
+  export type PakarSection = 'ringkasan' | 'detail' | 'playground';
 
   interface Props {
     active: PakarSection;
     user: UserProfile | null;
     hasSelectedSummary?: boolean;
+    hasOpenDraft?: boolean;
     baruCount?: number;
     t1BaruCount?: number;
     loggingOut?: boolean;
@@ -21,6 +22,7 @@
     active,
     user,
     hasSelectedSummary = false,
+    hasOpenDraft = false,
     baruCount = 0,
     t1BaruCount = 0,
     loggingOut = false,
@@ -31,9 +33,9 @@
   }: Props = $props();
 
   const items: Array<{ id: PakarSection; label: string }> = [
-    { id: 'ringkasan', label: 'Ringkasan Masuk' },
+    { id: 'ringkasan', label: 'Ringkasan Pasien' },
     { id: 'detail', label: 'Detail Skrining' },
-    { id: 'konten', label: 'Basis Pengetahuan' },
+    { id: 'playground', label: 'Playground Skrining' },
   ];
 
   function handleSelect(id: PakarSection) {
@@ -102,22 +104,25 @@
             {:else}
               <svg viewBox="0 0 24 24" fill="none">
                 <path
-                  d="M15.75 5.25L18.75 8.25M5.25 18.75L9.25 17.85L18.6 8.5C19.15 7.95 19.15 7.05 18.6 6.5L17.5 5.4C16.95 4.85 16.05 4.85 15.5 5.4L6.15 14.75L5.25 18.75Z"
+                  d="M4.5 6.5H19.5M4.5 12H14.5M4.5 17.5H11.5"
                   stroke="currentColor"
                   stroke-width="1.8"
                   stroke-linecap="round"
-                  stroke-linejoin="round"
                 />
+                <circle cx="17.5" cy="15.5" r="3.2" stroke="currentColor" stroke-width="1.8" />
+                <path d="M17.5 14.1V15.5L18.5 16.3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
               </svg>
             {/if}
           </span>
           <span class="nav-label">{item.label}</span>
           {#if item.id === 'ringkasan' && baruCount > 0}
-            <span class="nav-badge" class:urgent={t1BaruCount > 0} title={t1BaruCount > 0 ? `${t1BaruCount} kasus T1 belum ditinjau` : `${baruCount} ringkasan baru`}>
+            <span class="nav-badge" class:urgent={t1BaruCount > 0} title={t1BaruCount > 0 ? `${t1BaruCount} kasus gawat darurat belum ditinjau` : `${baruCount} ringkasan baru`}>
               {baruCount}
             </span>
           {:else if item.id === 'detail' && hasSelectedSummary}
             <span class="nav-dot" title="Ringkasan terpilih"></span>
+          {:else if item.id === 'playground' && hasOpenDraft}
+            <span class="nav-dot" title="Ada draf terbuka"></span>
           {/if}
         </button>
       {/each}

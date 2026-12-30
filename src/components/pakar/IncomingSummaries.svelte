@@ -176,8 +176,8 @@
 <section class="summaries-section" aria-labelledby="summaries-heading">
   <div class="section-top">
     <div class="section-copy">
-      <h2 id="summaries-heading">Ringkasan Skrining Pasien (Live Android)</h2>
-      <p>Daftar kiriman hasil skrining dari aplikasi Android pasien. Pilih baris atau masukkan kode berbagi pasien.</p>
+      <h2 id="summaries-heading">Ringkasan Skrining Pasien</h2>
+      <p>Daftar kiriman hasil skrining dari aplikasi pasien. Pilih baris atau masukkan kode berbagi saat konsultasi.</p>
     </div>
 
     <div class="section-controls">
@@ -341,11 +341,11 @@
 
                 <td>
                   {#if item.kodeTriase === 'T1'}
-                    <span class="triage-badge t1">T1 &bull; Gawat Darurat</span>
+                    <span class="triage-badge t1">Gawat Darurat</span>
                   {:else if item.kodeTriase === 'T2'}
-                    <span class="triage-badge t2">T2 &bull; Konsultasi Dokter</span>
+                    <span class="triage-badge t2">Konsultasi Dokter</span>
                   {:else}
-                    <span class="triage-badge t3">T3 &bull; Perawatan Mandiri</span>
+                    <span class="triage-badge t3">Perawatan Mandiri</span>
                   {/if}
                 </td>
 

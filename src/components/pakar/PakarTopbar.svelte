@@ -5,6 +5,7 @@
 
   interface Props {
     user: UserProfile | null;
+    title?: string;
     searchQuery: string;
     baruCount?: number;
     t1BaruCount?: number;
@@ -15,6 +16,7 @@
 
   let {
     user,
+    title = 'Ringkasan Pasien',
     searchQuery,
     baruCount = 0,
     t1BaruCount = 0,
@@ -40,7 +42,7 @@
         <path d="M4 7H20M4 12H20M4 17H20" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
       </svg>
     </button>
-    <h1 class="page-title">Dashboard Pakar</h1>
+    <h1 class="page-title">{title}</h1>
   </div>
 
   <div class="topbar-right">
@@ -52,8 +54,8 @@
       <input
         type="search"
         value={searchQuery}
-        placeholder="Cari kode SCR, keluhan, atau triase"
-        aria-label="Cari kode SCR, keluhan, atau triase"
+        placeholder="Cari nama pasien, keluhan, atau kode berbagi"
+        aria-label="Cari nama pasien, keluhan, atau kode berbagi"
         oninput={(e) => onSearchChange(e.currentTarget.value)}
       />
     </label>
@@ -130,7 +132,7 @@
           </div>
           <p class="notif-empty">
             {#if t1BaruCount > 0}
-              Prioritas tinggi: <strong>{t1BaruCount} kasus T1 Gawat Darurat</strong> dan total
+              Prioritas tinggi: <strong>{t1BaruCount} kasus Gawat Darurat (IGD)</strong> dan total
               <strong>{baruCount} ringkasan baru</strong> menunggu tinjauan Anda.
             {:else if baruCount > 0}
               Terdapat <strong>{baruCount} ringkasan baru</strong> dari aplikasi Android pasien yang belum diberi catatan tindak lanjut.

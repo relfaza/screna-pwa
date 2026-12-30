@@ -3,7 +3,7 @@
   import PakarTopbar from '../components/pakar/PakarTopbar.svelte';
   import IncomingSummaries from '../components/pakar/IncomingSummaries.svelte';
   import ScreeningDetail from '../components/pakar/ScreeningDetail.svelte';
-  import ClinicalContentEditor from '../components/pakar/ClinicalContentEditor.svelte';
+  import PakarPlayground from '../components/pakar/PakarPlayground.svelte';
   import ChangePasswordModal from '../components/ChangePasswordModal.svelte';
   import { recordPakarLogoutAudit } from '../lib/pakarAuth';
   import type { PakarSummaryDetail, PakarSummaryItem, PakarSummaryStats } from '../lib/pakarSummaries';
@@ -15,10 +15,19 @@
   let mobileOpen = $state(false);
   let loggingOut = $state(false);
   let selectedSummary = $state<PakarSummaryItem | null>(null);
+  let hasOpenDraft = $state(false);
   let summariesRefreshKey = $state(0);
   let summaryStats = $state<PakarSummaryStats>({ totalAktif: 0, baruCount: 0, t1BaruCount: 0, ditinjauCount: 0 });
   let showPasswordModal = $state(false);
   let globalNotice = $state<string | null>(null);
+
+  const pageTitle = $derived(
+    activeSection === 'playground'
+      ? 'Playground Skrining'
+      : activeSection === 'detail'
+        ? 'Detail Skrining'
+        : 'Ringkasan Pasien'
+  );
 
   $effect(() => {
     if (!session.ready) return;
@@ -59,6 +68,7 @@
     active={activeSection}
     user={session.user}
     hasSelectedSummary={Boolean(selectedSummary)}
+    {hasOpenDraft}
     baruCount={summaryStats.baruCount}
     t1BaruCount={summaryStats.t1BaruCount}
     {loggingOut}
@@ -71,6 +81,7 @@
   <div class="dashboard-body">
     <PakarTopbar
       user={session.user}
+      title={pageTitle}
       {searchQuery}
       baruCount={summaryStats.baruCount}
       t1BaruCount={summaryStats.t1BaruCount}
@@ -110,7 +121,7 @@
           onNoteSaved={handleNoteSaved}
         />
       {:else}
-        <ClinicalContentEditor />
+        <PakarPlayground onDraftChange={(v) => (hasOpenDraft = v)} />
       {/if}
     </div>
 
