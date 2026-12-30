@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import type { KbVersionMeta } from '../../../shared/api';
-  import type { RegressionReport } from '../../../shared/types';
+  import type { KbVersionDetail, KbVersionMeta } from '../../../shared/api';
+  import type { RegressionReport, RuleType } from '../../../shared/types';
+  import { formatExpression } from '../../../shared/expression';
   import { api, errorMessage } from '../../lib/api';
   import { formatWibTimestamp } from '../../lib/adminOverview';
 
@@ -13,6 +14,8 @@
   let { searchQuery = '', onDataChanged }: Props = $props();
 
   let versions = $state<KbVersionMeta[]>([]);
+  let inspectedDetail = $state<KbVersionDetail | null>(null);
+  let ruleFilter = $state<'ALL' | RuleType>('ALL');
   let loading = $state(true);
   let error = $state<string | null>(null);
   let notice = $state<string | null>(null);
@@ -47,11 +50,37 @@
     }
   }
 
+  const filteredRules = $derived.by(() => {
+    const rules = inspectedDetail?.rules ?? [];
+    const q = searchQuery.trim().toLowerCase();
+    return rules.filter((r) => {
+      if (ruleFilter !== 'ALL' && r.type !== ruleFilter) return false;
+      if (!q) return true;
+      const hay = `${r.code} ${r.type} ${formatExpression(r.premises)} ${r.conclusion} ${r.conclusionLabel}`.toLowerCase();
+      return hay.includes(q);
+    });
+  });
+
+  async function inspectVersionRules(versi: number) {
+    try {
+      inspectedDetail = await api.get<KbVersionDetail>(`/api/kb-admin/versions/${versi}`);
+    } catch (err) {
+      error = errorMessage(err);
+    }
+  }
+
   async function loadVersions() {
     loading = true;
     error = null;
     try {
       versions = await api.get<KbVersionMeta[]>('/api/kb-admin/versions');
+      const target =
+        versions.find((v) => v.versi === inspectedDetail?.meta.versi) ??
+        versions.find((v) => v.status === 'PUBLISHED') ??
+        versions[0];
+      if (target) {
+        await inspectVersionRules(target.versi);
+      }
     } catch (err) {
       error = errorMessage(err);
     } finally {
@@ -242,6 +271,9 @@
           </div>
 
           <div class="card-actions">
+            <button type="button" class="btn-outline" onclick={() => inspectVersionRules(v.versi)}>
+              Aturan IF-THEN
+            </button>
             <a class="btn-outline" href="#/kb/{v.versi}">Lihat Detail</a>
             {#if v.status === 'DRAFT' || v.status === 'VALIDATED'}
               <button
@@ -267,6 +299,54 @@
           </div>
         </article>
       {/each}
+    </div>
+  {/if}
+
+  {#if inspectedDetail}
+    <div class="rules-preview-card">
+      <div class="rules-preview-head">
+        <div>
+          <h3>Aturan Produksi IF-THEN (KB v{inspectedDetail.meta.versi} &bull; {inspectedDetail.meta.status})</h3>
+          <p class="rules-preview-sub">
+            Inspeksi hanya-baca untuk Admin. Penyuntingan aturan IF-THEN dilakukan oleh Ahli Pakar pada draf (K9).
+          </p>
+        </div>
+        <div class="rule-filter-row">
+          {#each ['ALL', 'RED_FLAG', 'DIAGNOSIS', 'TRIAGE', 'DEFAULT'] as t (t)}
+            <button
+              type="button"
+              class="rule-chip"
+              class:active={ruleFilter === t}
+              onclick={() => (ruleFilter = t as typeof ruleFilter)}
+            >
+              {t === 'ALL' ? `Semua (${inspectedDetail.rules.length})` : t}
+            </button>
+          {/each}
+        </div>
+      </div>
+
+      <div class="ifthen-grid">
+        {#each filteredRules as r (r.code)}
+          <div class="ifthen-item" class:rf={r.type === 'RED_FLAG'}>
+            <div class="ifthen-top">
+              <span class="ifthen-code">{r.code}</span>
+              <span class="ifthen-type">{r.type} &bull; P{r.priority}</span>
+              {#if r.cfPakar !== undefined && r.cfPakar !== null}
+                <span class="ifthen-cf">CF {r.cfPakar}</span>
+              {/if}
+            </div>
+            <div class="ifthen-line">
+              <span class="tag-if">IF</span>
+              <code>{formatExpression(r.premises)}</code>
+            </div>
+            <div class="ifthen-line">
+              <span class="tag-then">THEN</span>
+              <strong>{r.conclusion}</strong>
+              <span class="ifthen-label">{r.conclusionLabel}</span>
+            </div>
+          </div>
+        {/each}
+      </div>
     </div>
   {/if}
 </section>
@@ -688,6 +768,149 @@
     color: var(--screna-text);
     font: 600 0.84rem var(--screna-font);
     cursor: pointer;
+  }
+
+  .rules-preview-card {
+    background: var(--screna-surface);
+    border: 1px solid var(--screna-border);
+    border-radius: 20px;
+    padding: 1.25rem 1.35rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    box-shadow: var(--screna-shadow-sm);
+  }
+
+  .rules-preview-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 0.85rem;
+    flex-wrap: wrap;
+  }
+
+  .rules-preview-head h3 {
+    margin: 0 0 0.2rem;
+    font-size: 1rem;
+    font-weight: 800;
+  }
+
+  .rules-preview-sub {
+    margin: 0;
+    font-size: 0.81rem;
+    color: var(--screna-text-secondary);
+  }
+
+  .rule-filter-row {
+    display: flex;
+    gap: 0.35rem;
+    flex-wrap: wrap;
+  }
+
+  .rule-chip {
+    border: 1px solid var(--screna-border);
+    background: var(--screna-surface-2);
+    color: var(--screna-text-secondary);
+    border-radius: 999px;
+    padding: 0.3rem 0.7rem;
+    font: 600 0.75rem var(--screna-font);
+    cursor: pointer;
+  }
+
+  .rule-chip.active {
+    background: var(--screna-primary-gradient);
+    border-color: transparent;
+    color: #ffffff;
+  }
+
+  .ifthen-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 0.7rem;
+  }
+
+  .ifthen-item {
+    background: var(--screna-surface-2);
+    border: 1px solid var(--screna-border);
+    border-radius: 14px;
+    padding: 0.8rem 0.9rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+
+  .ifthen-item.rf {
+    border-color: var(--t1-garis);
+  }
+
+  .ifthen-top {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+  }
+
+  .ifthen-code {
+    font-family: var(--font-mono);
+    font-size: 0.76rem;
+    font-weight: 800;
+    padding: 0.14rem 0.5rem;
+    border-radius: 999px;
+    background: var(--screna-surface);
+    border: 1px solid var(--screna-border);
+  }
+
+  .ifthen-type {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--screna-text-secondary);
+  }
+
+  .ifthen-cf {
+    font-size: 0.71rem;
+    font-weight: 700;
+    padding: 0.12rem 0.48rem;
+    border-radius: 999px;
+    background: var(--t3-latar);
+    color: var(--t3-teks);
+  }
+
+  .ifthen-line {
+    display: flex;
+    align-items: baseline;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+    font-size: 0.81rem;
+  }
+
+  .ifthen-line code {
+    font-family: var(--font-mono);
+    font-weight: 700;
+    color: var(--screna-text);
+  }
+
+  .ifthen-label {
+    color: var(--screna-text-secondary);
+    font-size: 0.78rem;
+  }
+
+  .tag-if,
+  .tag-then {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    font-weight: 800;
+    padding: 0.12rem 0.4rem;
+    border-radius: 6px;
+  }
+
+  .tag-if {
+    background: var(--screna-accent-bg);
+    color: var(--nila-gelap);
+  }
+
+  .tag-then {
+    background: var(--t3-latar);
+    color: var(--t3-teks);
   }
 
   @media (max-width: 720px) {

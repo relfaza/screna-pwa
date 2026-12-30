@@ -1,9 +1,11 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { KbVersionDetail, KbVersionMeta } from '../../../shared/api';
-  import type { EducationGuideDef, RegressionReport } from '../../../shared/types';
+  import type { EducationGuideDef, KnowledgeBase, RegressionReport, RuleDefinition, RuleType } from '../../../shared/types';
+  import { formatExpression } from '../../../shared/expression';
   import { api, errorMessage } from '../../lib/api';
   import { formatWibTimestamp } from '../../lib/adminOverview';
+  import RuleEditor from '../RuleEditor.svelte';
 
   let versions = $state<KbVersionMeta[]>([]);
   let activeDetail = $state<KbVersionDetail | null>(null);
@@ -14,11 +16,14 @@
   let draftNote = $state('');
   let creatingDraft = $state(false);
   let busyAction = $state<
-    'regression' | 'validate' | 'save-disease' | 'save-symptom' | 'save-guide' | 'delete-guide' | null
+    'regression' | 'validate' | 'save-disease' | 'save-symptom' | 'save-guide' | 'delete-guide' | 'delete-rule' | null
   >(null);
   let lastRegression = $state<RegressionReport | null>(null);
 
-  let activeTab = $state<'penyakit' | 'gejala' | 'panduan'>('penyakit');
+  let activeTab = $state<'aturan' | 'gejala' | 'penyakit' | 'panduan'>('aturan');
+  let ruleFilter = $state<'ALL' | RuleType>('ALL');
+  let ruleSearch = $state('');
+  let editingRule = $state<RuleDefinition | null | undefined>(undefined);
   let selectedDiseaseCode = $state('P01');
   let selectedSymptomCode = $state('G01');
 
@@ -52,6 +57,125 @@
   const publishedVersion = $derived(versions.find((v) => v.status === 'PUBLISHED') ?? null);
   const openDraft = $derived(versions.find((v) => v.status === 'DRAFT' || v.status === 'VALIDATED') ?? null);
   const isEditable = $derived(activeDetail?.meta.status === 'DRAFT');
+
+  const kbForRuleEditor = $derived.by((): KnowledgeBase | null => {
+    if (!activeDetail) return null;
+    return {
+      version: activeDetail.meta.versi,
+      status: activeDetail.meta.status,
+      updatedAt: activeDetail.meta.updatedAt,
+      disclaimer: activeDetail.disclaimer,
+      contextFacts: activeDetail.contextFacts,
+      triageLevels: activeDetail.triageLevels,
+      diseases: activeDetail.diseases,
+      symptoms: activeDetail.symptoms,
+      rules: activeDetail.rules,
+      educationGuides: activeDetail.educationGuides,
+    };
+  });
+
+  const factLabelMap = $derived.by(() => {
+    const map = new Map<string, string>([
+      ['F01', 'Durasi gejala (hari)'],
+      ['F02', 'Kelompok rentan'],
+      ['F03', 'Tanda waspada'],
+      ['NO_DIAGNOSIS', 'Tidak ada dugaan spesifik'],
+      ['NO_RED_FLAG', 'Tidak ada tanda bahaya'],
+    ]);
+    if (activeDetail) {
+      for (const s of activeDetail.symptoms) map.set(s.code, s.label);
+      for (const d of activeDetail.diseases) map.set(d.code, d.name);
+      for (const t of activeDetail.triageLevels) map.set(t.code, t.name);
+    }
+    return map;
+  });
+
+  const filteredRules = $derived.by(() => {
+    const rules = activeDetail?.rules ?? [];
+    const q = ruleSearch.trim().toLowerCase();
+    return rules.filter((r) => {
+      if (ruleFilter !== 'ALL' && r.type !== ruleFilter) return false;
+      if (!q) return true;
+      const expr = formatExpression(r.premises);
+      const hay = `${r.code} ${r.type} ${expr} ${r.conclusion} ${r.conclusionLabel} ${r.explanation}`.toLowerCase();
+      return hay.includes(q);
+    });
+  });
+
+  const rulesUsingSelectedSymptom = $derived.by(() => {
+    if (!activeDetail || !selectedSymptomCode) return [];
+    return activeDetail.rules.filter((r) =>
+      r.premises.some((p) => p.factCode.toUpperCase() === selectedSymptomCode.toUpperCase())
+    );
+  });
+
+  function readableIfClause(rule: RuleDefinition): string {
+    const groups = new Map<number, typeof rule.premises>();
+    for (const p of rule.premises) {
+      const g = p.clauseGroup || 1;
+      groups.set(g, [...(groups.get(g) ?? []), p]);
+    }
+    return [...groups.entries()]
+      .sort(([a], [b]) => a - b)
+      .map(([, ps]) => {
+        const parts = ps.map((p) => {
+          const label = factLabelMap.get(p.factCode) ?? p.factCode;
+          const op = (p.operator || 'EQ').toUpperCase();
+          const val = String(p.value).toLowerCase();
+          if (op === 'EQ' && val === 'true') return `${p.factCode} (${label})`;
+          if ((op === 'EQ' && val === 'false') || (op === 'NEQ' && val === 'true')) return `BUKAN ${p.factCode} (${label})`;
+          if (op === 'GTE') return `${p.factCode} >= ${p.value} hari`;
+          if (op === 'GT') return `${p.factCode} > ${p.value} hari`;
+          if (op === 'LTE') return `${p.factCode} <= ${p.value} hari`;
+          if (op === 'LT') return `${p.factCode} < ${p.value} hari`;
+          return `${p.factCode} = ${p.value}`;
+        });
+        const joined = parts.join(' ATAU ');
+        return ps.length > 1 && groups.size > 1 ? `(${joined})` : joined;
+      })
+      .join(' DAN ');
+  }
+
+  function ruleTypeLabel(t: RuleType): string {
+    switch (t) {
+      case 'RED_FLAG':
+        return 'Red Flag (T1)';
+      case 'DIAGNOSIS':
+        return 'Dugaan Penyakit';
+      case 'TRIAGE':
+        return 'Triase';
+      default:
+        return 'Default';
+    }
+  }
+
+  async function handleDeleteRule(rule: RuleDefinition) {
+    if (!activeDetail || !isEditable || busyAction) return;
+    if (!confirm(`Hapus aturan IF-THEN ${rule.code} (${rule.conclusionLabel}) dari draf v${activeDetail.meta.versi}?`)) {
+      return;
+    }
+    busyAction = 'delete-rule';
+    error = null;
+    notice = null;
+    try {
+      const updated = await api.del<KbVersionDetail>(`/api/kb-admin/versions/${activeDetail.meta.versi}/rules/${rule.code}`);
+      activeDetail = updated;
+      notice = `Aturan ${rule.code} dihapus dari draf v${updated.meta.versi}. Jalankan uji regresi untuk memastikan keselamatan.`;
+    } catch (err) {
+      error = errorMessage(err);
+    } finally {
+      busyAction = null;
+    }
+  }
+
+  function handleRuleSaved(updated: KbVersionDetail) {
+    const isEdit = Boolean(editingRule);
+    editingRule = undefined;
+    activeDetail = updated;
+    notice = isEdit
+      ? `Aturan IF-THEN berhasil diperbarui di draf v${updated.meta.versi}. Jalankan uji regresi sebelum validasi.`
+      : `Aturan IF-THEN baru berhasil ditambahkan ke draf v${updated.meta.versi}. Jalankan uji regresi sebelum validasi.`;
+  }
 
   function splitLines(text: string): string[] {
     return text
@@ -442,11 +566,11 @@
             <button
               type="button"
               role="tab"
-              class:active={activeTab === 'penyakit'}
-              aria-selected={activeTab === 'penyakit'}
-              onclick={() => (activeTab = 'penyakit')}
+              class:active={activeTab === 'aturan'}
+              aria-selected={activeTab === 'aturan'}
+              onclick={() => (activeTab = 'aturan')}
             >
-              Edukasi 5 Penyakit
+              Aturan IF-THEN ({activeDetail.rules.length})
             </button>
             <button
               type="button"
@@ -456,6 +580,15 @@
               onclick={() => (activeTab = 'gejala')}
             >
               Pertanyaan Gejala ({activeDetail.symptoms.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class:active={activeTab === 'penyakit'}
+              aria-selected={activeTab === 'penyakit'}
+              onclick={() => (activeTab = 'penyakit')}
+            >
+              Edukasi 5 Penyakit
             </button>
             <button
               type="button"
@@ -477,7 +610,112 @@
           </span>
         </div>
 
-        {#if activeTab === 'penyakit'}
+        {#if activeTab === 'aturan'}
+          <div class="rules-panel">
+            <div class="rules-toolbar">
+              <div class="rule-filters" role="group" aria-label="Filter jenis aturan IF-THEN">
+                {#each [
+                  { id: 'ALL', label: `Semua (${activeDetail.rules.length})` },
+                  { id: 'RED_FLAG', label: 'Red Flag (T1)' },
+                  { id: 'DIAGNOSIS', label: 'Dugaan (P01-P05)' },
+                  { id: 'TRIAGE', label: 'Triase (T1-T3)' },
+                  { id: 'DEFAULT', label: 'Default' },
+                ] as f (f.id)}
+                  <button
+                    type="button"
+                    class="filter-pill"
+                    class:active={ruleFilter === f.id}
+                    onclick={() => (ruleFilter = f.id as typeof ruleFilter)}
+                  >
+                    {f.label}
+                  </button>
+                {/each}
+              </div>
+
+              <div class="rules-toolbar-right">
+                <input
+                  type="search"
+                  class="rule-search"
+                  placeholder="Cari kode (R01, G17, P05)..."
+                  bind:value={ruleSearch}
+                />
+                {#if isEditable}
+                  <button type="button" class="btn-primary sm" onclick={() => (editingRule = null)}>
+                    + Tambah Aturan IF-THEN
+                  </button>
+                {/if}
+              </div>
+            </div>
+
+            {#if !isEditable}
+              <p class="rules-readonly-note">
+                Menampilkan seluruh aturan produksi IF-THEN Forward Chaining aktif pada KB v{activeDetail.meta.versi}.
+                Buat draf versi baru di atas untuk menambah, mengubah, atau menghapus aturan IF-THEN.
+              </p>
+            {/if}
+
+            {#if filteredRules.length === 0}
+              <p class="empty-guides">Tidak ada aturan IF-THEN yang cocok dengan filter pencarian.</p>
+            {:else}
+              <div class="rules-list">
+                {#each filteredRules as r (r.code)}
+                  <article class="rule-card" class:is-redflag={r.type === 'RED_FLAG'}>
+                    <div class="rule-card-head">
+                      <div class="rule-badges">
+                        <span class="rule-code-pill">{r.code}</span>
+                        <span
+                          class="rule-type-pill"
+                          class:red={r.type === 'RED_FLAG'}
+                          class:blue={r.type === 'DIAGNOSIS'}
+                          class:amber={r.type === 'TRIAGE'}
+                        >
+                          {ruleTypeLabel(r.type)}
+                        </span>
+                        <span class="rule-prio-pill">Prioritas {r.priority}</span>
+                        {#if r.cfPakar !== undefined && r.cfPakar !== null}
+                          <span class="rule-cf-pill">CF Pakar {r.cfPakar}</span>
+                        {/if}
+                      </div>
+
+                      {#if isEditable}
+                        <div class="rule-actions">
+                          <button type="button" class="btn-outline sm" onclick={() => (editingRule = r)}>Ubah</button>
+                          <button
+                            type="button"
+                            class="guide-del"
+                            disabled={busyAction !== null}
+                            onclick={() => handleDeleteRule(r)}
+                          >
+                            Hapus
+                          </button>
+                        </div>
+                      {/if}
+                    </div>
+
+                    <div class="ifthen-box">
+                      <div class="ifthen-row">
+                        <span class="kw kw-if">IF</span>
+                        <div class="ifthen-expr">
+                          <code>{formatExpression(r.premises)}</code>
+                          <span class="ifthen-human">{readableIfClause(r)}</span>
+                        </div>
+                      </div>
+                      <div class="ifthen-row">
+                        <span class="kw kw-then">THEN</span>
+                        <div class="ifthen-expr">
+                          <strong>{r.conclusion}</strong>
+                          <span>{r.conclusionLabel}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <p class="rule-expl">{r.explanation}</p>
+                  </article>
+                {/each}
+              </div>
+            {/if}
+          </div>
+        {:else if activeTab === 'penyakit'}
           <form class="edit-form" onsubmit={handleSaveDisease}>
             <label class="form-field">
               <span>Pilih Kondisi Pencernaan</span>
@@ -569,6 +807,29 @@
               <span>Penjelasan Bantuan untuk Pasien Awam</span>
               <textarea rows="3" bind:value={symptomExplanation} disabled={!isEditable || busyAction !== null}></textarea>
             </label>
+
+            <div class="linked-rules-box">
+              <span class="linked-rules-title">Terhubung dengan Aturan IF-THEN ({rulesUsingSelectedSymptom.length}):</span>
+              {#if rulesUsingSelectedSymptom.length === 0}
+                <span class="linked-rules-empty">Gejala ini belum dipakai pada premis aturan IF-THEN di versi ini.</span>
+              {:else}
+                <div class="linked-rules-chips">
+                  {#each rulesUsingSelectedSymptom as lr (lr.code)}
+                    <button
+                      type="button"
+                      class="linked-rule-chip"
+                      onclick={() => {
+                        ruleSearch = lr.code;
+                        ruleFilter = 'ALL';
+                        activeTab = 'aturan';
+                      }}
+                    >
+                      <strong>{lr.code}</strong>: IF {formatExpression(lr.premises)} THEN {lr.conclusion}
+                    </button>
+                  {/each}
+                </div>
+              {/if}
+            </div>
 
             {#if isEditable}
               <div class="form-footer">
@@ -694,6 +955,16 @@
     {/if}
   {/if}
 </section>
+
+{#if editingRule !== undefined && activeDetail && kbForRuleEditor}
+  <RuleEditor
+    versi={activeDetail.meta.versi}
+    kb={kbForRuleEditor}
+    rule={editingRule}
+    onclose={() => (editingRule = undefined)}
+    onsaved={handleRuleSaved}
+  />
+{/if}
 
 <style>
   .editor-section {
@@ -1039,10 +1310,268 @@
     cursor: pointer;
   }
 
-  .btn-outline.sm {
-    min-height: 30px;
-    padding: 0.3rem 0.7rem;
-    font-size: 0.76rem;
+  .btn-outline.sm,
+  .btn-primary.sm {
+    min-height: 32px;
+    padding: 0.34rem 0.8rem;
+    font-size: 0.78rem;
+  }
+
+  .rules-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+  }
+
+  .rules-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+  }
+
+  .rule-filters {
+    display: flex;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+  }
+
+  .filter-pill {
+    border: 1px solid var(--screna-border);
+    background: var(--screna-surface-2);
+    color: var(--screna-text-secondary);
+    border-radius: 999px;
+    padding: 0.35rem 0.75rem;
+    font: 600 0.78rem var(--screna-font);
+    cursor: pointer;
+    transition: all 0.14s ease;
+  }
+
+  .filter-pill.active {
+    background: var(--screna-primary-gradient);
+    border-color: transparent;
+    color: #ffffff;
+  }
+
+  .rules-toolbar-right {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    flex-wrap: wrap;
+  }
+
+  .rule-search {
+    min-width: 210px;
+    padding: 0.42rem 0.8rem;
+    border-radius: 999px;
+    font-size: 0.82rem;
+  }
+
+  .rules-readonly-note {
+    margin: 0;
+    padding: 0.65rem 0.9rem;
+    border-radius: 12px;
+    background: var(--screna-accent-soft);
+    border: 1px solid var(--screna-accent-border);
+    color: var(--screna-text-secondary);
+    font-size: 0.81rem;
+  }
+
+  .rules-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .rule-card {
+    background: var(--screna-surface-2);
+    border: 1px solid var(--screna-border);
+    border-radius: 16px;
+    padding: 0.95rem 1.05rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+  }
+
+  .rule-card.is-redflag {
+    border-color: var(--t1-garis);
+  }
+
+  .rule-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+  }
+
+  .rule-badges {
+    display: flex;
+    align-items: center;
+    gap: 0.42rem;
+    flex-wrap: wrap;
+  }
+
+  .rule-code-pill {
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    font-weight: 800;
+    padding: 0.18rem 0.58rem;
+    border-radius: 999px;
+    background: var(--screna-surface);
+    border: 1px solid var(--screna-border);
+    color: var(--screna-text);
+  }
+
+  .rule-type-pill {
+    font-size: 0.73rem;
+    font-weight: 700;
+    padding: 0.18rem 0.6rem;
+    border-radius: 999px;
+    background: var(--screna-surface);
+    color: var(--screna-text-secondary);
+  }
+
+  .rule-type-pill.red {
+    background: var(--t1-latar);
+    color: var(--t1-teks);
+  }
+
+  .rule-type-pill.blue {
+    background: var(--screna-accent-bg);
+    color: var(--nila-gelap);
+  }
+
+  .rule-type-pill.amber {
+    background: var(--t2-latar);
+    color: var(--t2-teks);
+  }
+
+  .rule-prio-pill {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--screna-text-secondary);
+  }
+
+  .rule-cf-pill {
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 0.16rem 0.55rem;
+    border-radius: 999px;
+    background: var(--t3-latar);
+    color: var(--t3-teks);
+  }
+
+  .rule-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .ifthen-box {
+    background: var(--screna-surface);
+    border: 1px solid var(--screna-border);
+    border-radius: 12px;
+    padding: 0.7rem 0.85rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .ifthen-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.6rem;
+  }
+
+  .kw {
+    flex-shrink: 0;
+    min-width: 48px;
+    text-align: center;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 800;
+    padding: 0.2rem 0.45rem;
+    border-radius: 8px;
+    letter-spacing: 0.04em;
+  }
+
+  .kw-if {
+    background: var(--screna-accent-bg);
+    color: var(--nila-gelap);
+  }
+
+  .kw-then {
+    background: var(--t3-latar);
+    color: var(--t3-teks);
+  }
+
+  .ifthen-expr {
+    display: flex;
+    flex-direction: column;
+    gap: 0.16rem;
+    min-width: 0;
+    font-size: 0.84rem;
+  }
+
+  .ifthen-expr code {
+    font-family: var(--font-mono);
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: var(--screna-text);
+    word-break: break-word;
+  }
+
+  .ifthen-human {
+    font-size: 0.78rem;
+    color: var(--screna-text-secondary);
+    line-height: 1.4;
+  }
+
+  .rule-expl {
+    margin: 0;
+    font-size: 0.81rem;
+    line-height: 1.45;
+    color: var(--screna-text-secondary);
+  }
+
+  .linked-rules-box {
+    background: var(--screna-surface-2);
+    border: 1px solid var(--screna-border);
+    border-radius: 14px;
+    padding: 0.8rem 0.95rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .linked-rules-title {
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--screna-text);
+  }
+
+  .linked-rules-empty {
+    font-size: 0.79rem;
+    color: var(--screna-text-secondary);
+  }
+
+  .linked-rules-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+  }
+
+  .linked-rule-chip {
+    border: 1px solid var(--screna-accent-border);
+    background: var(--screna-accent-soft);
+    color: var(--screna-text);
+    border-radius: 10px;
+    padding: 0.35rem 0.65rem;
+    font: 500 0.77rem var(--screna-font);
+    cursor: pointer;
+    text-align: left;
   }
 
   .btn-primary {
