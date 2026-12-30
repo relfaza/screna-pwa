@@ -4,7 +4,10 @@ import type {
   ContextFactChip,
   DiseaseInfo,
   DoctorVerificationStatus,
+  EducationGuideDef,
   KbStatus,
+  MythFactDef,
+  PathwayDefinition,
   RegressionReport,
   RuleDefinition,
   ScreeningResult,
@@ -56,6 +59,19 @@ export interface InferRequest {
   hasAlarmSigns: boolean;
 }
 
+/** Metadata klinis tambahan dari aplikasi Android (K4/K5/K10/K13) untuk tampilan detail Ahli Pakar. */
+export interface ScreeningClinicalMetadata {
+  subjectType?: 'SELF' | 'FAMILY';
+  subjectLabel?: string;
+  subjectAge?: number | null;
+  subjectGender?: 'L' | 'P' | null;
+  triggers?: string[];
+  rawAnswers?: Record<string, { label: string; cfUser: number }>;
+  cfFinal?: number | null;
+  suspectedCf?: Array<{ code: string; name: string; cf: number }>;
+  skippedAfterRedFlag?: boolean;
+}
+
 export interface SaveScreeningRequest extends InferRequest {
   complaintCategory: string;
   durationSeconds?: number;
@@ -64,6 +80,7 @@ export interface SaveScreeningRequest extends InferRequest {
   painLocation?: string;
   lastMealTime?: string;
   secondaryComplaintCategory?: string;
+  clinicalMetadata?: ScreeningClinicalMetadata;
 }
 
 export interface NotificationItem {
@@ -232,6 +249,8 @@ export interface KbVersionDetail {
   triageLevels: TriageInfo[];
   contextFacts: ContextFact[];
   disclaimer: string;
+  educationGuides: EducationGuideDef[];
+  pathways?: PathwayDefinition[];
   /** Pakar yang mengubah draf ini; mereka tidak boleh menjadi validatornya (prinsip empat mata). */
   kontributor: KbContributor[];
   lastRegression: RegressionReport | null;
@@ -256,6 +275,12 @@ export interface DiseaseUpdateRequest {
   educationDo: string[];
   educationAvoid: string[];
   educationSeeDoctor: string[];
+  overview?: string;
+  typicalSymptoms?: string[];
+  causesAndTriggers?: string[];
+  emergencySigns?: string[];
+  mythsVsFacts?: MythFactDef[];
+  references?: string[];
 }
 
 /** Ubah teks & pengingat tingkat triase pada draf (kode & warna tetap). */
@@ -283,7 +308,10 @@ export interface RuleUpsertRequest {
   conclusionLabel: string;
   explanation: string;
   premises: RuleDefinition['premises'];
+  cfPakar?: number | null;
 }
+
+export type EducationGuideUpsertRequest = Omit<EducationGuideDef, 'code'>;
 
 export interface AdminDoctorItem {
   userId: number;

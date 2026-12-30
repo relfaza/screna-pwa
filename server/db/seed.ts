@@ -6,8 +6,11 @@ import { ForwardChainingEngine } from '../../shared/forwardChainingEngine';
 import type {
   ContextFact,
   DiseaseInfo,
+  EducationGuideDef,
   KbStatus,
   KnowledgeBase,
+  MythFactDef,
+  PathwayDefinition,
   RuleDefinition,
   RulePremise,
   RuleType,
@@ -16,6 +19,7 @@ import type {
   TriageCode,
   TriageInfo,
 } from '../../shared/types';
+import type { ScreeningClinicalMetadata } from '../../shared/api';
 import { generateShareToken, hashPassword, writeAuditLog } from '../lib/auth';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -57,6 +61,7 @@ export async function saveScreeningSessionWithResult(
     painLocation?: string | null;
     lastMealTime?: string | null;
     secondaryComplaint?: string | null;
+    clinicalMetadata?: ScreeningClinicalMetadata | null;
   }
 ): Promise<{ sessionId: number; result: ScreeningResult }> {
   const result = engine.infer({
@@ -71,13 +76,19 @@ export async function saveScreeningSessionWithResult(
       result.redFlagReasons.map((r) => r.label).join('; ')
     : null;
 
+  const cfFinal =
+    typeof payload.clinicalMetadata?.cfFinal === 'number' && Number.isFinite(payload.clinicalMetadata.cfFinal)
+      ? Math.max(0, Math.min(1, payload.clinicalMetadata.cfFinal))
+      : null;
+
   const sessionIns = await db.query<{ id: number }>(
     `INSERT INTO sesi_skrining (
       user_id, keluhan_utama, durasi_hari, kelompok_rentan, tanda_waspada,
       is_red_flag, alasan_red_flag, dugaan_utama, daftar_dugaan,
       kode_triase, versi_kb, durasi_detik, persetujuan_data,
-      client_uuid, lokasi_nyeri, jam_makan_terakhir, keluhan_tambahan
-    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12, TRUE, $13, $14, $15, $16)
+      client_uuid, lokasi_nyeri, jam_makan_terakhir, keluhan_tambahan,
+      cf_dugaan_akhir, metadata_klinis
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12, TRUE, $13, $14, $15, $16, $17, $18::jsonb)
     RETURNING id`,
     [
       payload.userId,
@@ -96,6 +107,8 @@ export async function saveScreeningSessionWithResult(
       payload.painLocation?.trim() || null,
       payload.lastMealTime?.trim() || null,
       payload.secondaryComplaint?.trim() || null,
+      cfFinal,
+      payload.clinicalMetadata ? JSON.stringify(payload.clinicalMetadata) : null,
     ]
   );
 
@@ -330,6 +343,8 @@ interface VersionHead {
   updated_at: Date | string;
   fakta_konteks: ContextFact[] | null;
   disclaimer: string | null;
+  panduan_edukasi: EducationGuideDef[] | null;
+  jalur_skrining: PathwayDefinition[] | null;
 }
 
 /** Salin isi registri global (gejala, penyakit, triase) menjadi isi berversi untuk satu versi. */
@@ -359,11 +374,11 @@ export async function buildKnowledgeBaseFromPg(
 ): Promise<KnowledgeBase> {
   const versionRes = targetVersion
     ? await db.query<VersionHead>(
-        'SELECT versi, status, updated_at, fakta_konteks, disclaimer FROM versi_kb WHERE versi = $1',
+        'SELECT versi, status, updated_at, fakta_konteks, disclaimer, panduan_edukasi, jalur_skrining FROM versi_kb WHERE versi = $1',
         [targetVersion]
       )
     : await db.query<VersionHead>(
-        "SELECT versi, status, updated_at, fakta_konteks, disclaimer FROM versi_kb WHERE status = 'PUBLISHED' ORDER BY versi DESC LIMIT 1"
+        "SELECT versi, status, updated_at, fakta_konteks, disclaimer, panduan_edukasi, jalur_skrining FROM versi_kb WHERE status = 'PUBLISHED' ORDER BY versi DESC LIMIT 1"
       );
 
   const vRow = versionRes.rows[0];
@@ -400,18 +415,38 @@ export async function buildKnowledgeBaseFromPg(
     edukasi_lakukan: string[];
     edukasi_hindari: string[];
     edukasi_ke_dokter: string[];
+    edukasi_lanjutan: {
+      overview?: string;
+      typicalSymptoms?: string[];
+      causesAndTriggers?: string[];
+      emergencySigns?: string[];
+      mythsVsFacts?: MythFactDef[];
+      references?: string[];
+    } | null;
   }>('SELECT * FROM penyakit_versi WHERE versi_kb = $1 ORDER BY kode ASC', [vRow.versi]);
 
-  const diseases: DiseaseInfo[] = diseaseRes.rows.map((d) => ({
-    code: d.kode,
-    name: d.nama,
-    shortDescription: d.deskripsi_singkat,
-    triageRange: d.rentang_triase,
-    relatedSymptoms: Array.isArray(d.gejala_terkait) ? d.gejala_terkait : [],
-    educationDo: Array.isArray(d.edukasi_lakukan) ? d.edukasi_lakukan : [],
-    educationAvoid: Array.isArray(d.edukasi_hindari) ? d.edukasi_hindari : [],
-    educationSeeDoctor: Array.isArray(d.edukasi_ke_dokter) ? d.edukasi_ke_dokter : [],
-  }));
+  const diseases: DiseaseInfo[] = diseaseRes.rows.map((d) => {
+    const base: DiseaseInfo = {
+      code: d.kode,
+      name: d.nama,
+      shortDescription: d.deskripsi_singkat,
+      triageRange: d.rentang_triase,
+      relatedSymptoms: Array.isArray(d.gejala_terkait) ? d.gejala_terkait : [],
+      educationDo: Array.isArray(d.edukasi_lakukan) ? d.edukasi_lakukan : [],
+      educationAvoid: Array.isArray(d.edukasi_hindari) ? d.edukasi_hindari : [],
+      educationSeeDoctor: Array.isArray(d.edukasi_ke_dokter) ? d.edukasi_ke_dokter : [],
+    };
+    const ext = d.edukasi_lanjutan;
+    if (ext && typeof ext === 'object') {
+      if (ext.overview) base.overview = ext.overview;
+      if (Array.isArray(ext.typicalSymptoms) && ext.typicalSymptoms.length > 0) base.typicalSymptoms = ext.typicalSymptoms;
+      if (Array.isArray(ext.causesAndTriggers) && ext.causesAndTriggers.length > 0) base.causesAndTriggers = ext.causesAndTriggers;
+      if (Array.isArray(ext.emergencySigns) && ext.emergencySigns.length > 0) base.emergencySigns = ext.emergencySigns;
+      if (Array.isArray(ext.mythsVsFacts) && ext.mythsVsFacts.length > 0) base.mythsVsFacts = ext.mythsVsFacts;
+      if (Array.isArray(ext.references) && ext.references.length > 0) base.references = ext.references;
+    }
+    return base;
+  });
 
   const symRes = await db.query<{
     kode: string;
@@ -446,6 +481,7 @@ export async function buildKnowledgeBaseFromPg(
     label_konklusi: string;
     penjelasan: string;
     status_validasi: string;
+    cf_pakar: number | null;
   }>('SELECT * FROM aturan WHERE versi_kb = $1 ORDER BY prioritas ASC, kode ASC', [vRow.versi]);
 
   const premisesRes = await db.query<{
@@ -474,25 +510,31 @@ export async function buildKnowledgeBaseFromPg(
     premisesByRule.set(p.aturan_id, arr);
   }
 
-  const rules: RuleDefinition[] = rulesRes.rows.map((r) => ({
-    id: r.id,
-    code: r.kode,
-    type: r.jenis,
-    priority: r.prioritas,
-    expression: r.ekspresi,
-    conclusion: r.konklusi,
-    conclusionLabel: r.label_konklusi,
-    explanation: r.penjelasan,
-    validationStatus: r.status_validasi,
-    premises: premisesByRule.get(r.id) ?? [],
-  }));
+  const rules: RuleDefinition[] = rulesRes.rows.map((r) => {
+    const def: RuleDefinition = {
+      id: r.id,
+      code: r.kode,
+      type: r.jenis,
+      priority: r.prioritas,
+      expression: r.ekspresi,
+      conclusion: r.konklusi,
+      conclusionLabel: r.label_konklusi,
+      explanation: r.penjelasan,
+      validationStatus: r.status_validasi,
+      premises: premisesByRule.get(r.id) ?? [],
+    };
+    if (r.cf_pakar !== null && r.cf_pakar !== undefined) {
+      def.cfPakar = Number(r.cf_pakar);
+    }
+    return def;
+  });
 
   const updatedIso =
     vRow.updated_at instanceof Date ? vRow.updated_at.toISOString() : String(vRow.updated_at);
 
   const seedKb = loadSeedKnowledgeBase();
 
-  return {
+  const out: KnowledgeBase = {
     version: vRow.versi,
     status: vRow.status,
     updatedAt: updatedIso,
@@ -503,4 +545,11 @@ export async function buildKnowledgeBaseFromPg(
     symptoms,
     rules,
   };
+  if (Array.isArray(vRow.panduan_edukasi) && vRow.panduan_edukasi.length > 0) {
+    out.educationGuides = vRow.panduan_edukasi;
+  }
+  if (Array.isArray(vRow.jalur_skrining) && vRow.jalur_skrining.length > 0) {
+    out.pathways = vRow.jalur_skrining;
+  }
+  return out;
 }

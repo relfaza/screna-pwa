@@ -86,6 +86,7 @@ export const screeningRoutes = ({ db, kb }: AppContext) =>
             secondaryComplaint: body.secondaryComplaintCategory
               ? complaintLabel(body.secondaryComplaintCategory)
               : null,
+            clinicalMetadata: body.clinicalMetadata ?? null,
           });
           await writeAuditLog(tx, {
             userId: user.id,
@@ -110,6 +111,36 @@ export const screeningRoutes = ({ db, kb }: AppContext) =>
           painLocation: t.Optional(t.String()),
           lastMealTime: t.Optional(t.String()),
           secondaryComplaintCategory: t.Optional(t.String()),
+          clinicalMetadata: t.Optional(
+            t.Object({
+              subjectType: t.Optional(t.Union([t.Literal('SELF'), t.Literal('FAMILY')])),
+              subjectLabel: t.Optional(t.String({ maxLength: 80 })),
+              subjectAge: t.Optional(t.Union([t.Number(), t.Null()])),
+              subjectGender: t.Optional(t.Union([t.Literal('L'), t.Literal('P'), t.Null()])),
+              triggers: t.Optional(t.Array(t.String({ maxLength: 60 }), { maxItems: 20 })),
+              rawAnswers: t.Optional(
+                t.Record(
+                  t.String(),
+                  t.Object({
+                    label: t.String({ maxLength: 120 }),
+                    cfUser: t.Number(),
+                  })
+                )
+              ),
+              cfFinal: t.Optional(t.Union([t.Number(), t.Null()])),
+              suspectedCf: t.Optional(
+                t.Array(
+                  t.Object({
+                    code: t.String({ maxLength: 20 }),
+                    name: t.String({ maxLength: 120 }),
+                    cf: t.Number(),
+                  }),
+                  { maxItems: 10 }
+                )
+              ),
+              skippedAfterRedFlag: t.Optional(t.Boolean()),
+            })
+          ),
         }),
       }
     )

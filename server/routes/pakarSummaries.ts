@@ -1,7 +1,7 @@
 import { Elysia, t } from 'elysia';
 import type { AppContext } from '../context';
 import type { PgDatabase } from '../db/client';
-import type { ShareOptions } from '../../shared/api';
+import type { ScreeningClinicalMetadata, ShareOptions } from '../../shared/api';
 import type { TriageCode } from '../../shared/types';
 import { writeAuditLog } from '../lib/auth';
 import { badRequest, clientIp, HttpError, notFound, parseIntParam, requireUser, toIso, toIsoOrNull } from '../lib/http';
@@ -47,6 +47,8 @@ export interface PakarSummaryDetail extends PakarSummaryItem {
   riwayatAlergi: string | null;
   lokasiNyeri: string | null;
   jamMakanTerakhir: string | null;
+  cfDugaanAkhir: number | null;
+  metadataKlinis: ScreeningClinicalMetadata | null;
   jawabanGejala: PakarSymptomAnswer[];
   faktaKontekstual: {
     durasiHari: number;
@@ -61,12 +63,20 @@ export interface PakarSummaryDetail extends PakarSummaryItem {
   catatanWaktu: string | null;
 }
 
+export interface PakarSummaryStats {
+  totalAktif: number;
+  baruCount: number;
+  t1BaruCount: number;
+  ditinjauCount: number;
+}
+
 export interface PakarSummaryListResponse {
   items: PakarSummaryItem[];
   total: number;
   page: number;
   pageSize: number;
   totalPages: number;
+  stats: PakarSummaryStats;
 }
 
 interface RealShareRow {
@@ -94,6 +104,8 @@ interface RealShareRow {
   alasan_red_flag: string | null;
   lokasi_nyeri: string | null;
   jam_makan_terakhir: string | null;
+  cf_dugaan_akhir: number | null;
+  metadata_klinis: ScreeningClinicalMetadata | null;
   kode_triase: TriageCode;
   triase_nama: string;
   dugaan_utama: string | null;
@@ -108,6 +120,7 @@ const REAL_SHARE_SELECT = `
          up.nama AS pasien_nama, up.tahun_lahir AS pasien_tahun_lahir, up.riwayat_alergi AS pasien_riwayat_alergi,
          s.keluhan_utama, s.durasi_hari, s.kelompok_rentan, s.tanda_waspada,
          s.is_red_flag, s.alasan_red_flag, s.lokasi_nyeri, s.jam_makan_terakhir,
+         s.cf_dugaan_akhir, s.metadata_klinis,
          s.kode_triase, t.nama AS triase_nama, s.dugaan_utama, p.nama AS dugaan_nama,
          s.created_at AS sesi_created_at
   FROM berbagi_hasil b
@@ -208,6 +221,8 @@ async function buildDetailFromRow(db: PgDatabase, r: RealShareRow): Promise<Paka
     riwayatAlergi: opts.konteks ? r.pasien_riwayat_alergi ?? null : null,
     lokasiNyeri: opts.konteks ? r.lokasi_nyeri ?? null : null,
     jamMakanTerakhir: opts.konteks ? r.jam_makan_terakhir ?? null : null,
+    cfDugaanAkhir: r.cf_dugaan_akhir !== null && r.cf_dugaan_akhir !== undefined ? Number(r.cf_dugaan_akhir) : null,
+    metadataKlinis: opts.konteks ? r.metadata_klinis ?? null : null,
     jawabanGejala: answersRes.rows.map((a) => ({
       kode: a.kode_gejala,
       label: a.label,
@@ -346,7 +361,15 @@ export const pakarSummariesRoutes = ({ db }: AppContext) => {
         }
       }
 
-      let items = rows.map((r) => mapSummaryItem(r, rulesBySession.get(r.sesi_id) ?? []));
+      const allItems = rows.map((r) => mapSummaryItem(r, rulesBySession.get(r.sesi_id) ?? []));
+      const activeItems = allItems.filter((item) => !item.isExpired);
+      const stats: PakarSummaryStats = {
+        totalAktif: activeItems.length,
+        baruCount: activeItems.filter((item) => item.status === 'Baru').length,
+        t1BaruCount: activeItems.filter((item) => item.status === 'Baru' && item.kodeTriase === 'T1').length,
+        ditinjauCount: activeItems.filter((item) => item.status === 'Ditinjau').length,
+      };
+      let items = allItems;
 
       if (statusParam === 'Baru' || statusParam === 'Ditinjau') {
         items = items.filter((item) => item.status === statusParam);
@@ -378,6 +401,7 @@ export const pakarSummariesRoutes = ({ db }: AppContext) => {
         page,
         pageSize,
         totalPages,
+        stats,
       };
     })
     .post(

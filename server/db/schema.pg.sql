@@ -314,9 +314,16 @@ ALTER TABLE sesi_skrining ADD COLUMN IF NOT EXISTS lokasi_nyeri TEXT;
 ALTER TABLE sesi_skrining ADD COLUMN IF NOT EXISTS jam_makan_terakhir TEXT;
 ALTER TABLE sesi_skrining ADD COLUMN IF NOT EXISTS keluhan_tambahan TEXT;
 ALTER TABLE sesi_skrining ADD COLUMN IF NOT EXISTS cf_dugaan_akhir REAL;
+ALTER TABLE sesi_skrining ADD COLUMN IF NOT EXISTS metadata_klinis JSONB;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_sesi_user_client_uuid
   ON sesi_skrining(user_id, client_uuid)
   WHERE client_uuid IS NOT NULL;
+
+-- Ekstensi KB v2 data-driven (K4/K10/K13: CF pakar, panduan edukasi praktis, jalur skrining, edukasi penyakit kaya)
+ALTER TABLE versi_kb ADD COLUMN IF NOT EXISTS panduan_edukasi JSONB;
+ALTER TABLE versi_kb ADD COLUMN IF NOT EXISTS jalur_skrining JSONB;
+ALTER TABLE aturan ADD COLUMN IF NOT EXISTS cf_pakar REAL;
+ALTER TABLE penyakit_versi ADD COLUMN IF NOT EXISTS edukasi_lanjutan JSONB;
 
 CREATE TABLE IF NOT EXISTS notifikasi (
   id SERIAL PRIMARY KEY,

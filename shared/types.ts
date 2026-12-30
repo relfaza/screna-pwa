@@ -17,6 +17,49 @@ export interface TriageInfo {
   dontList: string[];
 }
 
+export interface MythFactDef {
+  myth: string;
+  fact: string;
+}
+
+export interface GuideSectionDef {
+  heading: string;
+  summary?: string | null;
+  points: string[];
+}
+
+export interface EducationGuideDef {
+  code: string;
+  category: 'DISEASE' | 'SAFETY' | 'NUTRITION' | 'PRACTICAL' | string;
+  badgeLabel: string;
+  title: string;
+  shortDescription: string;
+  readMinutes: number;
+  sections: GuideSectionDef[];
+  mythsVsFacts?: MythFactDef[];
+  references?: string[];
+}
+
+export interface PathwayGate {
+  symptomCode: string;
+  minCf: number;
+}
+
+export interface PathwayStepDefinition {
+  symptomCode: string;
+  showIf?: PathwayGate | null;
+  isCrossSafety?: boolean;
+}
+
+export interface PathwayDefinition {
+  code: string;
+  label?: string;
+  redFlagPriorityOrder?: string[];
+  durationChips?: ContextFactChip[];
+  riskItemCodes?: string[];
+  steps?: PathwayStepDefinition[];
+}
+
 export interface DiseaseInfo {
   code: DiseaseCode | string;
   name: string;
@@ -26,6 +69,12 @@ export interface DiseaseInfo {
   educationDo: string[];
   educationAvoid: string[];
   educationSeeDoctor: string[];
+  overview?: string;
+  typicalSymptoms?: string[];
+  causesAndTriggers?: string[];
+  emergencySigns?: string[];
+  mythsVsFacts?: MythFactDef[];
+  references?: string[];
 }
 
 export interface SymptomInfo {
@@ -57,6 +106,8 @@ export interface RuleDefinition {
   explanation: string;
   validationStatus?: string;
   premises: RulePremise[];
+  /** Bobot CF_pakar (0.0-1.0) untuk aturan DIAGNOSIS (KB v2 / K4). */
+  cfPakar?: number;
 }
 
 export interface ContextFactChip {
@@ -84,6 +135,10 @@ export interface KnowledgeBase {
   diseases: DiseaseInfo[];
   symptoms: SymptomInfo[];
   rules: RuleDefinition[];
+  /** Konfigurasi jalur pertanyaan & gerbang data-driven (KB v2 / K13). */
+  pathways?: PathwayDefinition[];
+  /** Modul panduan praktis pencernaan tambahan yang dikelola Pakar & Admin (KB v2). */
+  educationGuides?: EducationGuideDef[];
 }
 
 export interface ScreeningInput {
