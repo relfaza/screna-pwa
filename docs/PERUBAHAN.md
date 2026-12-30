@@ -17,6 +17,18 @@ Perlu disalin ke laporan Word:
 
 ---
 
+## Versi dokumen: 2026-12-30.2
+Oleh: agen Antigravity atas permintaan Farrel
+Repo kode terkait: screna-mobile-app@main, screna-pwa@main
+Berubah:
+- `TUGAS.md`: perbarui status T08-T15, T36, dan T37 menjadi Selesai setelah sinkronisasi penuh dua arah Wave 2 (`clinicalMetadata` K4/K6/K10/K13, `painLocation`, `lastMealTime`, antrean Pakar live polling, CRUD `educationGuides` KB v2 + `cfPakar` live ke Tab Edukasi Android, rotasi token ubah sandi, refresh notifikasi + sorotan Catatan Ahli Pakar di detail riwayat, serta paritas keselamatan red flag G21-G23 di mesin TS dan Kotlin).
+- Sinkronisasi folder `docs/` agar identik di `screna-mobile-app` dan `screna-pwa`.
+Perlu disalin ke laporan Word:
+- [ ] PAIM: Bab 5 (alur sinkronisasi dua arah Android <-> Pakar/Admin, editor `educationGuides` KB v2 & bobot `cfPakar`, paritas keselamatan G21-G23).
+- [ ] PAB: Section Sinkronisasi Offline-First & Live KB (`SaveScreeningRequest.clinicalMetadata`, `KnowledgeBaseRepository.knowledgeBaseFlow`, rotasi token ubah sandi).
+
+---
+
 ## Versi dokumen: 2026-12-30.1
 Oleh: agen Antigravity atas permintaan Farrel
 Repo kode terkait: screna-mobile-app@main, screna-pwa@main

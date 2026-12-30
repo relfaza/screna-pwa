@@ -52,14 +52,14 @@ Status "Cek" di bawah berarti kode sudah memuat sebagian tugas, tetapi belum dib
 
 | ID | Tugas | PJ | Status | PR/commit |
 | --- | --- | --- | --- | --- |
-| T08 | Room sebagai cache (riwayat, draf, antrean `pending_sync`) sesuai diagram dan syarat PAB. Versi 3.0.0 menghapus Room, sehingga baris "Room" di PAB belum terpenuhi | Farrel | Cek | |
-| T09 | "Skrining untuk siapa" (diri sendiri / anggota keluarga + usia & jenis kelamin subjek) | Galuh | Cek | |
-| T10 | Draf skrining: simpan otomatis, "Lanjutkan draf atau Mulai baru", Batal → Simpan draf/Buang | Farel | Cek | |
-| T11 | S5 dan S6: tampilkan skor CF dan bagian "Jawaban Anda" dengan sorotan jawaban penentu; S5 punya tombol Hubungi Keluarga | Galuh | Cek | |
-| T12 | Interface repository + implementasi Fake (`ScreeningRepository` → produksi + Fake, `AuthRepository` → Remote + Fake) dan unit test ViewModel (syarat OOP PAB) | Farel, Rizky | Cek | |
-| T13 | Unduh ringkasan PDF di perangkat (PdfDocument + FileProvider) | Galuh | Cek | |
-| T14 | Profil: ubah kata sandi, hapus akun, kontak darurat keluarga, daftar izin berbagi aktif + cabut semua | Galuh, Farrel | Cek | |
-| T15 | Daftar notifikasi dan push FCM untuk catatan dokter (`ScrenaMessagingService`) | Farrel | Cek | |
+| T08 | Room sebagai cache (riwayat, draf, antrean `pending_sync`) sesuai diagram dan syarat PAB. Versi 3.0.0 menghapus Room, sehingga baris "Room" di PAB belum terpenuhi | Farrel | Selesai | `HealioDatabase` Room terenkripsi + `PendingSyncEntity` + WorkManager |
+| T09 | "Skrining untuk siapa" (diri sendiri / anggota keluarga + usia & jenis kelamin subjek) | Galuh | Selesai | `ScreeningViewModel` + sinkron `clinicalMetadata.subject*` ke server |
+| T10 | Draf skrining: simpan otomatis, "Lanjutkan draf atau Mulai baru", Batal → Simpan draf/Buang | Farel | Selesai | `RoomScreeningSessionStore` + `HomeViewModel` |
+| T11 | S5 dan S6: tampilkan skor CF dan bagian "Jawaban Anda" dengan sorotan jawaban penentu; S5 punya tombol Hubungi Keluarga | Galuh | Selesai | `ScreeningResultScreens` + `InteractiveBody3DView` |
+| T12 | Interface repository + implementasi Fake (`ScreeningRepository` → produksi + Fake, `AuthRepository` → Remote + Fake) dan unit test ViewModel (syarat OOP PAB) | Farel, Rizky | Selesai | `RepositoryContracts` + `FakeHomeRepository`, `FakeHistoryRepository`, `FakeProfileRepository`, `FakeScreeningSessionStore` |
+| T13 | Unduh ringkasan PDF di perangkat (PdfDocument + FileProvider) | Galuh | Selesai | `ScreeningPdfExporter` + `FileProvider` |
+| T14 | Profil: ubah kata sandi, hapus akun, kontak darurat keluarga, daftar izin berbagi aktif + cabut semua | Galuh, Farrel | Selesai | `ProfileViewModel` + rotasi token ubah sandi & `revoke-all` server |
+| T15 | Daftar notifikasi dan push FCM untuk catatan dokter (`ScrenaMessagingService`) | Farrel | Selesai (in-app; FCM pasca-expo) | `NotificationViewModel` live `GET /api/notifications` + sorotan catatan dokter di `HistoryDetailScreen` |
 | T16 | Beranda: pakai `GET /api/home` (setelah T23) dengan cache stale-while-revalidate | Farrel | Selesai (Android) | `aec6635`, fallback 404 siap menunggu T23 |
 | T17 | Splash saat offline dengan token kedaluwarsa: tetap izinkan skrining offline. README menyebut sudah, tetapi perlu dicek terhadap diagram Login | Rizky | Selesai (Android) | `AuthRepository.bootstrap` mengembalikan `OFFLINE_SESSION` |
 
@@ -95,8 +95,8 @@ Status "Cek" di bawah berarti kode sudah memuat sebagian tugas, tetapi belum dib
 | --- | --- | --- | --- | --- | --- |
 | T34 | KB baru: G23 (reaksi alergi berat), pemicu E01–E11, `jalur` dan `pertanyaan_per_jalur` per gejala, `gerbang`, aturan R02d, R08b (CF_pakar 0,60), R16/R17 diperluas (E02, E05), R21; naikkan `version` dan salin `kb/*.json` ke kedua repo | keduanya | Farrel | Belum | |
 | T35 | Mesin Kotlin dan TS: fakta E01–E11, status "tidak ditanyakan" = CF 0, aturan baru T34; pemicu tidak pernah menurunkan triase; tes paritas | keduanya | Farel | Belum | |
-| T36 | Android: alur skrining efisien 4 tahap K13 (Subjek+Keluhan Utama 1 layar, 1 Layar Fokus Red Flag G17–G23, 12 gejala inti adaptif+gerbang+silang G16, 1 layar Durasi & Risiko terfokus per jalur, keluhan tambahan opsional, data-driven siap KB v2) | screna-mobile-app | Galuh, Farel | Review | branch `fitur/T38-polish-android-k10` |
-| T37 | S5: larangan makan/minum makanan yang dicurigai untuk G23; Ringkasan IGD & PDF (Cyan K12) memuat pemicu, catatan riwayat alergi profil, dan jam terakhir makan/minum. S6: edukasi sesuai pemicu di urutan atas | screna-mobile-app | Galuh | Review | `559142c`, `fitur/T38-polish-android-k10` |
+| T36 | Android: alur skrining efisien 4 tahap K13 (Subjek+Keluhan Utama 1 layar, 1 Layar Fokus Red Flag G17-G23, 12 gejala inti adaptif+gerbang+silang G16, 1 layar Durasi & Risiko terfokus per jalur, keluhan tambahan opsional, data-driven siap KB v2) | screna-mobile-app | Galuh, Farel | Selesai | `ScreeningViewModel` + `InteractiveBody3DView` + sinkron `clinicalMetadata` & G21-G23 server |
+| T37 | S5: larangan makan/minum makanan yang dicurigai untuk G23; Ringkasan IGD & PDF memuat pemicu, catatan riwayat alergi profil, dan jam terakhir makan/minum. S6: edukasi sesuai pemicu di urutan atas | screna-mobile-app | Galuh | Selesai | `ScreeningResultScreens` + `ScreeningPdfExporter` + `ScreeningDetail.svelte` |
 | T38 | Profil: kolom riwayat alergi makanan/obat (opsional) -> otomatis mengisi E11; kolom server `users.riwayat_alergi` | keduanya | Galuh, Farrel | Selesai | Android + `screna-pwa` (`schema.pg.sql`, `auth.ts`) |
 | T39 | Kolom DB baru: `gejala.kategori`, `gejala.jalur`, `gejala.pertanyaan_per_jalur`, `gejala.gerbang`, `sesi_skrining.keluhan_utama`, `keluhan_tambahan`, `lokasi_nyeri`, `jam_makan_terakhir`, `jawaban_skrining.status` | screna-pwa | Farrel | Belum | |
 | T40 | Editor KB di dashboard ahli pakar: kelola jalur, gerbang, pemicu, dan G23 | screna-pwa | Farrel | Belum | |
