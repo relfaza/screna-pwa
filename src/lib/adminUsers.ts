@@ -5,12 +5,17 @@ import { session } from './session.svelte';
 
 export type AdminStaffAccountStatus = 'Tertunda' | 'Aktif' | 'Nonaktif';
 export type StaffRoleFilter = 'semua' | 'dokter' | 'admin';
+export type StaffStatusFilter = 'semua' | 'pending' | 'aktif' | 'nonaktif';
 export type StaffSort = 'nama_asc' | 'nama_desc';
+
+export type PatientStatusFilter = 'semua' | 'aktif' | 'nonaktif';
+export type PatientSort = 'terbaru' | 'nama_asc' | 'skrining_desc';
 
 export interface AdminStaffItem {
   id: number;
   nama: string;
   email: string;
+  noHp: string | null;
   peran: 'dokter' | 'admin';
   nomorStr: string | null;
   spesialisasi: string | null;
@@ -18,8 +23,12 @@ export interface AdminStaffItem {
   statusVerifikasi: DoctorVerificationStatus | null;
   catatanVerifikasi: string | null;
   aktif: boolean;
+  wajibGantiSandi: boolean;
   alasanNonaktif: string | null;
   statusAkun: AdminStaffAccountStatus;
+  versiDisusun: number;
+  validasiSelesai: number;
+  terakhirAktif: string | null;
   isSelf: boolean;
   createdAt: string;
 }
@@ -30,6 +39,39 @@ export interface AdminStaffListResponse {
   page: number;
   pageSize: number;
   totalPages: number;
+}
+
+export interface AdminPatientItem {
+  id: number;
+  nama: string;
+  email: string;
+  noHp: string | null;
+  jenisKelamin: string | null;
+  kelompokUsia: string;
+  kelompokRentanManual: boolean;
+  punyaRiwayatAlergi: boolean;
+  disclaimerDisetujui: boolean;
+  kebijakanPrivasiDisetujui: boolean;
+  aktif: boolean;
+  alasanNonaktif: string | null;
+  jumlahSkrining: number;
+  skriningTerakhirPada: string | null;
+  createdAt: string;
+}
+
+export interface AdminPatientListResponse {
+  items: AdminPatientItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  ringkasan: {
+    totalPasien: number;
+    aktif: number;
+    nonaktif: number;
+    baru7Hari: number;
+    patuhPrivasi: number;
+  };
 }
 
 export interface AdminStaffActionResponse {
@@ -52,8 +94,17 @@ export interface CreatePakarStaffPayload {
 
 export interface FetchAdminStaffParams {
   peran: StaffRoleFilter;
+  status?: StaffStatusFilter;
   q: string;
   sort: StaffSort;
+  page: number;
+  pageSize?: number;
+}
+
+export interface FetchAdminPatientsParams {
+  status: PatientStatusFilter;
+  q: string;
+  sort: PatientSort;
   page: number;
   pageSize?: number;
 }
@@ -87,6 +138,7 @@ async function fetchAdminStaffFallback(params: FetchAdminStaffParams): Promise<A
         id: u.id,
         nama: u.nama,
         email: u.email,
+        noHp: doc?.noHp ?? null,
         peran: u.peran,
         nomorStr: doc?.nomorStr ?? null,
         spesialisasi: doc?.spesialisasi ?? null,
@@ -94,8 +146,12 @@ async function fetchAdminStaffFallback(params: FetchAdminStaffParams): Promise<A
         statusVerifikasi,
         catatanVerifikasi: doc?.catatan ?? null,
         aktif: u.aktif,
+        wajibGantiSandi: false,
         alasanNonaktif: u.alasanNonaktif,
         statusAkun: deriveStatusAkun(u.peran, u.aktif, statusVerifikasi),
+        versiDisusun: 0,
+        validasiSelesai: 0,
+        terakhirAktif: null,
         isSelf: u.id === currentId,
         createdAt: u.createdAt,
       };
@@ -104,6 +160,13 @@ async function fetchAdminStaffFallback(params: FetchAdminStaffParams): Promise<A
   if (params.peran !== 'semua') {
     merged = merged.filter((item) => item.peran === params.peran);
   }
+  if (params.status === 'pending') {
+    merged = merged.filter((item) => item.statusAkun === 'Tertunda');
+  } else if (params.status === 'aktif') {
+    merged = merged.filter((item) => item.statusAkun === 'Aktif');
+  } else if (params.status === 'nonaktif') {
+    merged = merged.filter((item) => item.statusAkun === 'Nonaktif');
+  }
 
   const q = params.q.trim().toLowerCase();
   if (q) {
@@ -111,7 +174,9 @@ async function fetchAdminStaffFallback(params: FetchAdminStaffParams): Promise<A
       (item) =>
         item.nama.toLowerCase().includes(q) ||
         item.email.toLowerCase().includes(q) ||
-        (item.nomorStr ?? '').toLowerCase().includes(q)
+        (item.nomorStr ?? '').toLowerCase().includes(q) ||
+        (item.spesialisasi ?? '').toLowerCase().includes(q) ||
+        (item.instansi ?? '').toLowerCase().includes(q)
     );
   }
 
@@ -120,7 +185,7 @@ async function fetchAdminStaffFallback(params: FetchAdminStaffParams): Promise<A
     return params.sort === 'nama_desc' ? -cmp : cmp;
   });
 
-  const pageSize = params.pageSize ?? 5;
+  const pageSize = params.pageSize ?? 8;
   const total = merged.length;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const page = Math.min(Math.max(1, params.page), totalPages);
@@ -138,10 +203,11 @@ async function fetchAdminStaffFallback(params: FetchAdminStaffParams): Promise<A
 export async function fetchAdminStaff(params: FetchAdminStaffParams): Promise<AdminStaffListResponse> {
   const qs = new URLSearchParams();
   if (params.peran !== 'semua') qs.set('peran', params.peran);
+  if (params.status && params.status !== 'semua') qs.set('status', params.status);
   if (params.q.trim()) qs.set('q', params.q.trim());
   qs.set('sort', params.sort);
   qs.set('page', String(params.page));
-  qs.set('pageSize', String(params.pageSize ?? 5));
+  qs.set('pageSize', String(params.pageSize ?? 8));
 
   try {
     return await api.get<AdminStaffListResponse>(`/api/admin/staff?${qs}`);
@@ -151,6 +217,28 @@ export async function fetchAdminStaff(params: FetchAdminStaffParams): Promise<Ad
     }
     throw err;
   }
+}
+
+export async function fetchAdminPatients(params: FetchAdminPatientsParams): Promise<AdminPatientListResponse> {
+  const qs = new URLSearchParams();
+  if (params.status !== 'semua') qs.set('status', params.status);
+  if (params.q.trim()) qs.set('q', params.q.trim());
+  qs.set('sort', params.sort);
+  qs.set('page', String(params.page));
+  qs.set('pageSize', String(params.pageSize ?? 8));
+
+  return api.get<AdminPatientListResponse>(`/api/admin/patients?${qs}`);
+}
+
+export async function updatePatientAccountStatus(
+  userId: number,
+  aktif: boolean,
+  alasan?: string
+): Promise<{ ok: true; aktif: boolean; message: string }> {
+  return api.post(`/api/admin/patients/${userId}/status`, {
+    aktif,
+    alasan: alasan?.trim() || undefined,
+  });
 }
 
 export async function approveStaffStr(userId: number, nama: string): Promise<AdminStaffActionResponse> {

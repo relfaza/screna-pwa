@@ -1,11 +1,12 @@
 <script lang="ts">
   import BrandLogo from '../BrandLogo.svelte';
 
-  export type AdminSection = 'ringkasan' | 'pengguna' | 'kb' | 'audit';
+  export type AdminSection = 'ringkasan' | 'kb' | 'pengguna' | 'audit' | 'profil';
 
   interface Props {
     active: AdminSection;
     pendingPakar?: number;
+    pendingKbCount?: number;
     loggingOut?: boolean;
     mobileOpen?: boolean;
     onSelect: (section: AdminSection) => void;
@@ -16,6 +17,7 @@
   let {
     active,
     pendingPakar = 0,
+    pendingKbCount = 0,
     loggingOut = false,
     mobileOpen = false,
     onSelect,
@@ -24,10 +26,11 @@
   }: Props = $props();
 
   const items: Array<{ id: AdminSection; label: string }> = [
-    { id: 'ringkasan', label: 'Ringkasan' },
-    { id: 'pengguna', label: 'Manajemen Pengguna' },
-    { id: 'kb', label: 'Basis Pengetahuan' },
-    { id: 'audit', label: 'Log Audit' },
+    { id: 'ringkasan', label: 'Ringkasan & Analitik' },
+    { id: 'kb', label: 'Persetujuan Konten' },
+    { id: 'pengguna', label: 'Dokter & Pengguna' },
+    { id: 'audit', label: 'Log Audit & Keamanan' },
+    { id: 'profil', label: 'Profil Admin' },
   ];
 
   function handleSelect(id: AdminSection) {
@@ -45,7 +48,7 @@
   ></button>
 {/if}
 
-<aside class="sidebar" class:open={mobileOpen} aria-label="Navigasi Panel Administrasi Screna">
+<aside class="sidebar" class:open={mobileOpen} aria-label="Navigasi Panel Admin Screna">
   <div class="sidebar-top">
     <div class="brand-head">
       <div class="brand-mark" aria-hidden="true">
@@ -53,7 +56,7 @@
       </div>
       <div class="brand-copy">
         <span class="brand-name">Screna</span>
-        <span class="brand-sub">Panel Administrasi</span>
+        <span class="brand-sub">Portal Admin</span>
       </div>
     </div>
 
@@ -69,44 +72,45 @@
           <span class="nav-icon" aria-hidden="true">
             {#if item.id === 'ringkasan'}
               <svg viewBox="0 0 24 24" fill="none">
-                <rect x="3.5" y="3.5" width="7" height="7" rx="2" stroke="currentColor" stroke-width="1.8" />
-                <rect x="13.5" y="3.5" width="7" height="7" rx="2" stroke="currentColor" stroke-width="1.8" />
-                <rect x="3.5" y="13.5" width="7" height="7" rx="2" stroke="currentColor" stroke-width="1.8" />
-                <rect x="13.5" y="13.5" width="7" height="7" rx="2" stroke="currentColor" stroke-width="1.8" />
+                <rect x="4" y="4" width="7" height="7" rx="2" stroke="currentColor" stroke-width="1.8" />
+                <rect x="13" y="4" width="7" height="5" rx="2" stroke="currentColor" stroke-width="1.8" />
+                <rect x="13" y="11" width="7" height="9" rx="2" stroke="currentColor" stroke-width="1.8" />
+                <rect x="4" y="13" width="7" height="7" rx="2" stroke="currentColor" stroke-width="1.8" />
+              </svg>
+            {:else if item.id === 'kb'}
+              <svg viewBox="0 0 24 24" fill="none">
+                <path
+                  d="M12 3.25L18.5 5.8V10.9C18.5 15.1 15.7 18.75 12 20C8.3 18.75 5.5 15.1 5.5 10.9V5.8L12 3.25Z"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linejoin="round"
+                />
+                <path
+                  d="M9.1 11.9L11.1 13.9L15.1 9.9"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
               </svg>
             {:else if item.id === 'pengguna'}
               <svg viewBox="0 0 24 24" fill="none">
-                <circle cx="9.5" cy="8" r="3.25" stroke="currentColor" stroke-width="1.8" />
+                <circle cx="9.5" cy="8.25" r="3.2" stroke="currentColor" stroke-width="1.8" />
                 <path
-                  d="M3.5 19C3.5 15.96 6.19 13.75 9.5 13.75C12.81 13.75 15.5 15.96 15.5 19"
+                  d="M3.75 19C3.75 16.05 6.3 13.9 9.5 13.9C12.7 13.9 15.25 16.05 15.25 19"
                   stroke="currentColor"
                   stroke-width="1.8"
                   stroke-linecap="round"
                 />
-                <circle cx="16.75" cy="9.25" r="2.25" stroke="currentColor" stroke-width="1.7" />
+                <circle cx="16.8" cy="9.4" r="2.2" stroke="currentColor" stroke-width="1.7" />
                 <path
-                  d="M16.75 14C18.9 14 20.5 15.4 20.5 17.6"
+                  d="M16.8 14.1C18.9 14.1 20.5 15.5 20.5 17.6"
                   stroke="currentColor"
                   stroke-width="1.7"
                   stroke-linecap="round"
                 />
               </svg>
-            {:else if item.id === 'kb'}
-              <svg viewBox="0 0 24 24" fill="none">
-                <path
-                  d="M4.5 5.75C4.5 4.78 5.28 4 6.25 4H11C12.1 4 13 4.9 13 6V19.5C13 18.67 12.33 18 11.5 18H6.25C5.28 18 4.5 17.22 4.5 16.25V5.75Z"
-                  stroke="currentColor"
-                  stroke-width="1.8"
-                  stroke-linejoin="round"
-                />
-                <path
-                  d="M19.5 5.75C19.5 4.78 18.72 4 17.75 4H15C13.9 4 13 4.9 13 6V19.5C13 18.67 13.67 18 14.5 18H17.75C18.72 18 19.5 17.22 19.5 16.25V5.75Z"
-                  stroke="currentColor"
-                  stroke-width="1.8"
-                  stroke-linejoin="round"
-                />
-              </svg>
-            {:else}
+            {:else if item.id === 'audit'}
               <svg viewBox="0 0 24 24" fill="none">
                 <path
                   d="M7 4.5H14.5L18.5 8.5V19.5H7C5.9 19.5 5 18.6 5 17.5V6.5C5 5.4 5.9 4.5 7 4.5Z"
@@ -117,11 +121,27 @@
                 <path d="M14 4.5V9H18.5" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
                 <path d="M8.5 12.5H15M8.5 15.75H13.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
               </svg>
+            {:else}
+              <svg viewBox="0 0 24 24" fill="none">
+                <circle cx="12" cy="8.5" r="3.6" stroke="currentColor" stroke-width="1.8" />
+                <path
+                  d="M5.25 19.25C5.25 15.8 8.27 13.5 12 13.5C15.73 13.5 18.75 15.8 18.75 19.25"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                />
+              </svg>
             {/if}
           </span>
           <span class="nav-label">{item.label}</span>
-          {#if item.id === 'pengguna' && pendingPakar > 0}
-            <span class="nav-badge" title="Pakar menunggu verifikasi STR">{pendingPakar}</span>
+          {#if item.id === 'kb' && pendingKbCount > 0}
+            <span class="nav-badge ready" title="Pembaruan dokter menunggu keputusan Admin">
+              {pendingKbCount}
+            </span>
+          {:else if item.id === 'pengguna' && pendingPakar > 0}
+            <span class="nav-badge" title="Dokter menunggu verifikasi STR">
+              {pendingPakar}
+            </span>
           {/if}
         </button>
       {/each}
@@ -129,8 +149,8 @@
   </div>
 
   <div class="sidebar-bottom">
-    <div class="role-notice" role="note" aria-label="Batasan Peran Admin">
-      <div class="role-notice-head">
+    <div class="role-card" role="note" aria-label="Tata Kelola dan Privasi Admin">
+      <div class="role-head">
         <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
           <path
             d="M10 2.5L16.25 5V9.8C16.25 13.65 13.63 16.96 10 18C6.37 16.96 3.75 13.65 3.75 9.8V5L10 2.5Z"
@@ -138,12 +158,17 @@
             stroke-width="1.6"
             stroke-linejoin="round"
           />
-          <path d="M10 6.75V10.25" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
-          <circle cx="10" cy="13" r="0.85" fill="currentColor" />
+          <path
+            d="M7.25 10.25L9.2 12.2L13 8.2"
+            stroke="currentColor"
+            stroke-width="1.65"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
         </svg>
-        <strong>Batasan Peran Admin</strong>
+        <strong>Tata Kelola &amp; Privasi</strong>
       </div>
-      <p>Admin tidak membuka data medis pasien teridentifikasi dan tidak mengubah isi klinis secara langsung.</p>
+      <p>Seluruh analitik bersifat agregat anonim. Isi skrining individu pasien tetap dilindungi sesuai UU PDP.</p>
     </div>
 
     <button type="button" class="logout-btn" onclick={onLogout} disabled={loggingOut}>
@@ -175,8 +200,10 @@
   .sidebar {
     width: 268px;
     flex-shrink: 0;
-    background: var(--screna-surface);
-    border-right: 1px solid var(--screna-border);
+    background: var(--screna-glass-strong);
+    backdrop-filter: saturate(1.8) blur(20px);
+    -webkit-backdrop-filter: saturate(1.8) blur(20px);
+    border-right: 1px solid var(--screna-glass-border);
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -205,17 +232,17 @@
   .brand-mark {
     width: 38px;
     height: 38px;
-    border-radius: 11px;
+    border-radius: 12px;
     display: grid;
     place-items: center;
     flex-shrink: 0;
-    box-shadow: 0 6px 14px rgba(14, 165, 233, 0.24);
+    box-shadow: 0 8px 18px rgba(14, 165, 233, 0.24);
   }
 
   .brand-copy {
     display: flex;
     flex-direction: column;
-    gap: 0.12rem;
+    gap: 0.1rem;
   }
 
   .brand-name {
@@ -227,7 +254,7 @@
   }
 
   .brand-sub {
-    font-size: 0.76rem;
+    font-size: 0.75rem;
     font-weight: 600;
     color: var(--screna-text-secondary);
     line-height: 1.2;
@@ -236,7 +263,7 @@
   .nav-list {
     display: flex;
     flex-direction: column;
-    gap: 0.3rem;
+    gap: 0.28rem;
   }
 
   .nav-item {
@@ -245,14 +272,14 @@
     align-items: center;
     gap: 0.75rem;
     padding: 0.72rem 0.9rem;
-    border: none;
-    border-radius: 13px;
+    border: 1px solid transparent;
+    border-radius: 14px;
     background: transparent;
     color: var(--screna-text-secondary);
-    font: 600 0.9rem/1.25 var(--screna-font);
+    font: 600 0.89rem/1.25 var(--screna-font);
     text-align: left;
     cursor: pointer;
-    transition: background-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
   }
 
   .nav-item:hover {
@@ -266,6 +293,7 @@
 
   .nav-item.active {
     background: var(--screna-accent-bg);
+    border-color: var(--screna-accent-border);
     color: var(--nila-gelap);
     font-weight: 700;
   }
@@ -286,6 +314,7 @@
 
   .nav-label {
     flex: 1;
+    white-space: nowrap;
   }
 
   .nav-badge {
@@ -295,6 +324,7 @@
     border-radius: 999px;
     background: var(--t2-latar);
     color: var(--t2-teks);
+    border: 1px solid var(--t2-garis);
     font-size: 0.72rem;
     font-weight: 800;
     display: inline-flex;
@@ -302,42 +332,47 @@
     justify-content: center;
   }
 
+  .nav-badge.ready {
+    background: var(--screna-accent-bg);
+    color: var(--nila-gelap);
+    border-color: var(--screna-accent-border);
+  }
+
   .sidebar-bottom {
     display: flex;
     flex-direction: column;
-    gap: 0.9rem;
-    padding-top: 1.25rem;
-    border-top: 1px solid var(--screna-border);
+    gap: 0.85rem;
+    padding-top: 1.1rem;
+    border-top: 1px solid var(--garis-lembut);
   }
 
-  .role-notice {
-    background: var(--screna-surface-2);
-    border: 1px solid var(--screna-border);
-    border-radius: 15px;
-    padding: 0.85rem 0.9rem;
+  .role-card {
+    background: var(--screna-accent-soft);
+    border: 1px solid var(--screna-accent-border);
+    border-radius: 16px;
+    padding: 0.85rem 0.92rem;
   }
 
-  .role-notice-head {
+  .role-head {
     display: flex;
     align-items: center;
     gap: 0.45rem;
-    color: var(--screna-primary);
-    font-size: 0.8rem;
-    margin-bottom: 0.35rem;
+    color: var(--nila-gelap);
+    font-size: 0.79rem;
+    margin-bottom: 0.28rem;
   }
 
-  .role-notice-head svg {
+  .role-head svg {
     width: 16px;
     height: 16px;
     flex-shrink: 0;
   }
 
-  .role-notice p {
+  .role-card p {
     margin: 0;
-    font-size: 0.77rem;
-    line-height: 1.48;
+    font-size: 0.75rem;
+    line-height: 1.46;
     color: var(--screna-text-secondary);
-    max-width: none;
   }
 
   .logout-btn {
@@ -345,13 +380,13 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 0.55rem;
-    padding: 0.7rem 0.9rem;
+    gap: 0.52rem;
+    padding: 0.68rem 0.9rem;
     border-radius: 999px;
     border: 1px solid var(--screna-border);
     background: var(--screna-surface);
     color: var(--t1-teks);
-    font: 600 0.88rem/1 var(--screna-font);
+    font: 600 0.86rem/1 var(--screna-font);
     cursor: pointer;
     transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
   }
@@ -371,8 +406,8 @@
   }
 
   .logout-btn svg {
-    width: 18px;
-    height: 18px;
+    width: 17px;
+    height: 17px;
   }
 
   @media (max-width: 960px) {
@@ -381,7 +416,7 @@
       position: fixed;
       inset: 0;
       border: none;
-      background: rgba(15, 23, 42, 0.42);
+      background: rgba(15, 23, 42, 0.4);
       backdrop-filter: blur(4px);
       z-index: 35;
       cursor: pointer;

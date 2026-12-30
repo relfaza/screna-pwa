@@ -16,7 +16,16 @@
 
   let { searchQuery = '', refreshKey = 0 }: Props = $props();
 
-  const PAGE_SIZE = 8;
+  const PAGE_SIZE = 10;
+
+  const FILTER_CHIPS: Array<{ id: AuditActivityFilter; label: string }> = [
+    { id: 'semua', label: 'Semua' },
+    { id: 'autentikasi', label: 'Autentikasi' },
+    { id: 'verifikasi_str', label: 'Verifikasi STR' },
+    { id: 'manajemen_akun', label: 'Manajemen Akun' },
+    { id: 'uji_regresi', label: 'Uji Keamanan' },
+    { id: 'publikasi_versi', label: 'Publikasi & Draf' },
+  ];
 
   let activityFilter = $state<AuditActivityFilter>('semua');
   let sort = $state<AuditTimeSort>('waktu_desc');
@@ -112,42 +121,43 @@
 <section class="audit-section" aria-labelledby="audit-heading">
   <div class="section-top">
     <div class="section-copy">
-      <h2 id="audit-heading">Log Audit</h2>
-      <p>Catatan aktivitas administratif, pengelolaan akun, dan perubahan versi basis pengetahuan (UU PDP).</p>
+      <h2 id="audit-heading">Log Audit &amp; Keamanan</h2>
+      <p>Rekam jejak seluruh perubahan akun, verifikasi STR dokter, pengujian keamanan, dan rilis konten ke HP.</p>
     </div>
 
-    <div class="section-controls">
-      <label class="select-wrap">
-        <span class="sr-only">Filter Aktivitas</span>
-        <select aria-label="Filter Aktivitas" bind:value={activityFilter}>
-          <option value="semua">Semua Aktivitas</option>
-          <option value="autentikasi">Autentikasi</option>
-          <option value="verifikasi_str">Verifikasi STR</option>
-          <option value="manajemen_akun">Manajemen Akun</option>
-          <option value="uji_regresi">Uji Regresi</option>
-          <option value="publikasi_versi">Publikasi Versi</option>
-        </select>
-      </label>
+    <button type="button" class="export-btn" disabled={exporting || loading} onclick={handleExportCsv}>
+      <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+        <path
+          d="M10 3.25V12.25M10 12.25L6.5 8.75M10 12.25L13.5 8.75"
+          stroke="currentColor"
+          stroke-width="1.7"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+        <path
+          d="M3.75 13.75V15.5C3.75 16.19 4.31 16.75 5 16.75H15C15.69 16.75 16.25 16.19 16.25 15.5V13.75"
+          stroke="currentColor"
+          stroke-width="1.7"
+          stroke-linecap="round"
+        />
+      </svg>
+      <span>{exporting ? 'Mengekspor...' : 'Ekspor CSV'}</span>
+    </button>
+  </div>
 
-      <button type="button" class="export-btn" disabled={exporting || loading} onclick={handleExportCsv}>
-        <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-          <path
-            d="M10 3.25V12.25M10 12.25L6.5 8.75M10 12.25L13.5 8.75"
-            stroke="currentColor"
-            stroke-width="1.7"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-          <path
-            d="M3.75 13.75V15.5C3.75 16.19 4.31 16.75 5 16.75H15C15.69 16.75 16.25 16.19 16.25 15.5V13.75"
-            stroke="currentColor"
-            stroke-width="1.7"
-            stroke-linecap="round"
-          />
-        </svg>
-        <span>{exporting ? 'Mengekspor...' : 'Ekspor CSV'}</span>
+  <div class="chip-row" role="tablist" aria-label="Filter kategori log audit">
+    {#each FILTER_CHIPS as chip (chip.id)}
+      <button
+        type="button"
+        role="tab"
+        class="filter-chip"
+        class:active={activityFilter === chip.id}
+        aria-selected={activityFilter === chip.id}
+        onclick={() => (activityFilter = chip.id)}
+      >
+        {chip.label}
       </button>
-    </div>
+    {/each}
   </div>
 
   {#if notice}
@@ -166,17 +176,17 @@
     </div>
   {/if}
 
-  <div class="table-card">
+  <div class="glass-table-card">
     <div class="table-scroll">
       <table class="audit-table">
         <thead>
           <tr>
             <th>Pelaku</th>
-            <th>Aksi</th>
-            <th>Entitas</th>
+            <th>Aktivitas</th>
+            <th>Objek &amp; Keterangan</th>
             <th class="col-time">
               <button type="button" class="sort-btn" onclick={toggleSort} aria-label="Urutkan berdasarkan waktu">
-                <span>Waktu</span>
+                <span>Waktu (WIB)</span>
                 <svg class="sort-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                   <path
                     d="M5.5 6.25L8 3.75L10.5 6.25"
@@ -200,7 +210,7 @@
 
         <tbody>
           {#if loading}
-            {#each [1, 2, 3, 4] as row (row)}
+            {#each [1, 2, 3, 4, 5] as row (row)}
               <tr aria-hidden="true">
                 <td><div class="sk sk-actor"></div></td>
                 <td><div class="sk sk-action"></div></td>
@@ -233,7 +243,14 @@
                 <td>
                   <span class={`action-pill ${item.kategori}`}>{item.aksi}</span>
                 </td>
-                <td class="entity-cell">{item.entitas}</td>
+                <td class="entity-cell">
+                  <div class="entity-wrap">
+                    <strong>{item.entitas}</strong>
+                    {#if item.detail}
+                      <span>{item.detail}</span>
+                    {/if}
+                  </div>
+                </td>
                 <td class="time-cell">{formatAuditWibTime(item.waktu)}</td>
               </tr>
             {/each}
@@ -293,19 +310,7 @@
   .audit-section {
     display: flex;
     flex-direction: column;
-    gap: 1.1rem;
-  }
-
-  .sr-only {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
+    gap: 1.05rem;
   }
 
   .section-top {
@@ -318,7 +323,7 @@
 
   .section-copy h2 {
     margin: 0 0 0.2rem;
-    font-size: 1.2rem;
+    font-size: 1.25rem;
     font-weight: 800;
     color: var(--screna-text);
     letter-spacing: -0.025em;
@@ -326,42 +331,51 @@
 
   .section-copy p {
     margin: 0;
-    font-size: 0.86rem;
+    font-size: 0.85rem;
     color: var(--screna-text-secondary);
   }
 
-  .section-controls {
+  .chip-row {
     display: flex;
     align-items: center;
-    gap: 0.65rem;
+    gap: 0.45rem;
     flex-wrap: wrap;
   }
 
-  .select-wrap select {
-    min-height: 38px;
-    height: 38px;
-    padding: 0.35rem 2rem 0.35rem 0.9rem;
-    border: 1px solid var(--screna-border);
+  .filter-chip {
+    min-height: 36px;
+    padding: 0.4rem 0.92rem;
     border-radius: 999px;
-    background: var(--screna-surface);
-    color: var(--screna-text);
-    font: 600 0.84rem/1.2 var(--screna-font);
-    width: auto;
-    min-width: 170px;
+    border: 1px solid var(--screna-glass-border);
+    background: var(--screna-glass-strong);
+    color: var(--screna-text-secondary);
+    font: 600 0.8rem/1 var(--screna-font);
     cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+  }
+
+  .filter-chip:active {
+    transform: scale(0.97);
+  }
+
+  .filter-chip.active {
+    background: var(--screna-accent-bg);
+    border-color: var(--screna-accent-border);
+    color: var(--nila-gelap);
+    font-weight: 700;
   }
 
   .export-btn {
-    min-height: 38px;
+    min-height: 40px;
     display: inline-flex;
     align-items: center;
     gap: 0.45rem;
-    padding: 0.45rem 1rem;
+    padding: 0.48rem 1.05rem;
     border-radius: 999px;
     border: 1px solid var(--screna-accent-border);
     background: var(--screna-accent-bg);
     color: var(--nila-gelap);
-    font: 700 0.84rem/1 var(--screna-font);
+    font: 700 0.83rem/1 var(--screna-font);
     cursor: pointer;
     transition: opacity 0.15s ease, transform 0.12s ease;
   }
@@ -386,7 +400,7 @@
     justify-content: space-between;
     gap: 0.75rem;
     padding: 0.82rem 1.05rem;
-    border-radius: 14px;
+    border-radius: 16px;
     font-size: 0.86rem;
     font-weight: 600;
   }
@@ -421,12 +435,14 @@
     cursor: pointer;
   }
 
-  .table-card {
-    background: var(--screna-surface);
-    border: 1px solid var(--screna-border);
-    border-radius: 20px;
+  .glass-table-card {
+    background: var(--screna-glass-card);
+    backdrop-filter: saturate(1.8) blur(18px);
+    -webkit-backdrop-filter: saturate(1.8) blur(18px);
+    border: 1px solid var(--screna-glass-border);
+    box-shadow: var(--screna-glass-specular), var(--screna-shadow-sm);
+    border-radius: 22px;
     overflow: hidden;
-    box-shadow: var(--screna-shadow-sm);
   }
 
   .table-scroll {
@@ -436,13 +452,13 @@
   .audit-table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 0.88rem;
+    font-size: 0.86rem;
   }
 
   .audit-table thead th {
     background: var(--screna-surface-2);
     color: var(--screna-text-secondary);
-    font-size: 0.75rem;
+    font-size: 0.72rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.04em;
@@ -452,9 +468,9 @@
   }
 
   .audit-table tbody td {
-    padding: 0.92rem 1.15rem;
+    padding: 0.9rem 1.15rem;
     border-bottom: 1px solid var(--garis-lembut);
-    vertical-align: middle;
+    vertical-align: top;
     color: var(--screna-text);
   }
 
@@ -487,12 +503,29 @@
 
   .actor-cell {
     font-weight: 700;
-    min-width: 170px;
+    min-width: 165px;
   }
 
   .entity-cell {
+    min-width: 240px;
+    max-width: 440px;
+  }
+
+  .entity-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 0.16rem;
+  }
+
+  .entity-wrap strong {
+    font-size: 0.84rem;
+    color: var(--screna-text);
+  }
+
+  .entity-wrap span {
+    font-size: 0.76rem;
     color: var(--screna-text-secondary);
-    min-width: 185px;
+    line-height: 1.4;
   }
 
   .time-cell {
@@ -500,7 +533,7 @@
     white-space: nowrap;
     color: var(--screna-text-secondary);
     font-variant-numeric: tabular-nums;
-    font-size: 0.83rem;
+    font-size: 0.81rem;
   }
 
   .action-pill {
@@ -508,7 +541,7 @@
     align-items: center;
     padding: 0.24rem 0.68rem;
     border-radius: 999px;
-    font-size: 0.76rem;
+    font-size: 0.75rem;
     font-weight: 700;
     white-space: nowrap;
     background: var(--screna-surface-2);
@@ -576,12 +609,12 @@
     gap: 0.75rem 1rem;
     flex-wrap: wrap;
     padding: 0.85rem 1.15rem;
-    border-top: 1px solid var(--screna-border);
+    border-top: 1px solid var(--garis-lembut);
     background: var(--screna-surface-2);
   }
 
   .table-count {
-    font-size: 0.82rem;
+    font-size: 0.81rem;
     color: var(--screna-text-secondary);
     font-weight: 500;
   }
@@ -629,6 +662,6 @@
 
   .sk-actor { width: 130px; }
   .sk-action { width: 120px; }
-  .sk-entity { width: 160px; }
+  .sk-entity { width: 200px; }
   .sk-time { width: 110px; margin-left: auto; }
 </style>

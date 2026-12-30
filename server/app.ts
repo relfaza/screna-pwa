@@ -10,7 +10,7 @@ import { sharingRoutes } from './routes/sharing';
 import { adminRoutes } from './routes/admin';
 import { adminAuthRoutes } from './routes/adminAuth';
 import { adminOverviewRoutes } from './routes/adminOverview';
-import { adminUsersRoutes } from './routes/adminUsers';
+import { adminPatientsRoutes, adminUsersRoutes } from './routes/adminUsers';
 import { adminAuditLogRoutes } from './routes/adminAuditLog';
 import { pakarAuthRoutes } from './routes/pakarAuth';
 import { pakarOverviewRoutes } from './routes/pakarOverview';
@@ -61,6 +61,7 @@ export function createApp(ctx: AppContext) {
     .use(adminAuthRoutes(ctx))
     .use(adminOverviewRoutes(ctx))
     .use(adminUsersRoutes(ctx))
+    .use(adminPatientsRoutes(ctx))
     .use(adminAuditLogRoutes(ctx))
     .use(pakarAuthRoutes(ctx))
     .use(pakarOverviewRoutes(ctx))

@@ -1,5 +1,56 @@
 import type { AdminStats } from '../../shared/api';
+import type { KbStatus } from '../../shared/types';
 import { ApiError, api } from './api';
+
+export interface AdminAgeGroupStat {
+  kelompok: string;
+  jumlah: number;
+  persen: number;
+}
+
+export interface AdminDailyTrendPoint {
+  tanggal: string;
+  labelHari: string;
+  total: number;
+  darurat: number;
+  konsultasi: number;
+  mandiri: number;
+}
+
+export interface AdminReleaseQueueItem {
+  versi: number;
+  status: KbStatus;
+  catatan: string | null;
+  catatanRevisiAdmin: string | null;
+  ujiKeamananLulus: boolean;
+  sensitivitasBahaya: number | null;
+  ketepatanPenanganan: number | null;
+  penyusun: string[];
+  validatorNama: string | null;
+  diperbaruiPada: string;
+}
+
+export interface AdminExpertPerformanceItem {
+  id: number;
+  nama: string;
+  spesialisasi: string;
+  instansi: string;
+  statusVerifikasi: string;
+  aktif: boolean;
+  versiDisusun: number;
+  validasiSelesai: number;
+  totalAktivitas: number;
+  terakhirAktif: string | null;
+}
+
+export interface AdminUpdateRecommendation {
+  prioritas: 'tinggi' | 'sedang' | 'info';
+  kategori: string;
+  judul: string;
+  alasan: string;
+  aksiLabel: string;
+  targetMenu: 'kb' | 'pengguna' | 'audit' | 'ringkasan';
+}
 
 export interface AdminOperationalOverview {
   users: {
@@ -30,6 +81,90 @@ export interface AdminOperationalOverview {
     rulesCount: number;
     symptomsCount: number;
   };
+  penggunaDetail?: {
+    pasienAktif: number;
+    pasienNonaktif: number;
+    pasienBaru7Hari: number;
+    pasienBaru30Hari: number;
+    kepatuhanPrivasiPersen: number;
+    punyaCatatanAlergi: number;
+    kelompokRentanTerdaftar: number;
+    profilLengkapPersen: number;
+    pakarTerverifikasi: number;
+    pakarMenunggu: number;
+    pakarDitolak: number;
+    pakarNonaktif: number;
+    stafWajibGantiSandi: number;
+    demografiUsia: AdminAgeGroupStat[];
+    demografiGender: { lakiLaki: number; perempuan: number; belumDiisi: number };
+  };
+  skriningDetail?: {
+    total: number;
+    hariIni: number;
+    kemarin: number;
+    tujuhHari: number;
+    tujuhHariSebelumnya: number;
+    tigaPuluhHari: number;
+    tren7HariPersen: number;
+    rataRataDurasiDetik: number;
+    persentaseKelompokRentan: number;
+    kasusLewatiSetelahBahaya: number;
+    rasioKeluargaPersen: number;
+    trenHarian14Hari: AdminDailyTrendPoint[];
+    distribusiKeluhan: Array<{ label: string; jumlah: number; persen: number }>;
+    distribusiDugaan: Array<{
+      nama: string;
+      jumlah: number;
+      persen: number;
+      rataKeyakinanPersen: number | null;
+    }>;
+    tandaBahayaTersering: Array<{ label: string; jumlah: number; persenDariBahaya: number }>;
+    gejalaTersering: Array<{ label: string; jumlah: number; persen: number }>;
+    lokasiNyeriTersering: Array<{ label: string; jumlah: number; persen: number }>;
+    pemicuTersering: Array<{ label: string; jumlah: number; persen: number }>;
+    distribusiVersiAplikasi: Array<{ versi: number; jumlahSesi: number; persen: number; terbaru: boolean }>;
+  };
+  tataKelola?: {
+    versiAktif: number;
+    terakhirDiperbarui: string;
+    jumlahPertanyaan: number;
+    jumlahTandaBahaya: number;
+    jumlahAturan: number;
+    jumlahPenyakit: number;
+    jumlahPanduanEdukasi: number;
+    jumlahJalurAktif: number;
+    sensitivitasAktif: number | null;
+    ketepatanAktif: number | null;
+    totalVersi: number;
+    siapPublikasi: number;
+    drafBerjalan: number;
+    antreanRilis: AdminReleaseQueueItem | null;
+  };
+  performaPakar?: AdminExpertPerformanceItem[];
+  kesehatanPlatform?: {
+    modeDatabase: string;
+    sesiAktifAndroid: number;
+    sesiAktifWeb: number;
+    akunTerkunciSaatIni: number;
+    loginGagal7Hari: number;
+    totalLogAudit: number;
+    logAudit7Hari: number;
+  };
+  rekomendasiPembaruan?: AdminUpdateRecommendation[];
+  kontribusiAdmin?: {
+    versiDiterbitkanSaya: number;
+    dokterDisetujuiSaya: number;
+    totalAktivitasSaya: number;
+    terakhirAktif: string | null;
+  };
+  aktivitasTerbaru?: Array<{
+    id: number;
+    waktu: string;
+    pelaku: string;
+    aksi: string;
+    entitas: string;
+    kategori: string;
+  }>;
   updatedAt: string;
 }
 
@@ -59,6 +194,7 @@ function mapLegacyStatsToOverview(stats: AdminStats): AdminOperationalOverview {
       pakar,
       admin,
       anonim,
+      pendingPakar: stats.pendingDoctors ?? 0,
     },
     screenings: {
       today: totalScreenings,
@@ -80,7 +216,7 @@ function mapLegacyStatsToOverview(stats: AdminStats): AdminOperationalOverview {
   };
 }
 
-/** Mengambil ringkasan operasional anonim (dengan fallback otomatis ke /api/admin/stats bila server belum di-restart). */
+/** Mengambil ringkasan kendali Admin lengkap (dengan fallback aman bila server belum dimuat ulang). */
 export async function fetchAdminOverview(): Promise<AdminOperationalOverview> {
   try {
     return await api.get<AdminOperationalOverview>('/api/admin/overview');
@@ -93,7 +229,7 @@ export async function fetchAdminOverview(): Promise<AdminOperationalOverview> {
   }
 }
 
-/** Format stempel waktu ke format Indonesia WIB, mis. "20 Des 2026, 17.25 WIB". */
+/** Format stempel waktu ke format Indonesia WIB, mis. "30 Des 2026, 13.05 WIB". */
 export function formatWibTimestamp(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '-';

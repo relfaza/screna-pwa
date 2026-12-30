@@ -1,5 +1,6 @@
 import { Elysia } from 'elysia';
 import type { AppContext } from '../context';
+import { cleanTechnicalCodes } from '../../shared/clinicalLabels';
 import { requireUser, toIso } from '../lib/http';
 
 export type AuditActivityCategory =
@@ -51,10 +52,19 @@ const LEGACY_ACTION_LABELS: Record<string, string> = {
   DOKTER_TOLAK: 'Menolak Verifikasi STR',
   AKUN_NONAKTIFKAN: 'Menonaktifkan Akun',
   AKUN_AKTIFKAN: 'Mengaktifkan Akun',
-  KB_REGRESI: 'Menjalankan Uji Regresi',
+  KB_REGRESI: 'Menjalankan Uji Keamanan',
   KB_PUBLIKASI: 'Mempublikasikan Versi',
-  KB_VALIDASI: 'Memvalidasi Versi KB',
-  KB_DRAF_BUAT: 'Mengirim Draf untuk Publikasi',
+  KB_VALIDASI: 'Memvalidasi Versi Konten',
+  KB_DRAF_BUAT: 'Membuat Draf Pembaruan',
+  KB_MINTA_REVISI: 'Meminta Revisi Konten',
+  KB_GEJALA_UBAH: 'Memperbarui Pertanyaan Gejala',
+  KB_PENYAKIT_UBAH: 'Memperbarui Profil Penyakit',
+  KB_EDUKASI_UBAH: 'Memperbarui Panduan Edukasi',
+  KB_ATURAN_UBAH: 'Memperbarui Logika Penentuan',
+  KB_JALUR_UBAH: 'Memperbarui Alur Skrining',
+  KB_PRESET_SYNC: 'Menyelaraskan Paket Android',
+  PROFIL_UBAH: 'Memperbarui Profil Akun',
+  SANDI_UBAH: 'Mengubah Kata Sandi',
   SEED_POSTGRES_SYSTEM: 'Inisialisasi Sistem',
 };
 
@@ -70,7 +80,9 @@ export function classifyAuditCategory(aksi: string): AuditActivityCategory {
     lower.includes('login') ||
     lower.includes('logout') ||
     lower.includes('sesi_dicabut') ||
-    lower.includes('sandi_')
+    lower.includes('sandi_') ||
+    lower.includes('kata sandi') ||
+    lower.includes('mereset kata sandi')
   ) {
     return 'autentikasi';
   }
@@ -78,6 +90,7 @@ export function classifyAuditCategory(aksi: string): AuditActivityCategory {
     return 'verifikasi_str';
   }
   if (
+    lower.includes('membuat akun') ||
     lower.includes('menonaktifkan akun') ||
     lower.includes('mengaktifkan kembali akun') ||
     lower.includes('mengaktifkan akun') ||
@@ -85,17 +98,25 @@ export function classifyAuditCategory(aksi: string): AuditActivityCategory {
     lower.includes('akun_nonaktifkan') ||
     lower.includes('akun_aktifkan') ||
     lower.includes('registrasi') ||
-    lower.includes('profil_ubah')
+    lower.includes('profil_ubah') ||
+    lower.includes('profil akun')
   ) {
     return 'manajemen_akun';
   }
-  if (lower.includes('uji regresi') || lower.includes('kb_regresi')) {
+  if (lower.includes('uji regresi') || lower.includes('uji keamanan') || lower.includes('kb_regresi')) {
     return 'uji_regresi';
   }
   if (
     lower.includes('mempublikasikan versi') ||
     lower.includes('publikasi') ||
     lower.includes('draf') ||
+    lower.includes('revisi') ||
+    lower.includes('pertanyaan gejala') ||
+    lower.includes('profil penyakit') ||
+    lower.includes('panduan edukasi') ||
+    lower.includes('logika penentuan') ||
+    lower.includes('alur skrining') ||
+    lower.includes('paket android') ||
     lower.includes('kb_validasi') ||
     lower.includes('kb_publikasi')
   ) {
@@ -118,9 +139,9 @@ function formatActor(nama: string | null, peran: string | null): string {
 
 function formatEntity(entitas: string, entitasId: string | null): string {
   if (entitas === 'users') return 'Sistem';
-  if (entitas === 'versi_kb') return entitasId ? `Basis Pengetahuan • v${entitasId}` : 'Basis Pengetahuan';
+  if (entitas === 'versi_kb') return entitasId ? `Konten Skrining v${entitasId}` : 'Konten Skrining';
   if (entitas === 'profil_dokter') return entitasId ? `Profil Dokter #${entitasId}` : 'Profil Dokter';
-  return entitas;
+  return cleanTechnicalCodes(entitas);
 }
 
 function formatWibCsvTime(iso: string): string {
@@ -166,7 +187,7 @@ function mapRawRow(r: RawAuditRow): AdminAuditLogItem {
     aksi: aksiLabel,
     kategori: classifyAuditCategory(aksiLabel),
     entitas: formatEntity(r.entitas, r.entitas_id),
-    detail: r.detail,
+    detail: r.detail ? cleanTechnicalCodes(r.detail) : null,
     waktu: toIso(r.waktu),
   };
 }

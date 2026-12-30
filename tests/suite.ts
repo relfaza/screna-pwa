@@ -1861,6 +1861,77 @@ const apiSuite: Suite = {
       },
     },
     {
+      name: 'Admin Command Center: overview analitik lengkap, filter staf + kontribusi dokter, dan kelola akun pasien (privasi UU PDP)',
+      fn: async () => {
+        const admin = await login('admin@healio.id');
+        const sari = await login('sari@healio.id');
+
+        // Dokter tidak boleh mengakses endpoint Admin
+        assert.equal((await api('GET', '/api/admin/overview', { token: sari })).status, 403);
+        assert.equal((await api('GET', '/api/admin/patients', { token: sari })).status, 403);
+
+        // Overview lengkap & backward compatible
+        const ov = await api('GET', '/api/admin/overview', { token: admin });
+        assert.equal(ov.status, 200, JSON.stringify(ov.body));
+        assert.ok(ov.body.users && ov.body.screenings && ov.body.triage && ov.body.kb);
+        assert.ok(ov.body.penggunaDetail);
+        assert.equal(Array.isArray(ov.body.penggunaDetail.demografiUsia), true);
+        assert.ok(ov.body.skriningDetail);
+        assert.equal(ov.body.skriningDetail.trenHarian14Hari.length, 14);
+        assert.equal(Array.isArray(ov.body.skriningDetail.distribusiKeluhan), true);
+        assert.equal(Array.isArray(ov.body.skriningDetail.distribusiVersiAplikasi), true);
+        assert.ok(ov.body.tataKelola);
+        assert.ok(ov.body.tataKelola.jumlahPanduanEdukasi >= 15);
+        assert.equal(Array.isArray(ov.body.performaPakar), true);
+        assert.ok(ov.body.performaPakar.length >= 1);
+        assert.ok(ov.body.kesehatanPlatform);
+        assert.equal(Array.isArray(ov.body.rekomendasiPembaruan), true);
+        assert.ok(ov.body.rekomendasiPembaruan.length >= 1);
+        assert.ok(ov.body.kontribusiAdmin);
+        assert.equal(Array.isArray(ov.body.aktivitasTerbaru), true);
+
+        // Staff filter status + kontribusi
+        const staffAktif = await api('GET', '/api/admin/staff?peran=dokter&status=aktif', { token: admin });
+        assert.equal(staffAktif.status, 200);
+        assert.ok(staffAktif.body.items.length >= 1);
+        assert.equal(typeof staffAktif.body.items[0].versiDisusun, 'number');
+        assert.equal(typeof staffAktif.body.items[0].validasiSelesai, 'number');
+        assert.equal(typeof staffAktif.body.items[0].wajibGantiSandi, 'boolean');
+
+        // Daftar pasien hanya metadata non-medis
+        const patients = await api('GET', '/api/admin/patients?sort=skrining_desc', { token: admin });
+        assert.equal(patients.status, 200, JSON.stringify(patients.body));
+        assert.ok(patients.body.items.length >= 1);
+        assert.ok(patients.body.ringkasan.totalPasien >= 1);
+        const firstP = patients.body.items[0];
+        assert.equal(firstP.answers, undefined);
+        assert.equal(firstP.triageCode, undefined);
+        assert.equal(firstP.suspectedDiseases, undefined);
+        assert.equal(firstP.dugaanUtama, undefined);
+
+        // Penonaktifan pasien wajib alasan, mencabut sesi aktif, lalu dapat diaktifkan kembali
+        const budiToken = await login('budi@healio.id');
+        const budi = patients.body.items.find((x: any) => x.email === 'budi@healio.id');
+        assert.ok(budi, 'akun budi harus ada di daftar pasien');
+        assert.equal(
+          (await api('POST', `/api/admin/patients/${budi.id}/status`, { token: admin, body: { aktif: false } })).status,
+          400
+        );
+        const off = await api('POST', `/api/admin/patients/${budi.id}/status`, {
+          token: admin,
+          body: { aktif: false, alasan: 'Uji penonaktifan akun pasien' },
+        });
+        assert.equal(off.status, 200);
+        assert.equal((await api('GET', '/api/auth/me', { token: budiToken })).status, 401);
+        const on = await api('POST', `/api/admin/patients/${budi.id}/status`, {
+          token: admin,
+          body: { aktif: true },
+        });
+        assert.equal(on.status, 200);
+        assert.equal((await api('POST', '/api/auth/login', { body: { email: 'budi@healio.id', password: 'Healio123!' } })).status, 200);
+      },
+    },
+    {
       name: 'Endpoint API tak dikenal → 404 JSON; rute SPA → HTML',
       fn: async () => {
         const r = await api('GET', '/api/tidak-ada');

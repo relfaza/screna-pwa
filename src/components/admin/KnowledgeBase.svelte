@@ -2,8 +2,18 @@
   import { onMount } from 'svelte';
   import type { KbVersionDetail, KbVersionMeta } from '../../../shared/api';
   import type { RegressionReport, RuleType } from '../../../shared/types';
-  import { formatExpression } from '../../../shared/expression';
-  import { MOBILE_DEFAULT_PATHWAYS, SCREENING_CATEGORIES } from '../../../shared/mobileScreeningPreset';
+  import {
+    ANSWER_TYPE_HUMAN,
+    PATHWAY_HUMAN_META,
+    RULE_TYPE_HUMAN,
+    buildHumanLookup,
+    cleanTechnicalCodes,
+    formatConclusionHuman,
+    formatGateSentence,
+    formatRuleSentence,
+    hydrateEffectiveKb,
+    resolveAnswerTypeCode,
+  } from '../../../shared/clinicalLabels';
   import { api, errorMessage } from '../../lib/api';
   import { formatWibTimestamp } from '../../lib/adminOverview';
 
@@ -15,8 +25,9 @@
   let { searchQuery = '', onDataChanged }: Props = $props();
 
   let versions = $state<KbVersionMeta[]>([]);
+  let publishedDetail = $state<KbVersionDetail | null>(null);
   let inspectedDetail = $state<KbVersionDetail | null>(null);
-  let inspectTab = $state<'pertanyaan' | 'aturan'>('pertanyaan');
+  let inspectTab = $state<'ringkasan' | 'pertanyaan' | 'logika' | 'edukasi'>('ringkasan');
   let ruleFilter = $state<'ALL' | RuleType>('ALL');
   let loading = $state(true);
   let error = $state<string | null>(null);
@@ -30,43 +41,132 @@
   let reviseReason = $state('');
   let reviseBusy = $state(false);
 
+  const PATHWAY_KEYS = ['RED_FLAG', 'CHEST_EPIGASTRIC', 'DIARRHEA', 'CONSTIPATION', 'ABDOMINAL_PAIN'] as const;
+
   const publishedVersion = $derived(versions.find((v) => v.status === 'PUBLISHED') ?? null);
-  const openVersion = $derived(versions.find((v) => v.status === 'DRAFT' || v.status === 'VALIDATED') ?? null);
+  const openVersion = $derived(versions.find((v) => v.status === 'VALIDATED') ?? versions.find((v) => v.status === 'DRAFT') ?? null);
 
   const filteredVersions = $derived.by(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return versions;
     return versions.filter((v) => {
-      const text = `v${v.versi} ${v.status} ${v.catatan ?? ''} ${v.divalidasiDokter ?? ''}`.toLowerCase();
+      const text = `versi ${v.versi} ${statusLabel(v.status)} ${v.catatan ?? ''} ${v.divalidasiDokter ?? ''}`.toLowerCase();
       return text.includes(q);
     });
+  });
+
+  const hydratedInspected = $derived(inspectedDetail ? hydrateEffectiveKb(inspectedDetail).kb : null);
+  const hydratedPublished = $derived(publishedDetail ? hydrateEffectiveKb(publishedDetail).kb : null);
+
+  const humanLookup = $derived(
+    hydratedInspected
+      ? buildHumanLookup(hydratedInspected.symptoms, hydratedInspected.diseases, hydratedInspected.triageLevels)
+      : null
+  );
+
+  const diffSummary = $derived.by(() => {
+    if (!hydratedInspected || !hydratedPublished || hydratedInspected.version === hydratedPublished.version) {
+      return null;
+    }
+    const baseSym = new Map(hydratedPublished.symptoms.map((s) => [s.code, s]));
+    const newSym = hydratedInspected.symptoms.filter((s) => !baseSym.has(s.code));
+    const editedSym = hydratedInspected.symptoms.filter((s) => {
+      const prev = baseSym.get(s.code);
+      if (!prev) return false;
+      return prev.question !== s.question || prev.label !== s.label || prev.answerType !== s.answerType;
+    });
+    const removedSym = hydratedPublished.symptoms.filter(
+      (s) => !hydratedInspected.symptoms.some((x) => x.code === s.code)
+    );
+
+    const baseRules = new Map(hydratedPublished.rules.map((r) => [r.code, r]));
+    const newRules = hydratedInspected.rules.filter((r) => !baseRules.has(r.code));
+    const editedRules = hydratedInspected.rules.filter((r) => {
+      const prev = baseRules.get(r.code);
+      if (!prev) return false;
+      return (
+        prev.expression !== r.expression ||
+        prev.conclusion !== r.conclusion ||
+        (prev.cfPakar ?? null) !== (r.cfPakar ?? null)
+      );
+    });
+
+    const baseDiseases = new Map(hydratedPublished.diseases.map((d) => [d.code, d]));
+    const editedDiseases = hydratedInspected.diseases.filter((d) => {
+      const prev = baseDiseases.get(d.code);
+      if (!prev) return true;
+      return (
+        prev.overview !== d.overview ||
+        prev.shortDescription !== d.shortDescription ||
+        JSON.stringify(prev.educationDo) !== JSON.stringify(d.educationDo) ||
+        JSON.stringify(prev.educationAvoid) !== JSON.stringify(d.educationAvoid)
+      );
+    });
+
+    const baseGuides = new Map((hydratedPublished.educationGuides ?? []).map((g) => [g.code, g]));
+    const newGuides = (hydratedInspected.educationGuides ?? []).filter((g) => !baseGuides.has(g.code));
+    const editedGuides = (hydratedInspected.educationGuides ?? []).filter((g) => {
+      const prev = baseGuides.get(g.code);
+      if (!prev) return false;
+      return prev.title !== g.title || prev.shortDescription !== g.shortDescription || JSON.stringify(prev.sections) !== JSON.stringify(g.sections);
+    });
+
+    const totalChanges =
+      newSym.length +
+      editedSym.length +
+      removedSym.length +
+      newRules.length +
+      editedRules.length +
+      editedDiseases.length +
+      newGuides.length +
+      editedGuides.length;
+
+    return {
+      newSym,
+      editedSym,
+      removedSym,
+      newRules,
+      editedRules,
+      editedDiseases,
+      newGuides,
+      editedGuides,
+      totalChanges,
+    };
+  });
+
+  const filteredRules = $derived.by(() => {
+    const rules = hydratedInspected?.rules ?? [];
+    const lookup = humanLookup;
+    const q = searchQuery.trim().toLowerCase();
+    return rules.filter((r) => {
+      if (ruleFilter !== 'ALL' && r.type !== ruleFilter) return false;
+      if (!q || !lookup) return true;
+      const sentence = `${formatRuleSentence(r.premises, lookup)} ${formatConclusionHuman(r, lookup)} ${RULE_TYPE_HUMAN[r.type].title}`.toLowerCase();
+      return sentence.includes(q);
+    });
+  });
+
+  const filteredGuides = $derived.by(() => {
+    const list = hydratedInspected?.educationGuides ?? [];
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter((g) => `${g.title} ${g.badgeLabel} ${g.shortDescription}`.toLowerCase().includes(q));
   });
 
   function statusLabel(status: KbVersionMeta['status']): string {
     switch (status) {
       case 'PUBLISHED':
-        return 'Terbit (Aktif di Android)';
+        return 'Aktif di HP Pasien';
       case 'VALIDATED':
-        return 'Tervalidasi Empat Mata';
+        return 'Siap Diterbitkan';
       case 'DRAFT':
-        return 'Draf Pakar';
+        return 'Draf Dokter';
       default:
         return 'Arsip';
     }
   }
 
-  const filteredRules = $derived.by(() => {
-    const rules = inspectedDetail?.rules ?? [];
-    const q = searchQuery.trim().toLowerCase();
-    return rules.filter((r) => {
-      if (ruleFilter !== 'ALL' && r.type !== ruleFilter) return false;
-      if (!q) return true;
-      const hay = `${r.code} ${r.type} ${formatExpression(r.premises)} ${r.conclusion} ${r.conclusionLabel}`.toLowerCase();
-      return hay.includes(q);
-    });
-  });
-
-  async function inspectVersionRules(versi: number) {
+  async function inspectVersion(versi: number) {
     try {
       inspectedDetail = await api.get<KbVersionDetail>(`/api/kb-admin/versions/${versi}`);
     } catch (err) {
@@ -79,12 +179,22 @@
     error = null;
     try {
       versions = await api.get<KbVersionMeta[]>('/api/kb-admin/versions');
+      const liveMeta = versions.find((v) => v.status === 'PUBLISHED');
+      if (liveMeta) {
+        publishedDetail = await api.get<KbVersionDetail>(`/api/kb-admin/versions/${liveMeta.versi}`);
+      }
       const target =
         versions.find((v) => v.versi === inspectedDetail?.meta.versi) ??
-        versions.find((v) => v.status === 'PUBLISHED') ??
+        versions.find((v) => v.status === 'VALIDATED') ??
+        versions.find((v) => v.status === 'DRAFT') ??
+        liveMeta ??
         versions[0];
       if (target) {
-        await inspectVersionRules(target.versi);
+        if (publishedDetail && target.versi === publishedDetail.meta.versi) {
+          inspectedDetail = publishedDetail;
+        } else {
+          await inspectVersion(target.versi);
+        }
       }
     } catch (err) {
       error = errorMessage(err);
@@ -108,9 +218,9 @@
       await loadVersions();
       onDataChanged?.();
       if (report.passed) {
-        notice = `Uji regresi KB v${v.versi} LULUS: akurasi triase ${report.triageAccuracy}%, sensitivitas red flag ${report.redFlagSensitivity}%.`;
+        notice = `Uji keamanan versi ${v.versi} lulus. Deteksi tanda bahaya ${report.redFlagSensitivity}%, ketepatan penanganan ${report.triageAccuracy}%.`;
       } else {
-        error = `Uji regresi KB v${v.versi} GAGAL. Publikasi ditahan hingga Ahli Pakar melakukan revisi.`;
+        error = `Uji keamanan versi ${v.versi} belum lulus. Publikasi ditahan sampai dokter memperbaiki draf.`;
       }
     } catch (err) {
       error = errorMessage(err);
@@ -132,7 +242,7 @@
     try {
       await api.post(`/api/kb-admin/versions/${target.versi}/publish`);
       publishTarget = null;
-      notice = `Basis Pengetahuan v${target.versi} berhasil diterbitkan dan langsung aktif untuk aplikasi Android Screna.`;
+      notice = `Pembaruan versi ${target.versi} berhasil diterbitkan dan langsung disalurkan ke aplikasi Android pasien.`;
       await loadVersions();
       onDataChanged?.();
     } catch (err) {
@@ -148,7 +258,7 @@
     if (!reviseTarget || reviseBusy) return;
     const alasan = reviseReason.trim();
     if (alasan.length < 5) {
-      error = 'Tuliskan catatan revisi minimal 5 karakter agar Ahli Pakar tahu bagian yang perlu diperbaiki.';
+      error = 'Tuliskan catatan revisi minimal 5 karakter agar dokter tahu bagian yang perlu diperbaiki.';
       return;
     }
     reviseBusy = true;
@@ -159,7 +269,7 @@
       await api.post(`/api/kb-admin/versions/${target.versi}/reject`, { alasan });
       reviseTarget = null;
       reviseReason = '';
-      notice = `KB v${target.versi} dikembalikan ke status Draf dengan catatan revisi untuk Ahli Pakar.`;
+      notice = `Versi ${target.versi} dikembalikan ke dokter dengan catatan revisi Anda.`;
       await loadVersions();
       onDataChanged?.();
     } catch (err) {
@@ -173,52 +283,54 @@
 <section class="kb-section" aria-labelledby="kb-heading">
   <header class="section-header">
     <div>
-      <h2 id="kb-heading">Tata Kelola Basis Pengetahuan (Live Android)</h2>
+      <h2 id="kb-heading">Persetujuan Konten &amp; Rilis ke HP</h2>
       <p class="section-subtitle">
-        Alur resmi K9: Pakar menyusun draf, uji regresi klinis (red flag 100% dan triase minimal 90%), validasi empat
-        mata oleh Pakar lain, lalu Admin menerbitkan ke Android.
+        Tinjau setiap masukan dokter pada pertanyaan skrining, logika penentuan, dan panduan edukasi. Versi baru dapat
+        diterbitkan ke aplikasi Android setelah lulus uji keamanan dan validasi silang dua dokter.
       </p>
     </div>
-    <a class="inspect-link" href="#/kb">Buka Halaman Versi Lengkap</a>
   </header>
 
   <div class="summary-grid">
-    <article class="summary-card active-kb">
+    <article class="glass-card summary-card">
       <span class="sum-label">Versi Aktif di Aplikasi Android</span>
       <div class="sum-value">
-        {publishedVersion ? `v${publishedVersion.versi}` : '-'}
+        {publishedVersion ? `Versi ${publishedVersion.versi}` : '-'}
         {#if publishedVersion}
-          <span class="badge green">Aktif</span>
+          <span class="soft-pill ok">Aktif</span>
         {/if}
       </div>
       <p class="sum-meta">
-        {#if publishedVersion}
-          {publishedVersion.jumlahAturan} aturan aktif &bull; Diperbarui {formatWibTimestamp(publishedVersion.updatedAt)}
+        {#if hydratedPublished}
+          {hydratedPublished.symptoms.length} pertanyaan · {hydratedPublished.diseases.length} profil penyakit ·
+          {hydratedPublished.educationGuides?.length ?? 0} panduan edukasi
+        {:else if publishedVersion}
+          Diperbarui {formatWibTimestamp(publishedVersion.updatedAt)}
         {:else}
-          Belum ada versi terbit.
+          Belum ada versi aktif.
         {/if}
       </p>
     </article>
 
-    <article class="summary-card">
-      <span class="sum-label">Antrean Draf / Validasi</span>
+    <article class="glass-card summary-card">
+      <span class="sum-label">Antrean Masukan Dokter</span>
       <div class="sum-value">
         {#if openVersion}
-          v{openVersion.versi}
-          <span class={`badge ${openVersion.status === 'VALIDATED' ? 'amber' : 'gray'}`}>
-            {openVersion.status === 'VALIDATED' ? 'Siap Terbit' : 'Draf'}
+          Versi {openVersion.versi}
+          <span class={`soft-pill ${openVersion.status === 'VALIDATED' ? 'accent' : 'warn'}`}>
+            {openVersion.status === 'VALIDATED' ? 'Siap Terbit' : 'Sedang Disusun'}
           </span>
         {:else}
-          Tidak ada
+          Tidak ada antrean
         {/if}
       </div>
       <p class="sum-meta">
         {#if !openVersion}
-          Semua perubahan Pakar sudah dipublikasikan atau belum ada draf baru.
+          Semua pembaruan dokter sudah diterbitkan ke HP pasien.
         {:else if openVersion.status === 'VALIDATED'}
-          Sudah divalidasi oleh {openVersion.divalidasiDokter ?? 'Pakar'}. Siap Anda publikasikan.
+          Divalidasi silang oleh {openVersion.divalidasiDokter ?? 'dokter pakar lain'}. Menunggu persetujuan Admin.
         {:else}
-          Sedang disusun oleh Ahli Pakar dan menunggu validasi empat mata.
+          Menunggu dokter menyelesaikan draf dan validasi silang rekan sejawat.
         {/if}
       </p>
     </article>
@@ -241,83 +353,76 @@
   {/if}
 
   {#if lastRegression}
-    <div class="reg-card" class:passed={lastRegression.report.passed} class:failed={!lastRegression.report.passed}>
-      <div class="reg-head">
-        <strong>
-          Hasil Uji Regresi KB v{lastRegression.versi}: {lastRegression.report.passed ? 'LULUS' : 'GAGAL'}
-        </strong>
-        <span>
-          Akurasi triase {lastRegression.report.triageAccuracy}% &bull; Sensitivitas red flag
-          {lastRegression.report.redFlagSensitivity}%
-        </span>
-      </div>
+    <div class="reg-box" class:ok={lastRegression.report.passed} class:bad={!lastRegression.report.passed}>
+      <strong>
+        Hasil Uji Keamanan Versi {lastRegression.versi}: {lastRegression.report.passed ? 'LULUS' : 'PERLU PERBAIKAN'}
+      </strong>
+      <span>
+        Deteksi tanda bahaya {lastRegression.report.redFlagSensitivity}% · Ketepatan penanganan {lastRegression.report.triageAccuracy}%
+      </span>
     </div>
   {/if}
 
   {#if loading && versions.length === 0}
-    <div class="spinner" role="status" aria-label="Memuat daftar versi KB"></div>
+    <div class="glass-card empty-card">Memuat riwayat versi dan konten skrining...</div>
   {:else if filteredVersions.length === 0}
-    <div class="empty-card">
-      <h3>Versi basis pengetahuan tidak ditemukan</h3>
-      <p>Tidak ada versi yang cocok dengan kata kunci pencarian Anda.</p>
-    </div>
+    <div class="glass-card empty-card">Tidak ada versi yang cocok dengan pencarian Anda.</div>
   {:else}
     <div class="cards-stack">
       {#each filteredVersions as v (v.versi)}
-        <article class="version-card" class:is-live={v.status === 'PUBLISHED'}>
+        <article class="glass-card version-card" class:selected={inspectedDetail?.meta.versi === v.versi}>
           <div class="card-info">
             <div class="card-title-row">
-              <h3>Versi v{v.versi}</h3>
+              <h3>Versi {v.versi}</h3>
               <span
-                class="status-badge"
-                class:published={v.status === 'PUBLISHED'}
-                class:validated={v.status === 'VALIDATED'}
-                class:draft={v.status === 'DRAFT'}
-                class:archived={v.status === 'ARCHIVED'}
+                class="soft-pill"
+                class:ok={v.status === 'PUBLISHED'}
+                class:accent={v.status === 'VALIDATED'}
+                class:warn={v.status === 'DRAFT'}
+                class:neutral={v.status === 'ARCHIVED'}
               >
                 {statusLabel(v.status)}
               </span>
-              <span class="meta-chip">{v.jumlahAturan} aturan</span>
+              <span class="meta-chip">{v.jumlahAturan} aturan aktif</span>
             </div>
 
             <p class="card-summary">
-              {v.catatan || 'Basis pengetahuan skrining awal 5 gangguan pencernaan Screna.'}
+              {cleanTechnicalCodes(v.catatan || 'Pembaruan konten skrining awal dan edukasi pencernaan Screna.')}
             </p>
 
             <div class="meta-row">
               <span>
-                Regresi:
+                Uji keamanan:
                 {#if v.sensitivitasRedFlag === null}
-                  <strong>Belum diuji</strong>
+                  <strong>Belum dijalankan</strong>
                 {:else}
-                  <strong class:ok={v.ujiRegresiLulus} class:bad={!v.ujiRegresiLulus}>
-                    {v.ujiRegresiLulus ? 'Lulus' : 'Gagal'}
+                  <strong class:ok-txt={v.ujiRegresiLulus} class:bad-txt={!v.ujiRegresiLulus}>
+                    {v.ujiRegresiLulus ? 'Lulus' : 'Belum lulus'}
                   </strong>
-                  (Red Flag {v.sensitivitasRedFlag}%, Triase {v.akurasiTriase}%)
+                  (Bahaya {v.sensitivitasRedFlag}%, Ketepatan {v.akurasiTriase}%)
                 {/if}
               </span>
-              <span>Validator empat mata: <strong>{v.divalidasiDokter ?? 'Belum ada'}</strong></span>
+              <span>Validasi silang: <strong>{v.divalidasiDokter ?? 'Belum ada'}</strong></span>
               <span>Diperbarui: {formatWibTimestamp(v.updatedAt)}</span>
             </div>
           </div>
 
           <div class="card-actions">
-            <button type="button" class="btn-outline" onclick={() => inspectVersionRules(v.versi)}>
-              Tinjau Isi &amp; IF-THEN
+            <button type="button" class="btn-glass" onclick={() => inspectVersion(v.versi)}>
+              Tinjau Isi
             </button>
-            <a class="btn-outline" href="#/kb/{v.versi}">Lihat Detail</a>
             {#if v.status === 'DRAFT' || v.status === 'VALIDATED'}
               <button
                 type="button"
-                class="btn-outline"
+                class="btn-glass"
                 disabled={busyVersion === v.versi}
                 onclick={() => handleRunRegression(v)}
               >
-                {busyVersion === v.versi ? 'Menguji...' : 'Uji Regresi'}
+                {busyVersion === v.versi ? 'Menguji...' : 'Uji Keamanan'}
               </button>
               <button
                 type="button"
-                class="btn-outline warn-btn"
+                class="btn-glass warn"
                 disabled={busyVersion === v.versi}
                 onclick={() => {
                   reviseTarget = v;
@@ -328,14 +433,14 @@
               </button>
               <button
                 type="button"
-                class="btn-publish"
+                class="btn-primary"
                 disabled={!canPublish(v) || busyVersion === v.versi}
                 title={canPublish(v)
-                  ? 'Terbitkan versi ini ke aplikasi Android'
-                  : 'Publikasi hanya aktif setelah uji regresi lulus dan divalidasi empat mata oleh Pakar lain.'}
+                  ? 'Setujui dan terbitkan pembaruan ini ke aplikasi Android pasien'
+                  : 'Menunggu uji keamanan lulus dan validasi silang dua dokter'}
                 onclick={() => (publishTarget = v)}
               >
-                Publikasikan ke Android
+                Setujui &amp; Terbitkan
               </button>
             {/if}
           </div>
@@ -344,90 +449,190 @@
     </div>
   {/if}
 
-  {#if inspectedDetail}
-    <div class="rules-preview-card">
-      <div class="rules-preview-head">
+  <!-- Panel Tinjauan Mendalam 4 Tab -->
+  {#if inspectedDetail && hydratedInspected && humanLookup}
+    <article class="glass-card inspect-panel">
+      <div class="inspect-head">
         <div>
-          <h3>Tinjauan Klinis KB v{inspectedDetail.meta.versi} &bull; {inspectedDetail.meta.status}</h3>
-          <p class="rules-preview-sub">
-            Pakar Penyusun:
+          <h3>Tinjauan Lengkap Versi {inspectedDetail.meta.versi}</h3>
+          <p class="inspect-sub">
+            Penyusun:
             <strong>
               {inspectedDetail.kontributor.length > 0
                 ? inspectedDetail.kontributor
                     .map((k) => `${k.nama}${k.spesialisasi ? ` (${k.spesialisasi})` : ''}`)
                     .join(', ')
-                : inspectedDetail.meta.dibuatOleh ?? 'Seed awal'}
+                : inspectedDetail.meta.dibuatOleh ?? 'Paket bawaan Screna'}
             </strong>
-            &bull; Validator Empat Mata:
+            · Validator silang:
             <strong>{inspectedDetail.meta.divalidasiDokter ?? 'Belum divalidasi'}</strong>
           </p>
         </div>
 
-        <div class="inspect-tabs" role="tablist">
+        <div class="inspect-tabs" role="tablist" aria-label="Bagian tinjauan konten">
           <button
             type="button"
             role="tab"
-            class="rule-chip"
-            class:active={inspectTab === 'pertanyaan'}
-            aria-selected={inspectTab === 'pertanyaan'}
-            onclick={() => (inspectTab = 'pertanyaan')}
+            class="tab-pill"
+            class:active={inspectTab === 'ringkasan'}
+            aria-selected={inspectTab === 'ringkasan'}
+            onclick={() => (inspectTab = 'ringkasan')}
           >
-            Pertanyaan &amp; Jalur ({inspectedDetail.symptoms.length})
+            Ringkasan Perubahan
           </button>
           <button
             type="button"
             role="tab"
-            class="rule-chip"
-            class:active={inspectTab === 'aturan'}
-            aria-selected={inspectTab === 'aturan'}
-            onclick={() => (inspectTab = 'aturan')}
+            class="tab-pill"
+            class:active={inspectTab === 'pertanyaan'}
+            aria-selected={inspectTab === 'pertanyaan'}
+            onclick={() => (inspectTab = 'pertanyaan')}
           >
-            Aturan IF-THEN ({inspectedDetail.rules.length})
+            Pertanyaan &amp; Alur ({hydratedInspected.symptoms.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="tab-pill"
+            class:active={inspectTab === 'logika'}
+            aria-selected={inspectTab === 'logika'}
+            onclick={() => (inspectTab = 'logika')}
+          >
+            Logika Penentuan ({hydratedInspected.rules.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="tab-pill"
+            class:active={inspectTab === 'edukasi'}
+            aria-selected={inspectTab === 'edukasi'}
+            onclick={() => (inspectTab = 'edukasi')}
+          >
+            Edukasi &amp; Penyakit ({hydratedInspected.diseases.length + (hydratedInspected.educationGuides?.length ?? 0)})
           </button>
         </div>
       </div>
 
       {#if inspectedDetail.meta.catatanRevisiAdmin}
-        <div class="revise-note-box">
-          <strong>Catatan Revisi Admin sebelumnya:</strong> {inspectedDetail.meta.catatanRevisiAdmin}
+        <div class="note-box">
+          <strong>Catatan revisi Admin sebelumnya:</strong> {inspectedDetail.meta.catatanRevisiAdmin}
         </div>
       {/if}
 
-      {#if inspectTab === 'pertanyaan'}
-        <div class="admin-cat-groups">
-          {#each SCREENING_CATEGORIES as cat (cat.code)}
-            {@const pw = (inspectedDetail.pathways ?? MOBILE_DEFAULT_PATHWAYS).find((p) => p.code === cat.code)}
-            {@const catSymptoms =
-              cat.code === 'RED_FLAG'
-                ? inspectedDetail.symptoms.filter((s) => s.isRedFlag)
-                : inspectedDetail.symptoms.filter(
+      {#if inspectTab === 'ringkasan'}
+        {#if !diffSummary}
+          <div class="overview-tiles">
+            <div class="ov-tile">
+              <span>Pertanyaan Skrining</span>
+              <strong>{hydratedInspected.symptoms.length}</strong>
+              <small>{hydratedInspected.symptoms.filter((s) => s.isRedFlag).length} tanda bahaya darurat</small>
+            </div>
+            <div class="ov-tile">
+              <span>Logika Penentuan</span>
+              <strong>{hydratedInspected.rules.length}</strong>
+              <small>Prioritas tanda bahaya tetap mutlak</small>
+            </div>
+            <div class="ov-tile">
+              <span>Profil Penyakit</span>
+              <strong>{hydratedInspected.diseases.length}</strong>
+              <small>Lengkap edukasi &amp; mitos vs fakta</small>
+            </div>
+            <div class="ov-tile">
+              <span>Panduan Edukasi</span>
+              <strong>{hydratedInspected.educationGuides?.length ?? 0}</strong>
+              <small>Siap disinkronkan ke HP pasien</small>
+            </div>
+          </div>
+          <p class="plain-note">
+            Ini adalah versi yang sedang aktif di aplikasi Android pasien. Pilih versi draf atau arsip lain di atas
+            untuk melihat perbandingan perubahannya terhadap versi aktif ini.
+          </p>
+        {:else if diffSummary.totalChanges === 0}
+          <p class="plain-note">
+            Belum ada perbedaan isi antara versi {hydratedInspected.version} dan versi aktif {hydratedPublished?.version}.
+          </p>
+        {:else}
+          <div class="diff-grid">
+            <div class="diff-card">
+              <h4>Pertanyaan Skrining</h4>
+              <p>{diffSummary.newSym.length} baru · {diffSummary.editedSym.length} diubah · {diffSummary.removedSym.length} dihapus</p>
+              {#each [...diffSummary.newSym, ...diffSummary.editedSym] as s (s.code)}
+                <div class="diff-item">
+                  <strong>{s.label}</strong>
+                  <span>{s.question}</span>
+                </div>
+              {/each}
+            </div>
+            <div class="diff-card">
+              <h4>Logika Penentuan</h4>
+              <p>{diffSummary.newRules.length} baru · {diffSummary.editedRules.length} diubah</p>
+              {#each [...diffSummary.newRules, ...diffSummary.editedRules] as r (r.code)}
+                <div class="diff-item">
+                  <strong>{formatConclusionHuman(r, humanLookup)}</strong>
+                  <span>Bila {formatRuleSentence(r.premises, humanLookup)}</span>
+                </div>
+              {/each}
+            </div>
+            <div class="diff-card">
+              <h4>Penyakit &amp; Panduan Edukasi</h4>
+              <p>{diffSummary.editedDiseases.length} penyakit · {diffSummary.newGuides.length} panduan baru · {diffSummary.editedGuides.length} panduan diubah</p>
+              {#each diffSummary.editedDiseases as d (d.code)}
+                <div class="diff-item">
+                  <strong>Profil: {cleanTechnicalCodes(d.name)}</strong>
+                  <span>{cleanTechnicalCodes(d.shortDescription)}</span>
+                </div>
+              {/each}
+              {#each [...diffSummary.newGuides, ...diffSummary.editedGuides] as g (g.code)}
+                <div class="diff-item">
+                  <strong>Panduan: {g.title}</strong>
+                  <span>{g.badgeLabel} · {g.readMinutes} menit baca</span>
+                </div>
+              {/each}
+            </div>
+          </div>
+        {/if}
+      {:else if inspectTab === 'pertanyaan'}
+        {@const symptomMap = new Map(hydratedInspected.symptoms.map((s) => [s.code, s.label]))}
+        <div class="cat-stack">
+          {#each PATHWAY_KEYS as key (key)}
+            {@const meta = PATHWAY_HUMAN_META[key]}
+            {@const pw = (hydratedInspected.pathways ?? []).find((p) => p.code === key)}
+            {@const items =
+              key === 'RED_FLAG'
+                ? hydratedInspected.symptoms.filter((s) => s.isRedFlag)
+                : hydratedInspected.symptoms.filter(
                     (s) =>
                       !s.isRedFlag &&
-                      (s.complaintCategories.includes(cat.code) ||
+                      (s.complaintCategories.includes(key) ||
                         pw?.steps?.some((st) => st.symptomCode === s.code))
                   )}
-            <div class="admin-cat-block" class:rf={cat.code === 'RED_FLAG'}>
-              <div class="admin-cat-head">
-                <strong>{cat.shortName}</strong>
-                <span>{catSymptoms.length} pertanyaan &bull; {cat.methodBadge}</span>
+            <div class="cat-block">
+              <div class="cat-head">
+                <strong>{meta.title}</strong>
+                <span>{items.length} pertanyaan · {meta.badge}</span>
               </div>
-              <div class="admin-q-grid">
-                {#each catSymptoms as s (s.code)}
+              <div class="q-grid">
+                {#each items as s (s.code)}
                   {@const step = pw?.steps?.find((st) => st.symptomCode === s.code)}
-                  <div class="admin-q-card">
-                    <div class="ifthen-top">
-                      <span class="ifthen-code">{s.code}</span>
-                      <span class="ifthen-type">{s.isRedFlag ? 'YES_NO (Red Flag)' : s.answerType ?? 'YES_NO'}</span>
-                      {#if step?.showIf}
-                        <span class="ifthen-cf">Gerbang: {step.showIf.symptomCode} &gt;= {step.showIf.minCf}</span>
+                  {@const aType = resolveAnswerTypeCode(s)}
+                  <div class="q-card">
+                    <div class="q-badges">
+                      <span class="soft-pill neutral">{ANSWER_TYPE_HUMAN[aType].short}</span>
+                      {#if s.isRedFlag}
+                        <span class="soft-pill bad">Langsung ke IGD</span>
+                      {:else if step?.showIf}
+                        <span class="soft-pill accent">Bersyarat</span>
                       {/if}
                     </div>
-                    <strong class="admin-q-label">{s.label}</strong>
-                    <p class="admin-q-text">{s.questionsByPathway?.[cat.code] ?? s.question}</p>
-                    {#if s.options && s.options.length > 0}
-                      <div class="admin-opt-pills">
+                    <strong>{s.label}</strong>
+                    <p>{s.questionsByPathway?.[key] ?? s.question}</p>
+                    {#if step?.showIf}
+                      <small class="gate-note">{formatGateSentence(step.showIf, symptomMap)}</small>
+                    {/if}
+                    {#if s.options && s.options.length > 0 && !s.isRedFlag}
+                      <div class="opt-row">
                         {#each s.options as o (o.id)}
-                          <span class="opt-pill">{o.label} (CF {o.cfUser})</span>
+                          <span class="opt-chip">{o.label}</span>
                         {/each}
                       </div>
                     {/if}
@@ -437,44 +642,117 @@
             </div>
           {/each}
         </div>
-      {:else}
-        <div class="rule-filter-row">
+      {:else if inspectTab === 'logika'}
+        <div class="filter-row">
           {#each ['ALL', 'RED_FLAG', 'DIAGNOSIS', 'TRIAGE', 'DEFAULT'] as t (t)}
             <button
               type="button"
-              class="rule-chip"
+              class="tab-pill sm"
               class:active={ruleFilter === t}
               onclick={() => (ruleFilter = t as typeof ruleFilter)}
             >
-              {t === 'ALL' ? `Semua (${inspectedDetail.rules.length})` : t}
+              {t === 'ALL' ? `Semua (${hydratedInspected.rules.length})` : RULE_TYPE_HUMAN[t as RuleType].short}
             </button>
           {/each}
         </div>
 
-        <div class="ifthen-grid">
+        <div class="rule-list">
           {#each filteredRules as r (r.code)}
-            <div class="ifthen-item" class:rf={r.type === 'RED_FLAG'}>
-              <div class="ifthen-top">
-                <span class="ifthen-code">{r.code}</span>
-                <span class="ifthen-type">{r.type} &bull; P{r.priority}</span>
+            <div class="rule-card">
+              <div class="rule-top">
+                <span class={`soft-pill ${r.type === 'RED_FLAG' ? 'bad' : r.type === 'DIAGNOSIS' ? 'accent' : r.type === 'TRIAGE' ? 'warn' : 'neutral'}`}>
+                  {RULE_TYPE_HUMAN[r.type].short}
+                </span>
                 {#if r.cfPakar !== undefined && r.cfPakar !== null}
-                  <span class="ifthen-cf">CF {r.cfPakar}</span>
+                  <span class="meta-chip">Bobot keyakinan {Math.round(r.cfPakar * 100)}%</span>
                 {/if}
               </div>
-              <div class="ifthen-line">
-                <span class="tag-if">IF</span>
-                <code>{formatExpression(r.premises)}</code>
-              </div>
-              <div class="ifthen-line">
-                <span class="tag-then">THEN</span>
-                <strong>{r.conclusion}</strong>
-                <span class="ifthen-label">{r.conclusionLabel}</span>
-              </div>
+              <p class="rule-sentence">
+                <strong>Bila</strong> {formatRuleSentence(r.premises, humanLookup)}, <strong>maka</strong>
+                {formatConclusionHuman(r, humanLookup).toLowerCase()}.
+              </p>
+              <span class="rule-explain">{cleanTechnicalCodes(r.explanation)}</span>
             </div>
           {/each}
         </div>
+      {:else}
+        <div class="edu-block">
+          <h4>Profil 5 Gangguan Pencernaan</h4>
+          <div class="expand-list">
+            {#each hydratedInspected.diseases as d (d.code)}
+              <details class="edu-detail">
+                <summary>
+                  <div>
+                    <strong>{cleanTechnicalCodes(d.name)}</strong>
+                    <span>{cleanTechnicalCodes(d.shortDescription)}</span>
+                  </div>
+                  <span class="meta-chip">{d.educationDo.length} lakukan · {d.educationAvoid.length} hindari</span>
+                </summary>
+                <div class="edu-body">
+                  {#if d.overview}
+                    <p>{cleanTechnicalCodes(d.overview)}</p>
+                  {/if}
+                  <div class="edu-cols">
+                    <div>
+                      <h5>Yang Perlu Dilakukan</h5>
+                      <ul>{#each d.educationDo as item}<li>{cleanTechnicalCodes(item)}</li>{/each}</ul>
+                    </div>
+                    <div>
+                      <h5>Yang Perlu Dihindari</h5>
+                      <ul>{#each d.educationAvoid as item}<li>{cleanTechnicalCodes(item)}</li>{/each}</ul>
+                    </div>
+                    <div>
+                      <h5>Kapan Harus ke Dokter</h5>
+                      <ul>{#each d.educationSeeDoctor as item}<li>{cleanTechnicalCodes(item)}</li>{/each}</ul>
+                    </div>
+                  </div>
+                  {#if d.mythsVsFacts && d.mythsVsFacts.length > 0}
+                    <div class="mf-wrap">
+                      <h5>Mitos &amp; Fakta</h5>
+                      {#each d.mythsVsFacts as mf}
+                        <div class="mf-item">
+                          <strong>Mitos: {cleanTechnicalCodes(mf.myth)}</strong>
+                          <span>Fakta: {cleanTechnicalCodes(mf.fact)}</span>
+                        </div>
+                      {/each}
+                    </div>
+                  {/if}
+                </div>
+              </details>
+            {/each}
+          </div>
+        </div>
+
+        <div class="edu-block">
+          <h4>Panduan Edukasi Praktis ({filteredGuides.length} Modul)</h4>
+          <div class="expand-list">
+            {#each filteredGuides as g (g.code)}
+              <details class="edu-detail">
+                <summary>
+                  <div>
+                    <strong>{g.title}</strong>
+                    <span>{g.shortDescription}</span>
+                  </div>
+                  <span class="meta-chip">{g.badgeLabel} · {g.readMinutes} mnt</span>
+                </summary>
+                <div class="edu-body">
+                  {#if g.overview}
+                    <p>{g.overview}</p>
+                  {/if}
+                  {#each g.sections as sec}
+                    <div class="sec-item">
+                      <h5>{sec.heading}</h5>
+                      {#if sec.summary}<p class="sec-sum">{sec.summary}</p>{/if}
+                      <ul>{#each sec.points as pt}<li>{pt}</li>{/each}</ul>
+                    </div>
+                  {/each}
+                </div>
+              </details>
+            {/each}
+          </div>
+        </div>
       {/if}
-    </div>
+    </article>
   {/if}
 </section>
 
@@ -487,39 +765,33 @@
     }}
   >
     <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="revise-modal-title">
-      <form class="revise-form" onsubmit={confirmRevise}>
+      <form class="modal-form" onsubmit={confirmRevise}>
         <div class="modal-head">
-          <h3 id="revise-modal-title">Minta Revisi KB v{reviseTarget.versi}</h3>
-          <button
-            type="button"
-            class="modal-x"
-            aria-label="Tutup dialog"
-            disabled={reviseBusy}
-            onclick={() => (reviseTarget = null)}
-          >
+          <h3 id="revise-modal-title">Minta Revisi Versi {reviseTarget.versi}</h3>
+          <button type="button" class="modal-x" aria-label="Tutup dialog" disabled={reviseBusy} onclick={() => (reviseTarget = null)}>
             &times;
           </button>
         </div>
 
         <p class="modal-desc">
-          Versi v{reviseTarget.versi} akan dikembalikan ke status <strong>DRAFT</strong> agar Ahli Pakar dapat memperbaiki
-          pertanyaan, tipe jawaban, atau aturan IF-THEN sebelum divalidasi ulang.
+          Versi {reviseTarget.versi} akan dikembalikan ke status draf agar dokter dapat memperbaiki pertanyaan, logika,
+          atau materi edukasi sebelum divalidasi ulang.
         </p>
 
         <textarea
-          rows="3"
+          rows="4"
           class="revise-textarea"
-          placeholder="Tuliskan catatan pemeriksaan Admin (mis. perjelas bahasa awam pada pertanyaan G24)..."
+          placeholder="Contoh: Mohon sederhanakan kalimat pertanyaan agar mudah dipahami orang awam."
           bind:value={reviseReason}
           disabled={reviseBusy}
         ></textarea>
 
         <div class="modal-actions">
-          <button type="button" class="btn-cancel" disabled={reviseBusy} onclick={() => (reviseTarget = null)}>
+          <button type="button" class="btn-glass" disabled={reviseBusy} onclick={() => (reviseTarget = null)}>
             Batal
           </button>
-          <button type="submit" class="btn-publish" disabled={reviseBusy}>
-            {reviseBusy ? 'Mengirim...' : 'Kembalikan ke Pakar'}
+          <button type="submit" class="btn-primary" disabled={reviseBusy}>
+            {reviseBusy ? 'Mengirim...' : 'Kirim Catatan Revisi'}
           </button>
         </div>
       </form>
@@ -537,31 +809,24 @@
   >
     <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="publish-modal-title">
       <div class="modal-head">
-        <h3 id="publish-modal-title">Konfirmasi Publikasi KB v{publishTarget.versi}</h3>
-        <button
-          type="button"
-          class="modal-x"
-          aria-label="Tutup dialog"
-          disabled={publishBusy}
-          onclick={() => (publishTarget = null)}
-        >
+        <h3 id="publish-modal-title">Terbitkan Versi {publishTarget.versi} ke HP Pasien</h3>
+        <button type="button" class="modal-x" aria-label="Tutup dialog" disabled={publishBusy} onclick={() => (publishTarget = null)}>
           &times;
         </button>
       </div>
 
       <p class="modal-desc">
-        Terbitkan <strong>Basis Pengetahuan v{publishTarget.versi}</strong> ({publishTarget.jumlahAturan} aturan aktif)?
-        Versi sebelumnya akan diarsipkan otomatis, endpoint <code>/kb/version.json</code> dan
-        <code>/kb/knowledge_base.json</code> akan langsung menyalurkan versi ini ke aplikasi Android pasien, dan aktivitas
-        dicatat ke Log Audit.
+        Apakah Anda menyetujui publikasi <strong>Versi {publishTarget.versi}</strong>? Aplikasi Android pasien akan
+        otomatis menyinkronkan pertanyaan, logika penentuan, dan panduan edukasi terbaru. Versi sebelumnya akan
+        diarsipkan dengan aman.
       </p>
 
       <div class="modal-actions">
-        <button type="button" class="btn-cancel" disabled={publishBusy} onclick={() => (publishTarget = null)}>
+        <button type="button" class="btn-glass" disabled={publishBusy} onclick={() => (publishTarget = null)}>
           Batal
         </button>
-        <button type="button" class="btn-publish" disabled={publishBusy} onclick={confirmPublish}>
-          {publishBusy ? 'Menerbitkan...' : 'Ya, Publikasikan'}
+        <button type="button" class="btn-primary" disabled={publishBusy} onclick={confirmPublish}>
+          {publishBusy ? 'Menerbitkan...' : 'Ya, Setujui & Terbitkan'}
         </button>
       </div>
     </div>
@@ -572,43 +837,31 @@
   .kb-section {
     display: flex;
     flex-direction: column;
-    gap: 1.15rem;
-  }
-
-  .section-header {
-    display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 1rem;
-    flex-wrap: wrap;
+    gap: 1.1rem;
   }
 
   .section-header h2 {
     margin: 0 0 0.2rem;
-    font-size: 1.2rem;
+    font-size: 1.25rem;
     font-weight: 800;
-    color: var(--screna-text);
     letter-spacing: -0.025em;
   }
 
   .section-subtitle {
     margin: 0;
-    font-size: 0.86rem;
+    font-size: 0.85rem;
     color: var(--screna-text-secondary);
-    max-width: 72ch;
+    max-width: 78ch;
   }
 
-  .inspect-link {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.5rem 1rem;
-    border-radius: 999px;
-    border: 1px solid var(--screna-accent-border);
-    background: var(--screna-accent-bg);
-    color: var(--nila-gelap);
-    font-size: 0.84rem;
-    font-weight: 700;
-    text-decoration: none;
+  .glass-card {
+    background: var(--screna-glass-card);
+    backdrop-filter: saturate(1.8) blur(18px);
+    -webkit-backdrop-filter: saturate(1.8) blur(18px);
+    border: 1px solid var(--screna-glass-border);
+    box-shadow: var(--screna-glass-specular), var(--screna-shadow-sm);
+    border-radius: 22px;
+    padding: 1.25rem 1.4rem;
   }
 
   .summary-grid {
@@ -618,23 +871,13 @@
   }
 
   .summary-card {
-    background: var(--screna-surface);
-    border: 1px solid var(--screna-border);
-    border-radius: 20px;
-    padding: 1.2rem 1.3rem;
     display: flex;
     flex-direction: column;
     gap: 0.35rem;
-    box-shadow: var(--screna-shadow-sm);
-  }
-
-  .summary-card.active-kb {
-    border-color: var(--screna-accent-border);
-    background: linear-gradient(180deg, var(--screna-accent-soft) 0%, var(--screna-surface) 100%);
   }
 
   .sum-label {
-    font-size: 0.8rem;
+    font-size: 0.78rem;
     font-weight: 600;
     color: var(--screna-text-secondary);
   }
@@ -643,16 +886,44 @@
     display: flex;
     align-items: center;
     gap: 0.6rem;
-    font-size: 1.55rem;
+    font-size: 1.5rem;
     font-weight: 800;
-    color: var(--screna-text);
-    letter-spacing: -0.02em;
+    letter-spacing: -0.025em;
   }
 
   .sum-meta {
     margin: 0;
-    font-size: 0.82rem;
+    font-size: 0.8rem;
     color: var(--screna-text-secondary);
+  }
+
+  .soft-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.2rem 0.62rem;
+    border-radius: 999px;
+    font-size: 0.71rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .soft-pill.ok { background: var(--t3-latar); color: var(--t3-teks); }
+  .soft-pill.accent { background: var(--screna-accent-bg); color: var(--nila-gelap); }
+  .soft-pill.warn { background: var(--t2-latar); color: var(--t2-teks); }
+  .soft-pill.bad { background: var(--t1-latar); color: var(--t1-teks); }
+  .soft-pill.neutral { background: var(--screna-surface-2); color: var(--screna-text-secondary); }
+
+  .meta-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.22rem 0.64rem;
+    border-radius: 999px;
+    background: var(--screna-surface-2);
+    border: 1px solid var(--screna-border);
+    color: var(--screna-text-secondary);
+    font-size: 0.72rem;
+    font-weight: 600;
+    white-space: nowrap;
   }
 
   .toast {
@@ -661,22 +932,13 @@
     justify-content: space-between;
     gap: 0.75rem;
     padding: 0.82rem 1.05rem;
-    border-radius: 14px;
+    border-radius: 16px;
     font-size: 0.86rem;
     font-weight: 600;
   }
 
-  .toast.success {
-    background: var(--t3-latar);
-    border: 1px solid var(--t3-garis);
-    color: var(--t3-teks);
-  }
-
-  .toast.danger {
-    background: var(--t1-latar);
-    border: 1px solid var(--t1-garis);
-    color: var(--t1-teks);
-  }
+  .toast.success { background: var(--t3-latar); border: 1px solid var(--t3-garis); color: var(--t3-teks); }
+  .toast.danger { background: var(--t1-latar); border: 1px solid var(--t1-garis); color: var(--t1-teks); }
 
   .toast-close {
     border: none;
@@ -691,63 +953,48 @@
     background: var(--screna-surface);
     color: inherit;
     border-radius: 999px;
-    padding: 0.32rem 0.8rem;
-    font: 600 0.8rem var(--screna-font);
+    padding: 0.34rem 0.8rem;
+    font: 600 0.79rem var(--screna-font);
     cursor: pointer;
   }
 
-  .reg-card {
-    padding: 0.9rem 1.15rem;
-    border-radius: 16px;
-    font-size: 0.86rem;
-  }
-
-  .reg-card.passed {
-    background: var(--t3-latar);
-    border: 1px solid var(--t3-garis);
-    color: var(--t3-teks);
-  }
-
-  .reg-card.failed {
-    background: var(--t1-latar);
-    border: 1px solid var(--t1-garis);
-    color: var(--t1-teks);
-  }
-
-  .reg-head {
+  .reg-box {
     display: flex;
+    align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
     flex-wrap: wrap;
+    padding: 0.88rem 1.15rem;
+    border-radius: 16px;
+    font-size: 0.85rem;
   }
+
+  .reg-box.ok { background: var(--t3-latar); border: 1px solid var(--t3-garis); color: var(--t3-teks); }
+  .reg-box.bad { background: var(--t1-latar); border: 1px solid var(--t1-garis); color: var(--t1-teks); }
 
   .cards-stack {
     display: flex;
     flex-direction: column;
-    gap: 0.9rem;
+    gap: 0.85rem;
   }
 
   .version-card {
-    background: var(--screna-surface);
-    border: 1px solid var(--screna-border);
-    border-radius: 20px;
-    padding: 1.2rem 1.35rem;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 1rem 1.5rem;
     flex-wrap: wrap;
-    box-shadow: var(--screna-shadow-sm);
   }
 
-  .version-card.is-live {
+  .version-card.selected {
     border-color: var(--screna-accent-border);
+    box-shadow: var(--screna-glass-specular), 0 0 0 1px var(--screna-accent-border);
   }
 
   .card-info {
     display: flex;
     flex-direction: column;
-    gap: 0.45rem;
+    gap: 0.42rem;
     flex: 1;
     min-width: 260px;
   }
@@ -755,454 +1002,440 @@
   .card-title-row {
     display: flex;
     align-items: center;
-    gap: 0.55rem;
+    gap: 0.5rem;
     flex-wrap: wrap;
   }
 
   .card-title-row h3 {
     margin: 0;
-    font-size: 1.05rem;
+    font-size: 1.04rem;
     font-weight: 800;
-  }
-
-  .status-badge {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.2rem 0.65rem;
-    border-radius: 999px;
-    font-size: 0.75rem;
-    font-weight: 700;
-  }
-
-  .status-badge.published {
-    background: var(--t3-latar);
-    color: var(--t3-teks);
-  }
-
-  .status-badge.validated {
-    background: var(--screna-accent-bg);
-    color: var(--nila-gelap);
-  }
-
-  .status-badge.draft {
-    background: var(--t2-latar);
-    color: var(--t2-teks);
-  }
-
-  .status-badge.archived {
-    background: var(--screna-surface-2);
-    color: var(--screna-text-secondary);
-  }
-
-  .meta-chip {
-    font-family: var(--font-mono);
-    font-size: 0.76rem;
-    font-weight: 600;
-    padding: 0.16rem 0.55rem;
-    border-radius: 999px;
-    background: var(--screna-surface-2);
-    border: 1px solid var(--screna-border);
-    color: var(--screna-text-secondary);
   }
 
   .card-summary {
     margin: 0;
-    font-size: 0.87rem;
-    color: var(--screna-text-secondary);
-    max-width: none;
+    font-size: 0.84rem;
+    color: var(--screna-text);
   }
 
   .meta-row {
     display: flex;
-    gap: 0.4rem 1.25rem;
+    gap: 0.5rem 1.25rem;
     flex-wrap: wrap;
-    font-size: 0.8rem;
+    font-size: 0.77rem;
     color: var(--screna-text-secondary);
   }
 
-  .meta-row strong.ok {
-    color: var(--t3-teks);
-  }
-
-  .meta-row strong.bad {
-    color: var(--t1-teks);
-  }
+  .ok-txt { color: var(--t3-teks); }
+  .bad-txt { color: var(--t1-teks); }
 
   .card-actions {
     display: flex;
     align-items: center;
-    gap: 0.55rem;
+    gap: 0.48rem;
     flex-wrap: wrap;
   }
 
-  .btn-outline {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
+  .btn-primary,
+  .btn-glass {
     min-height: 38px;
-    padding: 0.45rem 0.95rem;
+    padding: 0.45rem 1rem;
     border-radius: 999px;
-    border: 1px solid var(--screna-border);
-    background: var(--screna-surface);
-    color: var(--screna-text);
-    font: 600 0.82rem/1 var(--screna-font);
-    text-decoration: none;
+    font: 700 0.8rem/1 var(--screna-font);
     cursor: pointer;
+    white-space: nowrap;
   }
 
-  .btn-outline:hover:not(:disabled) {
-    border-color: var(--screna-primary);
-    color: var(--screna-primary);
-  }
-
-  .btn-publish {
-    min-height: 38px;
-    padding: 0.45rem 1.05rem;
-    border-radius: 999px;
+  .btn-primary {
     border: none;
     background: var(--screna-primary-gradient);
     color: #ffffff;
-    font: 700 0.82rem/1 var(--screna-font);
-    cursor: pointer;
+    box-shadow: 0 6px 16px rgba(14, 165, 233, 0.22);
   }
 
-  .btn-publish:disabled {
-    opacity: 0.45;
+  .btn-primary:disabled,
+  .btn-glass:disabled {
+    opacity: 0.5;
     cursor: not-allowed;
   }
 
-  .empty-card {
-    background: var(--screna-surface);
-    border: 1px dashed var(--screna-border);
-    border-radius: 20px;
-    padding: 2.25rem 1.5rem;
-    text-align: center;
-  }
-
-  .modal-overlay {
-    position: fixed;
-    inset: 0;
-    background: rgba(15, 23, 42, 0.45);
-    backdrop-filter: blur(8px);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 1.25rem;
-    z-index: 65;
-  }
-
-  .modal-box {
-    width: 100%;
-    max-width: 460px;
-    background: var(--screna-surface);
-    border: 1px solid var(--screna-border);
-    border-radius: 22px;
-    padding: 1.5rem;
-    box-shadow: 0 24px 56px rgba(15, 23, 42, 0.25);
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-  }
-
-  .modal-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-
-  .modal-head h3 {
-    margin: 0;
-    font-size: 1.08rem;
-  }
-
-  .modal-x {
-    border: none;
-    background: none;
-    color: var(--screna-text-secondary);
-    font-size: 1.4rem;
-    cursor: pointer;
-  }
-
-  .modal-desc {
-    margin: 0;
-    font-size: 0.88rem;
-    line-height: 1.55;
-    color: var(--screna-text-secondary);
-  }
-
-  .modal-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 0.65rem;
-  }
-
-  .btn-cancel {
-    padding: 0.55rem 1.05rem;
-    border-radius: 999px;
-    border: 1px solid var(--screna-border);
-    background: var(--screna-surface);
-    color: var(--screna-text);
-    font: 600 0.84rem var(--screna-font);
-    cursor: pointer;
-  }
-
-  .rules-preview-card {
-    background: var(--screna-surface);
-    border: 1px solid var(--screna-border);
-    border-radius: 20px;
-    padding: 1.25rem 1.35rem;
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-    box-shadow: var(--screna-shadow-sm);
-  }
-
-  .rules-preview-head {
-    display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 0.85rem;
-    flex-wrap: wrap;
-  }
-
-  .rules-preview-head h3 {
-    margin: 0 0 0.2rem;
-    font-size: 1rem;
-    font-weight: 800;
-  }
-
-  .rules-preview-sub {
-    margin: 0;
-    font-size: 0.81rem;
-    color: var(--screna-text-secondary);
-  }
-
-  .rule-filter-row {
-    display: flex;
-    gap: 0.35rem;
-    flex-wrap: wrap;
-  }
-
-  .rule-chip {
-    border: 1px solid var(--screna-border);
-    background: var(--screna-surface-2);
-    color: var(--screna-text-secondary);
-    border-radius: 999px;
-    padding: 0.3rem 0.7rem;
-    font: 600 0.75rem var(--screna-font);
-    cursor: pointer;
-  }
-
-  .rule-chip.active {
-    background: var(--screna-primary-gradient);
-    border-color: transparent;
-    color: #ffffff;
-  }
-
-  .ifthen-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-    gap: 0.7rem;
-  }
-
-  .ifthen-item {
-    background: var(--screna-surface-2);
-    border: 1px solid var(--screna-border);
-    border-radius: 14px;
-    padding: 0.8rem 0.9rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.4rem;
-  }
-
-  .ifthen-item.rf {
-    border-color: var(--t1-garis);
-  }
-
-  .ifthen-top {
-    display: flex;
-    align-items: center;
-    gap: 0.45rem;
-    flex-wrap: wrap;
-  }
-
-  .ifthen-code {
-    font-family: var(--font-mono);
-    font-size: 0.76rem;
-    font-weight: 800;
-    padding: 0.14rem 0.5rem;
-    border-radius: 999px;
-    background: var(--screna-surface);
-    border: 1px solid var(--screna-border);
-  }
-
-  .ifthen-type {
-    font-size: 0.72rem;
-    font-weight: 600;
-    color: var(--screna-text-secondary);
-  }
-
-  .ifthen-cf {
-    font-size: 0.71rem;
-    font-weight: 700;
-    padding: 0.12rem 0.48rem;
-    border-radius: 999px;
-    background: var(--t3-latar);
-    color: var(--t3-teks);
-  }
-
-  .ifthen-line {
-    display: flex;
-    align-items: baseline;
-    gap: 0.45rem;
-    flex-wrap: wrap;
-    font-size: 0.81rem;
-  }
-
-  .ifthen-line code {
-    font-family: var(--font-mono);
-    font-weight: 700;
+  .btn-glass {
+    border: 1px solid var(--screna-glass-border);
+    background: var(--screna-glass-strong);
     color: var(--screna-text);
   }
 
-  .ifthen-label {
-    color: var(--screna-text-secondary);
-    font-size: 0.78rem;
-  }
-
-  .tag-if,
-  .tag-then {
-    font-family: var(--font-mono);
-    font-size: 0.68rem;
-    font-weight: 800;
-    padding: 0.12rem 0.4rem;
-    border-radius: 6px;
-  }
-
-  .tag-if {
-    background: var(--screna-accent-bg);
-    color: var(--nila-gelap);
-  }
-
-  .tag-then {
-    background: var(--t3-latar);
-    color: var(--t3-teks);
-  }
-
-  .inspect-tabs {
-    display: flex;
-    gap: 0.4rem;
-    flex-wrap: wrap;
-  }
-
-  .warn-btn {
+  .btn-glass.warn {
+    background: var(--t2-latar);
     border-color: var(--t2-garis);
     color: var(--t2-teks);
   }
 
-  .revise-note-box {
+  .inspect-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 1.1rem;
+  }
+
+  .inspect-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+  }
+
+  .inspect-head h3 {
+    margin: 0;
+    font-size: 1.08rem;
+    font-weight: 800;
+  }
+
+  .inspect-sub {
+    margin: 0.2rem 0 0;
+    font-size: 0.79rem;
+    color: var(--screna-text-secondary);
+  }
+
+  .inspect-tabs,
+  .filter-row {
+    display: flex;
+    gap: 0.42rem;
+    flex-wrap: wrap;
+  }
+
+  .tab-pill {
+    min-height: 34px;
+    padding: 0.36rem 0.88rem;
+    border-radius: 999px;
+    border: 1px solid var(--screna-border);
+    background: var(--screna-surface-2);
+    color: var(--screna-text-secondary);
+    font: 600 0.78rem/1 var(--screna-font);
+    cursor: pointer;
+  }
+
+  .tab-pill.active {
+    background: var(--screna-accent-bg);
+    border-color: var(--screna-accent-border);
+    color: var(--nila-gelap);
+    font-weight: 700;
+  }
+
+  .note-box {
+    padding: 0.85rem 1rem;
+    border-radius: 15px;
     background: var(--t2-latar);
     border: 1px solid var(--t2-garis);
     color: var(--t2-teks);
-    border-radius: 12px;
-    padding: 0.65rem 0.9rem;
-    font-size: 0.81rem;
+    font-size: 0.82rem;
   }
 
-  .admin-cat-groups {
-    display: flex;
-    flex-direction: column;
-    gap: 0.95rem;
+  .overview-tiles {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.85rem;
   }
 
-  .admin-cat-block {
+  .ov-tile {
+    background: var(--screna-surface-2);
     border: 1px solid var(--screna-border);
     border-radius: 16px;
-    padding: 0.9rem 1rem;
-    background: var(--screna-surface-2);
+    padding: 0.95rem 1rem;
     display: flex;
     flex-direction: column;
-    gap: 0.7rem;
+    gap: 0.16rem;
   }
 
-  .admin-cat-block.rf {
-    border-color: var(--t1-garis);
+  .ov-tile span { font-size: 0.75rem; font-weight: 600; color: var(--screna-text-secondary); }
+  .ov-tile strong { font-size: 1.55rem; font-weight: 800; }
+  .ov-tile small { font-size: 0.72rem; color: var(--screna-text-secondary); }
+
+  .plain-note {
+    margin: 0;
+    font-size: 0.83rem;
+    color: var(--screna-text-secondary);
   }
 
-  .admin-cat-head {
+  .diff-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.9rem;
+  }
+
+  .diff-card {
+    background: var(--screna-surface-2);
+    border: 1px solid var(--screna-border);
+    border-radius: 18px;
+    padding: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .diff-card h4 { margin: 0; font-size: 0.9rem; font-weight: 800; }
+  .diff-card > p { margin: 0; font-size: 0.76rem; color: var(--screna-text-secondary); }
+
+  .diff-item {
+    padding: 0.58rem 0.72rem;
+    border-radius: 12px;
+    background: var(--screna-surface);
+    border: 1px solid var(--screna-border);
+    display: flex;
+    flex-direction: column;
+    gap: 0.12rem;
+    font-size: 0.77rem;
+  }
+
+  .diff-item span { color: var(--screna-text-secondary); }
+
+  .cat-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 1.05rem;
+  }
+
+  .cat-block {
+    background: var(--screna-surface-2);
+    border: 1px solid var(--screna-border);
+    border-radius: 18px;
+    padding: 1rem 1.1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .cat-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
     flex-wrap: wrap;
-    font-size: 0.84rem;
   }
 
-  .admin-cat-head span {
-    font-size: 0.75rem;
-    color: var(--screna-text-secondary);
-  }
+  .cat-head strong { font-size: 0.93rem; }
+  .cat-head span { font-size: 0.75rem; color: var(--screna-text-secondary); font-weight: 600; }
 
-  .admin-q-grid {
+  .q-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-    gap: 0.6rem;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 0.7rem;
   }
 
-  .admin-q-card {
+  .q-card {
     background: var(--screna-surface);
     border: 1px solid var(--screna-border);
-    border-radius: 12px;
-    padding: 0.72rem 0.82rem;
+    border-radius: 15px;
+    padding: 0.85rem 0.95rem;
     display: flex;
     flex-direction: column;
-    gap: 0.3rem;
+    gap: 0.34rem;
   }
 
-  .admin-q-label {
-    font-size: 0.82rem;
-    line-height: 1.3;
-  }
+  .q-badges { display: flex; gap: 0.35rem; flex-wrap: wrap; }
+  .q-card strong { font-size: 0.86rem; }
+  .q-card p { margin: 0; font-size: 0.79rem; color: var(--screna-text-secondary); line-height: 1.42; }
+  .gate-note { font-size: 0.72rem; font-weight: 600; color: var(--nila-gelap); }
 
-  .admin-q-text {
-    margin: 0;
-    font-size: 0.78rem;
-    line-height: 1.4;
-    color: var(--screna-text-secondary);
-  }
-
-  .admin-opt-pills {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.3rem;
-    margin-top: 0.2rem;
-  }
-
-  .opt-pill {
-    font-size: 0.69rem;
-    font-weight: 600;
-    padding: 0.12rem 0.45rem;
+  .opt-row { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.15rem; }
+  .opt-chip {
+    padding: 0.14rem 0.5rem;
     border-radius: 999px;
     background: var(--screna-surface-2);
     border: 1px solid var(--screna-border);
+    font-size: 0.69rem;
     color: var(--screna-text-secondary);
   }
 
-  .revise-form {
+  .rule-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 0.75rem;
+  }
+
+  .rule-card {
+    background: var(--screna-surface-2);
+    border: 1px solid var(--screna-border);
+    border-radius: 16px;
+    padding: 0.9rem 1rem;
     display: flex;
     flex-direction: column;
-    gap: 0.9rem;
+    gap: 0.4rem;
   }
 
+  .rule-top { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+  .rule-sentence { margin: 0; font-size: 0.83rem; line-height: 1.46; color: var(--screna-text); }
+  .rule-explain { font-size: 0.75rem; color: var(--screna-text-secondary); line-height: 1.4; }
+
+  .edu-block {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+  }
+
+  .edu-block h4 {
+    margin: 0;
+    font-size: 0.86rem;
+    font-weight: 800;
+    color: var(--screna-text);
+  }
+
+  .expand-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+  }
+
+  .edu-detail {
+    background: var(--screna-surface-2);
+    border: 1px solid var(--screna-border);
+    border-radius: 16px;
+    overflow: hidden;
+  }
+
+  .edu-detail summary {
+    list-style: none;
+    cursor: pointer;
+    padding: 0.85rem 1rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+  }
+
+  .edu-detail summary > div {
+    display: flex;
+    flex-direction: column;
+    gap: 0.14rem;
+    flex: 1;
+    min-width: 220px;
+  }
+
+  .edu-detail summary strong { font-size: 0.88rem; }
+  .edu-detail summary span { font-size: 0.77rem; color: var(--screna-text-secondary); }
+
+  .edu-body {
+    padding: 0 1rem 1rem;
+    border-top: 1px solid var(--garis-lembut);
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    font-size: 0.8rem;
+  }
+
+  .edu-body p { margin: 0.7rem 0 0; line-height: 1.5; color: var(--screna-text-secondary); }
+
+  .edu-cols {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+
+  .edu-cols h5,
+  .mf-wrap h5,
+  .sec-item h5 {
+    margin: 0 0 0.3rem;
+    font-size: 0.76rem;
+    font-weight: 800;
+    color: var(--screna-text);
+  }
+
+  .edu-cols ul,
+  .sec-item ul {
+    margin: 0;
+    padding-left: 1.1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    color: var(--screna-text-secondary);
+    line-height: 1.42;
+  }
+
+  .mf-wrap { display: flex; flex-direction: column; gap: 0.45rem; }
+  .mf-item {
+    background: var(--screna-surface);
+    border: 1px solid var(--screna-border);
+    border-radius: 12px;
+    padding: 0.55rem 0.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.14rem;
+    font-size: 0.77rem;
+  }
+  .mf-item span { color: var(--screna-text-secondary); }
+
+  .sec-sum { margin: 0 0 0.3rem !important; font-weight: 600; }
+
+  .empty-card {
+    text-align: center;
+    font-size: 0.86rem;
+    color: var(--screna-text-secondary);
+  }
+
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    background: rgba(15, 23, 42, 0.42);
+    backdrop-filter: blur(6px);
+    display: grid;
+    place-items: center;
+    padding: 1rem;
+  }
+
+  .modal-box {
+    width: 100%;
+    max-width: 480px;
+    background: var(--screna-surface);
+    border: 1px solid var(--screna-glass-border);
+    border-radius: 24px;
+    padding: 1.4rem 1.5rem;
+    box-shadow: var(--screna-shadow-lg);
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }
+  .modal-head h3 { margin: 0; font-size: 1.1rem; font-weight: 800; }
+  .modal-x {
+    border: none;
+    background: var(--screna-surface-2);
+    color: var(--screna-text);
+    width: 32px;
+    height: 32px;
+    border-radius: 999px;
+    font-size: 1.2rem;
+    cursor: pointer;
+  }
+
+  .modal-desc { margin: 0; font-size: 0.85rem; color: var(--screna-text-secondary); line-height: 1.5; }
+  .modal-form { display: flex; flex-direction: column; gap: 0.9rem; }
   .revise-textarea {
     width: 100%;
-    border-radius: 12px;
-    padding: 0.65rem 0.8rem;
-    font: 500 0.85rem/1.45 var(--screna-font);
+    padding: 0.68rem 0.9rem;
+    border-radius: 14px;
+    border: 1px solid var(--screna-border);
+    background: var(--screna-surface-2);
+    color: var(--screna-text);
+    font: 500 0.85rem/1.4 var(--screna-font);
+  }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 0.55rem; }
+
+  @media (max-width: 960px) {
+    .summary-grid,
+    .diff-grid,
+    .edu-cols {
+      grid-template-columns: 1fr;
+    }
+    .overview-tiles {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
   }
 
-  @media (max-width: 720px) {
-    .summary-grid {
+  @media (max-width: 640px) {
+    .overview-tiles {
       grid-template-columns: 1fr;
     }
   }

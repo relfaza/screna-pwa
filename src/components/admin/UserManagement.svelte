@@ -1,16 +1,24 @@
 <script lang="ts">
   import { errorMessage } from '../../lib/api';
+  import { formatAuditWibTime } from '../../lib/adminAuditLog';
   import {
     activateStaffAccount,
     approveStaffStr,
     createPakarStaff,
     deactivateStaffAccount,
     deleteStaffAccount,
+    fetchAdminPatients,
     fetchAdminStaff,
     rejectStaffStr,
     resetStaffPassword,
+    updatePatientAccountStatus,
+    type AdminPatientItem,
     type AdminStaffItem,
+    type PatientSort,
+    type PatientStatusFilter,
+    type StaffRoleFilter,
     type StaffSort,
+    type StaffStatusFilter,
   } from '../../lib/adminUsers';
 
   type ConfirmModalState =
@@ -19,6 +27,8 @@
     | { kind: 'activate'; user: AdminStaffItem }
     | { kind: 'delete'; user: AdminStaffItem }
     | { kind: 'reset-password'; user: AdminStaffItem }
+    | { kind: 'patient-deactivate'; patient: AdminPatientItem }
+    | { kind: 'patient-activate'; patient: AdminPatientItem }
     | null;
 
   interface Props {
@@ -30,21 +40,46 @@
 
   const PAGE_SIZE = 8;
 
-  let sort = $state<StaffSort>('nama_asc');
-  let page = $state(1);
+  let activeTab = $state<'staf' | 'pasien'>('staf');
 
-  let items = $state<AdminStaffItem[]>([]);
-  let total = $state(0);
-  let totalPages = $state(1);
-  let loading = $state(true);
+  // State tab Staf
+  let staffRole = $state<StaffRoleFilter>('semua');
+  let staffStatus = $state<StaffStatusFilter>('semua');
+  let staffSort = $state<StaffSort>('nama_asc');
+  let staffPage = $state(1);
+  let staffItems = $state<AdminStaffItem[]>([]);
+  let staffTotal = $state(0);
+  let staffTotalPages = $state(1);
+  let staffLoading = $state(true);
+
+  // State tab Pengguna Aplikasi Android
+  let patientStatus = $state<PatientStatusFilter>('semua');
+  let patientSort = $state<PatientSort>('terbaru');
+  let patientPage = $state(1);
+  let patientItems = $state<AdminPatientItem[]>([]);
+  let patientTotal = $state(0);
+  let patientTotalPages = $state(1);
+  let patientSummary = $state({
+    totalPasien: 0,
+    aktif: 0,
+    nonaktif: 0,
+    baru7Hari: 0,
+    patuhPrivasi: 0,
+  });
+  let patientLoading = $state(false);
+
+  // Metrik ringkas untuk kartu atas
+  let doctorVerifiedCount = $state(0);
+  let doctorPendingCount = $state(0);
+  let inactiveTotalCount = $state(0);
+
   let error = $state<string | null>(null);
   let notice = $state<string | null>(null);
 
-  // Banner kata sandi sementara (tampil satu kali setelah Admin membuat akun atau mereset sandi)
   let tempCredential = $state<{ nama: string; email: string; password: string } | null>(null);
   let copiedTemp = $state(false);
 
-  // Modal Tambah Akun Pakar (K3)
+  // Modal Tambah Akun Dokter
   let showCreateModal = $state(false);
   let createBusy = $state(false);
   let createError = $state<string | null>(null);
@@ -55,63 +90,133 @@
   let formInstansi = $state('');
   let formSpesialisasi = $state('');
   let formPassword = $state('');
+  let formStatusVerifikasi = $state<'VERIFIED' | 'PENDING'>('VERIFIED');
 
   let busyUserId = $state<number | null>(null);
   let confirmModal = $state<ConfirmModalState>(null);
   let modalReason = $state('');
   let modalBusy = $state(false);
 
-  let lastQueryKey = '\0';
-  let requestSeq = 0;
+  let lastStaffKey = '\0';
+  let lastPatientKey = '\0';
+  let staffSeq = 0;
+  let patientSeq = 0;
 
-  async function loadStaff(targetPage = page) {
-    const seq = ++requestSeq;
-    loading = true;
+  const STAFF_FILTERS: Array<{ id: string; label: string; peran: StaffRoleFilter; status: StaffStatusFilter }> = [
+    { id: 'semua', label: 'Semua Staf', peran: 'semua', status: 'semua' },
+    { id: 'pending', label: 'Menunggu STR', peran: 'dokter', status: 'pending' },
+    { id: 'dokter_aktif', label: 'Dokter Aktif', peran: 'dokter', status: 'aktif' },
+    { id: 'admin', label: 'Admin', peran: 'admin', status: 'semua' },
+    { id: 'nonaktif', label: 'Nonaktif', peran: 'semua', status: 'nonaktif' },
+  ];
+  let activeStaffChip = $state('semua');
+
+  function selectStaffChip(chipId: string) {
+    const f = STAFF_FILTERS.find((x) => x.id === chipId);
+    if (!f) return;
+    activeStaffChip = f.id;
+    staffRole = f.peran;
+    staffStatus = f.status;
+  }
+
+  async function loadSummaryCounts() {
+    try {
+      const [docVerified, docPending, allInactive, pRes] = await Promise.all([
+        fetchAdminStaff({ peran: 'dokter', status: 'aktif', q: '', sort: 'nama_asc', page: 1, pageSize: 1 }),
+        fetchAdminStaff({ peran: 'dokter', status: 'pending', q: '', sort: 'nama_asc', page: 1, pageSize: 1 }),
+        fetchAdminStaff({ peran: 'semua', status: 'nonaktif', q: '', sort: 'nama_asc', page: 1, pageSize: 1 }),
+        fetchAdminPatients({ status: 'semua', q: '', sort: 'terbaru', page: 1, pageSize: 1 }),
+      ]);
+      doctorVerifiedCount = docVerified.total;
+      doctorPendingCount = docPending.total;
+      patientSummary = pRes.ringkasan;
+      inactiveTotalCount = allInactive.total + pRes.ringkasan.nonaktif;
+    } catch {
+      // Abaikan jika gagal memuat angka ringkas sementara
+    }
+  }
+
+  async function loadStaff(targetPage = staffPage) {
+    const seq = ++staffSeq;
+    staffLoading = true;
     error = null;
     try {
       const res = await fetchAdminStaff({
-        peran: 'semua',
+        peran: staffRole,
+        status: staffStatus,
         q: searchQuery,
-        sort,
+        sort: staffSort,
         page: targetPage,
         pageSize: PAGE_SIZE,
       });
-      if (seq !== requestSeq) return;
-      items = res.items;
-      total = res.total;
-      page = res.page;
-      totalPages = res.totalPages;
+      if (seq !== staffSeq) return;
+      staffItems = res.items;
+      staffTotal = res.total;
+      staffPage = res.page;
+      staffTotalPages = res.totalPages;
     } catch (err) {
-      if (seq !== requestSeq) return;
+      if (seq !== staffSeq) return;
       error = errorMessage(err);
     } finally {
-      if (seq === requestSeq) loading = false;
+      if (seq === staffSeq) staffLoading = false;
+    }
+  }
+
+  async function loadPatients(targetPage = patientPage) {
+    const seq = ++patientSeq;
+    patientLoading = true;
+    error = null;
+    try {
+      const res = await fetchAdminPatients({
+        status: patientStatus,
+        q: searchQuery,
+        sort: patientSort,
+        page: targetPage,
+        pageSize: PAGE_SIZE,
+      });
+      if (seq !== patientSeq) return;
+      patientItems = res.items;
+      patientTotal = res.total;
+      patientPage = res.page;
+      patientTotalPages = res.totalPages;
+      patientSummary = res.ringkasan;
+    } catch (err) {
+      if (seq !== patientSeq) return;
+      error = errorMessage(err);
+    } finally {
+      if (seq === patientSeq) patientLoading = false;
     }
   }
 
   $effect(() => {
-    const key = `${searchQuery.trim()}|${sort}`;
-    if (key !== lastQueryKey) {
-      lastQueryKey = key;
-      page = 1;
+    const key = `${activeTab}|${staffRole}|${staffStatus}|${searchQuery.trim()}|${staffSort}`;
+    if (activeTab === 'staf' && key !== lastStaffKey) {
+      lastStaffKey = key;
+      staffPage = 1;
       void loadStaff(1);
+      void loadSummaryCounts();
     }
   });
 
-  const isEmptyView = $derived(!loading && !error && items.length === 0);
-  const rangeStart = $derived(isEmptyView || total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1);
-  const rangeEnd = $derived(isEmptyView || total === 0 ? 0 : Math.min(page * PAGE_SIZE, total));
-  const pageNumbers = $derived(Array.from({ length: totalPages }, (_, i) => i + 1));
+  $effect(() => {
+    const key = `${activeTab}|${patientStatus}|${searchQuery.trim()}|${patientSort}`;
+    if (activeTab === 'pasien' && key !== lastPatientKey) {
+      lastPatientKey = key;
+      patientPage = 1;
+      void loadPatients(1);
+      void loadSummaryCounts();
+    }
+  });
 
-  function toggleSort() {
-    sort = sort === 'nama_asc' ? 'nama_desc' : 'nama_asc';
-  }
+  const staffEmpty = $derived(!staffLoading && !error && staffItems.length === 0);
+  const staffStart = $derived(staffEmpty || staffTotal === 0 ? 0 : (staffPage - 1) * PAGE_SIZE + 1);
+  const staffEnd = $derived(staffEmpty || staffTotal === 0 ? 0 : Math.min(staffPage * PAGE_SIZE, staffTotal));
+  const staffPages = $derived(Array.from({ length: staffTotalPages }, (_, i) => i + 1));
 
-  function goToPage(nextPage: number) {
-    if (nextPage < 1 || nextPage > totalPages || nextPage === page) return;
-    page = nextPage;
-    void loadStaff(nextPage);
-  }
+  const patientEmpty = $derived(!patientLoading && !error && patientItems.length === 0);
+  const patientStart = $derived(patientEmpty || patientTotal === 0 ? 0 : (patientPage - 1) * PAGE_SIZE + 1);
+  const patientEnd = $derived(patientEmpty || patientTotal === 0 ? 0 : Math.min(patientPage * PAGE_SIZE, patientTotal));
+  const patientPages = $derived(Array.from({ length: patientTotalPages }, (_, i) => i + 1));
 
   function openCreateModal() {
     formNama = '';
@@ -121,6 +226,7 @@
     formInstansi = '';
     formSpesialisasi = '';
     formPassword = '';
+    formStatusVerifikasi = 'VERIFIED';
     createError = null;
     showCreateModal = true;
   }
@@ -163,6 +269,7 @@
         instansi: formInstansi.trim() || undefined,
         spesialisasi: formSpesialisasi.trim() || undefined,
         passwordSementara: formPassword.trim() || undefined,
+        statusVerifikasi: formStatusVerifikasi,
       });
       showCreateModal = false;
       notice = res.message;
@@ -174,7 +281,9 @@
         };
       }
       copiedTemp = false;
-      await loadStaff(1);
+      activeTab = 'staf';
+      selectStaffChip('semua');
+      await Promise.all([loadStaff(1), loadSummaryCounts()]);
       onDataChanged?.();
     } catch (err) {
       createError = errorMessage(err);
@@ -185,7 +294,7 @@
 
   async function copyTempCredential() {
     if (!tempCredential) return;
-    const text = `Akun Pakar Screna\nEmail: ${tempCredential.email}\nKata sandi sementara: ${tempCredential.password}`;
+    const text = `Akun Dokter Pakar Screna\nEmail: ${tempCredential.email}\nKata sandi sementara: ${tempCredential.password}`;
     try {
       await navigator.clipboard.writeText(text);
       copiedTemp = true;
@@ -202,7 +311,7 @@
     try {
       const res = await approveStaffStr(user.id, user.nama);
       notice = res.message;
-      await loadStaff(page);
+      await Promise.all([loadStaff(staffPage), loadSummaryCounts()]);
       onDataChanged?.();
     } catch (err) {
       error = errorMessage(err);
@@ -211,9 +320,9 @@
     }
   }
 
-  function openConfirm(kind: NonNullable<ConfirmModalState>['kind'], user: AdminStaffItem) {
+  function openConfirm(state: ConfirmModalState) {
     modalReason = '';
-    confirmModal = { kind, user };
+    confirmModal = state;
   }
 
   function closeConfirm() {
@@ -227,33 +336,48 @@
     modalBusy = true;
     error = null;
     notice = null;
-    const { kind, user } = confirmModal;
+    const current = confirmModal;
     try {
-      if (kind === 'reset-password') {
-        const res = await resetStaffPassword(user.id);
+      if (current.kind === 'patient-deactivate') {
+        const alasan = modalReason.trim();
+        if (alasan.length < 3) {
+          error = 'Alasan penonaktifan akun pengguna wajib diisi (minimal 3 karakter).';
+          modalBusy = false;
+          return;
+        }
+        const res = await updatePatientAccountStatus(current.patient.id, false, alasan);
+        notice = res.message;
+        await Promise.all([loadPatients(patientPage), loadSummaryCounts()]);
+      } else if (current.kind === 'patient-activate') {
+        const res = await updatePatientAccountStatus(current.patient.id, true);
+        notice = res.message;
+        await Promise.all([loadPatients(patientPage), loadSummaryCounts()]);
+      } else if (current.kind === 'reset-password') {
+        const res = await resetStaffPassword(current.user.id);
         notice = res.message;
         if (res.temporaryPassword) {
           tempCredential = {
-            nama: user.nama,
-            email: user.email,
+            nama: current.user.nama,
+            email: current.user.email,
             password: res.temporaryPassword,
           };
         }
         copiedTemp = false;
+        await Promise.all([loadStaff(staffPage), loadSummaryCounts()]);
       } else {
         const res =
-          kind === 'reject'
-            ? await rejectStaffStr(user.id, user.nama, modalReason)
-            : kind === 'deactivate'
-              ? await deactivateStaffAccount(user.id, user.nama, modalReason)
-              : kind === 'activate'
-                ? await activateStaffAccount(user.id, user.nama)
-                : await deleteStaffAccount(user.id);
+          current.kind === 'reject'
+            ? await rejectStaffStr(current.user.id, current.user.nama, modalReason)
+            : current.kind === 'deactivate'
+              ? await deactivateStaffAccount(current.user.id, current.user.nama, modalReason)
+              : current.kind === 'activate'
+                ? await activateStaffAccount(current.user.id, current.user.nama)
+                : await deleteStaffAccount(current.user.id);
         notice = res.message;
+        await Promise.all([loadStaff(staffPage), loadSummaryCounts()]);
       }
       confirmModal = null;
       modalReason = '';
-      await loadStaff(page);
       onDataChanged?.();
     } catch (err) {
       error = errorMessage(err);
@@ -275,41 +399,78 @@
 <section class="users-section" aria-labelledby="users-heading">
   <div class="section-top">
     <div class="section-copy">
-      <h2 id="users-heading">Manajemen Pengguna Staf</h2>
-      <p>Tambah akun Ahli Pakar terverifikasi (K3), kelola STR, reset kata sandi, dan atur status akses.</p>
+      <h2 id="users-heading">Dokter &amp; Pengguna</h2>
+      <p>Buat akun dokter, setujui STR sebagai pakar, serta awasi status akun pengguna aplikasi Android.</p>
     </div>
 
-    <div class="section-controls">
-      <button type="button" class="btn-add-pakar" onclick={openCreateModal}>
-        <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-          <path d="M10 4.5V15.5M4.5 10H15.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-        </svg>
-        <span>Tambah Akun Pakar</span>
+    <button type="button" class="btn-primary" onclick={openCreateModal}>
+      <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+        <path d="M10 4.5V15.5M4.5 10H15.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+      </svg>
+      <span>Buat Akun Dokter</span>
+    </button>
+  </div>
+
+  <!-- 4 KPI Ringkas -->
+  <div class="mini-stats">
+    <article class="glass-stat">
+      <span>Dokter Terverifikasi</span>
+      <strong>{doctorVerifiedCount}</strong>
+    </article>
+    <article class="glass-stat">
+      <span>Menunggu Verifikasi STR</span>
+      <strong class:warn={doctorPendingCount > 0}>{doctorPendingCount}</strong>
+    </article>
+    <article class="glass-stat">
+      <span>Pengguna Android Aktif</span>
+      <strong>{patientSummary.aktif}</strong>
+    </article>
+    <article class="glass-stat">
+      <span>Total Akun Nonaktif</span>
+      <strong>{inactiveTotalCount}</strong>
+    </article>
+  </div>
+
+  <!-- Segmented Control -->
+  <div class="seg-row">
+    <div class="segmented" role="tablist" aria-label="Kategori pengguna">
+      <button
+        type="button"
+        role="tab"
+        class:active={activeTab === 'staf'}
+        aria-selected={activeTab === 'staf'}
+        onclick={() => (activeTab = 'staf')}
+      >
+        Tim Dokter &amp; Admin
+      </button>
+      <button
+        type="button"
+        role="tab"
+        class:active={activeTab === 'pasien'}
+        aria-selected={activeTab === 'pasien'}
+        onclick={() => (activeTab = 'pasien')}
+      >
+        Pengguna Aplikasi Android ({patientSummary.totalPasien})
       </button>
     </div>
   </div>
 
   {#if tempCredential}
-    <div class="temp-cred-card" role="status" aria-live="polite">
-      <div class="temp-cred-copy">
-        <span class="temp-kicker">Kredensial Sementara (Tampil Sekali)</span>
+    <div class="glass-cred" role="status" aria-live="polite">
+      <div class="cred-copy">
+        <span class="cred-kicker">Kredensial Sementara (Hanya Tampil Sekali)</span>
         <p>
-          Berikan kata sandi sementara berikut kepada <strong>{tempCredential.nama}</strong> ({tempCredential.email}).
-          Staf wajib mengganti kata sandi saat login pertama.
+          Serahkan kata sandi sementara berikut kepada <strong>{tempCredential.nama}</strong> ({tempCredential.email}).
+          Dokter wajib mengganti kata sandi saat masuk pertama kali.
         </p>
-        <div class="temp-code-row">
+        <div class="cred-row">
           <code>{tempCredential.password}</code>
-          <button type="button" class="btn-copy" onclick={copyTempCredential}>
+          <button type="button" class="btn-glass sm" onclick={copyTempCredential}>
             {copiedTemp ? 'Tersalin' : 'Salin Kredensial'}
           </button>
         </div>
       </div>
-      <button
-        type="button"
-        class="toast-close"
-        aria-label="Tutup kredensial sementara"
-        onclick={() => (tempCredential = null)}
-      >
+      <button type="button" class="close-x" aria-label="Tutup kredensial" onclick={() => (tempCredential = null)}>
         &times;
       </button>
     </div>
@@ -318,7 +479,7 @@
   {#if notice}
     <div class="toast success" role="status" aria-live="polite">
       <span>{notice}</span>
-      <button type="button" class="toast-close" onclick={() => (notice = null)} aria-label="Tutup notifikasi">
+      <button type="button" class="close-x" aria-label="Tutup notifikasi" onclick={() => (notice = null)}>
         &times;
       </button>
     </div>
@@ -327,238 +488,417 @@
   {#if error}
     <div class="toast danger" role="alert">
       <span>{error}</span>
-      <button type="button" class="retry-link" onclick={() => loadStaff(page)}>Muat ulang</button>
+      <button
+        type="button"
+        class="retry-link"
+        onclick={() => (activeTab === 'staf' ? loadStaff(staffPage) : loadPatients(patientPage))}
+      >
+        Muat ulang
+      </button>
     </div>
   {/if}
 
-  <div class="table-card">
-    <div class="table-scroll">
-      <table class="staff-table">
-        <thead>
-          <tr>
-            <th>
-              <button type="button" class="sort-btn" onclick={toggleSort} aria-label="Urutkan berdasarkan nama">
-                <span>Nama &amp; Email</span>
-                <svg class="sort-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                  <path
-                    d="M5.5 6.25L8 3.75L10.5 6.25"
-                    stroke={sort === 'nama_asc' ? 'var(--screna-primary)' : 'currentColor'}
-                    stroke-width="1.6"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  />
-                  <path
-                    d="M5.5 9.75L8 12.25L10.5 9.75"
-                    stroke={sort === 'nama_desc' ? 'var(--screna-primary)' : 'currentColor'}
-                    stroke-width="1.6"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  />
-                </svg>
-              </button>
-            </th>
-            <th>Peran</th>
-            <th>Status Verifikasi &amp; STR</th>
-            <th>Status Akun</th>
-            <th class="col-actions">Aksi</th>
-          </tr>
-        </thead>
+  {#if activeTab === 'staf'}
+    <div class="chip-bar" role="group" aria-label="Filter status staf">
+      {#each STAFF_FILTERS as f (f.id)}
+        <button
+          type="button"
+          class="filter-chip"
+          class:active={activeStaffChip === f.id}
+          onclick={() => selectStaffChip(f.id)}
+        >
+          {f.label}
+        </button>
+      {/each}
+    </div>
 
-        <tbody>
-          {#if loading}
-            {#each [1, 2, 3, 4] as row (row)}
-              <tr aria-hidden="true">
-                <td><div class="sk sk-name"></div></td>
-                <td><div class="sk sk-pill"></div></td>
-                <td><div class="sk sk-str"></div></td>
-                <td><div class="sk sk-pill"></div></td>
-                <td class="col-actions"><div class="sk sk-action"></div></td>
-              </tr>
-            {/each}
-          {:else if isEmptyView}
+    <div class="glass-table-card">
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead>
             <tr>
-              <td colspan="5" class="empty-cell">
-                <div class="empty-state">
-                  <h3>Tidak ada data staf</h3>
-                  <p>
-                    {#if searchQuery.trim()}
-                      Tidak ditemukan staf yang cocok dengan kata kunci pencarian saat ini.
-                    {:else}
-                      Belum ada akun Pakar atau Admin terdaftar. Klik Tambah Akun Pakar untuk memulai.
-                    {/if}
-                  </p>
-                </div>
-              </td>
+              <th>
+                <button
+                  type="button"
+                  class="sort-btn"
+                  onclick={() => (staffSort = staffSort === 'nama_asc' ? 'nama_desc' : 'nama_asc')}
+                >
+                  <span>Nama &amp; Kontak</span>
+                </button>
+              </th>
+              <th>Peran &amp; Instansi</th>
+              <th>STR &amp; Verifikasi</th>
+              <th>Kontribusi</th>
+              <th>Status Akun</th>
+              <th class="col-actions">Aksi</th>
             </tr>
-          {:else}
-            {#each items as item (item.id)}
+          </thead>
+
+          <tbody>
+            {#if staffLoading}
+              {#each [1, 2, 3, 4] as row (row)}
+                <tr aria-hidden="true">
+                  <td><div class="sk sk-wide"></div></td>
+                  <td><div class="sk sk-med"></div></td>
+                  <td><div class="sk sk-med"></div></td>
+                  <td><div class="sk sk-sm"></div></td>
+                  <td><div class="sk sk-sm"></div></td>
+                  <td class="col-actions"><div class="sk sk-act"></div></td>
+                </tr>
+              {/each}
+            {:else if staffEmpty}
               <tr>
-                <td>
-                  <div class="user-cell">
-                    <span class="user-name">{item.nama}</span>
-                    <span class="user-email">{item.email}</span>
+                <td colspan="6" class="empty-cell">
+                  <div class="empty-state">
+                    <h3>Tidak ada data staf</h3>
+                    <p>Tidak ditemukan dokter atau admin yang sesuai dengan filter atau pencarian saat ini.</p>
                   </div>
                 </td>
-
-                <td>
-                  {#if item.peran === 'dokter'}
-                    <span class="role-badge pakar">Ahli Pakar</span>
-                  {:else}
-                    <span class="role-badge admin">Admin</span>
-                  {/if}
-                </td>
-
-                <td>
-                  {#if item.peran === 'dokter'}
-                    <div class="str-cell">
-                      <span class="str-number">STR {item.nomorStr ?? '-'}</span>
-                      {#if item.statusVerifikasi === 'VERIFIED'}
-                        <span class="status-badge verified">Terverifikasi</span>
-                      {:else if item.statusVerifikasi === 'REJECTED'}
-                        <span class="status-badge rejected">Ditolak</span>
-                      {:else}
-                        <span class="status-badge pending">Menunggu Verifikasi</span>
+              </tr>
+            {:else}
+              {#each staffItems as item (item.id)}
+                <tr>
+                  <td>
+                    <div class="cell-stack">
+                      <strong>{item.nama}</strong>
+                      <span>{item.email}</span>
+                      {#if item.noHp}
+                        <span class="sub-mini">{item.noHp}</span>
                       {/if}
                     </div>
-                  {:else}
-                    <span class="no-str">Tidak memerlukan STR</span>
-                  {/if}
-                </td>
-
-                <td>
-                  {#if item.statusAkun === 'Aktif'}
-                    <span class="account-badge aktif">Aktif</span>
-                  {:else if item.statusAkun === 'Tertunda'}
-                    <span class="account-badge tertunda">Tertunda</span>
-                  {:else}
-                    <span class="account-badge nonaktif">Nonaktif</span>
-                  {/if}
-                </td>
-
-                <td class="actions-cell">
-                  {#if item.peran === 'dokter' && item.statusVerifikasi === 'PENDING' && item.statusAkun === 'Tertunda'}
-                    <div class="action-group">
-                      <button
-                        type="button"
-                        class="btn-approve"
-                        disabled={busyUserId === item.id}
-                        onclick={() => handleApprove(item)}
-                      >
-                        {busyUserId === item.id ? 'Menyimpan...' : 'Setujui'}
-                      </button>
-                      <button
-                        type="button"
-                        class="btn-danger-outline"
-                        disabled={busyUserId === item.id}
-                        onclick={() => openConfirm('reject', item)}
-                      >
-                        Tolak
-                      </button>
+                  </td>
+                  <td>
+                    <div class="cell-stack">
+                      <span class={`role-pill ${item.peran === 'dokter' ? 'pakar' : 'admin'}`}>
+                        {item.peran === 'dokter' ? 'Ahli Pakar' : 'Admin'}
+                      </span>
+                      {#if item.peran === 'dokter'}
+                        <span class="sub-mini">{item.spesialisasi ?? 'Dokter Umum'} · {item.instansi ?? '-'}</span>
+                      {/if}
                     </div>
-                  {:else if item.statusAkun === 'Aktif'}
-                    {#if item.isSelf}
-                      <span class="self-tag">Akun Anda</span>
+                  </td>
+                  <td>
+                    {#if item.peran === 'dokter'}
+                      <div class="cell-stack">
+                        <span class="mono-str">{item.nomorStr ?? '-'}</span>
+                        {#if item.statusVerifikasi === 'VERIFIED'}
+                          <span class="soft-badge ok">Terverifikasi</span>
+                        {:else if item.statusVerifikasi === 'REJECTED'}
+                          <span class="soft-badge bad">Ditolak</span>
+                        {:else}
+                          <span class="soft-badge warn">Menunggu STR</span>
+                        {/if}
+                      </div>
                     {:else}
+                      <span class="muted">Tidak perlu STR</span>
+                    {/if}
+                  </td>
+                  <td>
+                    {#if item.peran === 'dokter'}
+                      <div class="cell-stack">
+                        <span class="contrib-num">{item.versiDisusun} draf · {item.validasiSelesai} validasi</span>
+                        {#if item.terakhirAktif}
+                          <span class="sub-mini">{formatAuditWibTime(item.terakhirAktif)}</span>
+                        {/if}
+                      </div>
+                    {:else}
+                      <span class="muted">-</span>
+                    {/if}
+                  </td>
+                  <td>
+                    <div class="cell-stack">
+                      {#if item.statusAkun === 'Aktif'}
+                        <span class="soft-badge ok">Aktif</span>
+                      {:else if item.statusAkun === 'Tertunda'}
+                        <span class="soft-badge warn">Tertunda</span>
+                      {:else}
+                        <span class="soft-badge bad">Nonaktif</span>
+                      {/if}
+                      {#if item.wajibGantiSandi}
+                        <span class="sub-warn">Wajib ganti sandi</span>
+                      {/if}
+                    </div>
+                  </td>
+                  <td class="col-actions">
+                    {#if item.peran === 'dokter' && item.statusVerifikasi === 'PENDING' && item.statusAkun === 'Tertunda'}
                       <div class="action-group">
                         <button
                           type="button"
-                          class="btn-sky-outline"
+                          class="btn-action ok"
                           disabled={busyUserId === item.id}
-                          onclick={() => openConfirm('reset-password', item)}
+                          onclick={() => handleApprove(item)}
                         >
-                          Reset Sandi
+                          {busyUserId === item.id ? 'Menyimpan...' : 'Setujui'}
                         </button>
                         <button
                           type="button"
-                          class="btn-danger-outline"
+                          class="btn-action bad"
                           disabled={busyUserId === item.id}
-                          onclick={() => openConfirm('deactivate', item)}
+                          onclick={() => openConfirm({ kind: 'reject', user: item })}
                         >
-                          Nonaktifkan
+                          Tolak
                         </button>
                       </div>
+                    {:else if item.statusAkun === 'Aktif'}
+                      {#if item.isSelf}
+                        <span class="self-tag">Akun Anda</span>
+                      {:else}
+                        <div class="action-group">
+                          <button
+                            type="button"
+                            class="btn-action sky"
+                            onclick={() => openConfirm({ kind: 'reset-password', user: item })}
+                          >
+                            Reset Sandi
+                          </button>
+                          <button
+                            type="button"
+                            class="btn-action bad"
+                            onclick={() => openConfirm({ kind: 'deactivate', user: item })}
+                          >
+                            Nonaktifkan
+                          </button>
+                        </div>
+                      {/if}
+                    {:else if item.statusAkun === 'Nonaktif'}
+                      <div class="action-group">
+                        {#if item.statusVerifikasi !== 'REJECTED'}
+                          <button
+                            type="button"
+                            class="btn-action ok"
+                            onclick={() => openConfirm({ kind: 'activate', user: item })}
+                          >
+                            Aktifkan
+                          </button>
+                        {/if}
+                        {#if item.peran === 'dokter'}
+                          <button
+                            type="button"
+                            class="btn-action bad"
+                            onclick={() => openConfirm({ kind: 'delete', user: item })}
+                          >
+                            Hapus
+                          </button>
+                        {/if}
+                      </div>
+                    {:else}
+                      <span class="muted">Tidak aktif</span>
                     {/if}
-                  {:else if item.statusAkun === 'Nonaktif'}
-                    <div class="action-group">
-                      {#if item.statusVerifikasi !== 'REJECTED'}
-                        <button
-                          type="button"
-                          class="btn-activate-outline"
-                          disabled={busyUserId === item.id}
-                          onclick={() => openConfirm('activate', item)}
-                        >
-                          Aktifkan
-                        </button>
-                      {/if}
-                      {#if item.peran === 'dokter'}
-                        <button
-                          type="button"
-                          class="btn-danger-outline"
-                          disabled={busyUserId === item.id}
-                          onclick={() => openConfirm('delete', item)}
-                        >
-                          Hapus
-                        </button>
-                      {/if}
-                    </div>
-                  {:else}
-                    <span class="inactive-note">Tidak aktif</span>
-                  {/if}
-                </td>
-              </tr>
-            {/each}
+                  </td>
+                </tr>
+              {/each}
+            {/if}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="table-footer">
+        <span class="table-count">
+          {#if staffLoading}
+            Memuat daftar staf...
+          {:else if staffEmpty}
+            Menampilkan 0 dari 0 staf
+          {:else}
+            Menampilkan {staffStart} - {staffEnd} dari {staffTotal} staf
           {/if}
-        </tbody>
-      </table>
+        </span>
+
+        <nav class="pagination" aria-label="Paginasi staf">
+          <button type="button" class="page-btn" disabled={staffLoading || staffEmpty || staffPage <= 1} onclick={() => { staffPage -= 1; void loadStaff(staffPage); }}>
+            Sebelumnya
+          </button>
+          {#each staffPages as p (p)}
+            <button
+              type="button"
+              class="page-num"
+              class:active={p === staffPage && !staffEmpty}
+              disabled={staffLoading || staffEmpty}
+              onclick={() => { staffPage = p; void loadStaff(p); }}
+            >
+              {p}
+            </button>
+          {/each}
+          <button type="button" class="page-btn" disabled={staffLoading || staffEmpty || staffPage >= staffTotalPages} onclick={() => { staffPage += 1; void loadStaff(staffPage); }}>
+            Berikutnya
+          </button>
+        </nav>
+      </div>
+    </div>
+  {:else}
+    <!-- Tab Pengguna Aplikasi Android -->
+    <div class="privacy-note" role="note">
+      <strong>Perlindungan Privasi Pengguna (UU PDP)</strong>
+      <span>
+        Daftar ini hanya menampilkan informasi akun non-medis untuk keperluan dukungan pengguna dan keamanan. Isi jawaban
+        gejala maupun hasil skrining individu pasien tidak pernah ditampilkan kepada Admin.
+      </span>
     </div>
 
-    <div class="table-footer">
-      <span class="table-count">
-        {#if loading}
-          Memuat daftar staf...
-        {:else if isEmptyView}
-          Menampilkan 0 dari 0 staf
-        {:else}
-          Menampilkan {rangeStart} - {rangeEnd} dari {total} staf
-        {/if}
-      </span>
-
-      <nav class="pagination" aria-label="Paginasi tabel pengguna">
-        <button
-          type="button"
-          class="page-btn"
-          disabled={loading || isEmptyView || page <= 1}
-          onclick={() => goToPage(page - 1)}
-        >
-          Sebelumnya
-        </button>
-
-        {#each pageNumbers as p (p)}
+    <div class="toolbar-row">
+      <div class="chip-bar" role="group" aria-label="Filter status pengguna Android">
+        {#each ['semua', 'aktif', 'nonaktif'] as st (st)}
           <button
             type="button"
-            class="page-num"
-            class:active={p === page && !isEmptyView}
-            aria-current={p === page && !isEmptyView ? 'page' : undefined}
-            disabled={loading || isEmptyView}
-            onclick={() => goToPage(p)}
+            class="filter-chip"
+            class:active={patientStatus === st}
+            onclick={() => (patientStatus = st as PatientStatusFilter)}
           >
-            {p}
+            {st === 'semua' ? 'Semua' : st === 'aktif' ? 'Aktif' : 'Nonaktif'}
           </button>
         {/each}
+      </div>
 
-        <button
-          type="button"
-          class="page-btn"
-          disabled={loading || isEmptyView || page >= totalPages}
-          onclick={() => goToPage(page + 1)}
-        >
-          Berikutnya
-        </button>
-      </nav>
+      <select class="sort-select" aria-label="Urutkan pengguna" bind:value={patientSort}>
+        <option value="terbaru">Pendaftaran Terbaru</option>
+        <option value="nama_asc">Nama A-Z</option>
+        <option value="skrining_desc">Skrining Terbanyak</option>
+      </select>
     </div>
-  </div>
+
+    <div class="glass-table-card">
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Nama &amp; Email</th>
+              <th>Profil Ringkas</th>
+              <th>Persetujuan Privasi</th>
+              <th>Aktivitas Skrining</th>
+              <th>Status</th>
+              <th class="col-actions">Aksi</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            {#if patientLoading}
+              {#each [1, 2, 3, 4] as row (row)}
+                <tr aria-hidden="true">
+                  <td><div class="sk sk-wide"></div></td>
+                  <td><div class="sk sk-med"></div></td>
+                  <td><div class="sk sk-sm"></div></td>
+                  <td><div class="sk sk-sm"></div></td>
+                  <td><div class="sk sk-sm"></div></td>
+                  <td class="col-actions"><div class="sk sk-act"></div></td>
+                </tr>
+              {/each}
+            {:else if patientEmpty}
+              <tr>
+                <td colspan="6" class="empty-cell">
+                  <div class="empty-state">
+                    <h3>Tidak ada akun pengguna ditemukan</h3>
+                    <p>Ubah filter atau kata kunci pencarian untuk melihat akun pengguna Android lainnya.</p>
+                  </div>
+                </td>
+              </tr>
+            {:else}
+              {#each patientItems as p (p.id)}
+                <tr>
+                  <td>
+                    <div class="cell-stack">
+                      <strong>{p.nama}</strong>
+                      <span>{p.email}</span>
+                      {#if p.noHp}
+                        <span class="sub-mini">{p.noHp}</span>
+                      {/if}
+                    </div>
+                  </td>
+                  <td>
+                    <div class="cell-stack">
+                      <span>{p.kelompokUsia}{p.jenisKelamin ? ` · ${p.jenisKelamin}` : ''}</span>
+                      <div class="tiny-tags">
+                        {#if p.kelompokRentanManual}
+                          <span class="tiny-tag warn">Rentan</span>
+                        {/if}
+                        {#if p.punyaRiwayatAlergi}
+                          <span class="tiny-tag sky">Ada catatan alergi</span>
+                        {/if}
+                      </div>
+                    </div>
+                  </td>
+                  <td>
+                    {#if p.disclaimerDisetujui && p.kebijakanPrivasiDisetujui}
+                      <span class="soft-badge ok">Lengkap</span>
+                    {:else}
+                      <span class="soft-badge warn">Sebagian</span>
+                    {/if}
+                  </td>
+                  <td>
+                    <div class="cell-stack">
+                      <span class="contrib-num">{p.jumlahSkrining} sesi</span>
+                      <span class="sub-mini">
+                        {p.skriningTerakhirPada ? formatAuditWibTime(p.skriningTerakhirPada) : 'Belum pernah'}
+                      </span>
+                    </div>
+                  </td>
+                  <td>
+                    {#if p.aktif}
+                      <span class="soft-badge ok">Aktif</span>
+                    {:else}
+                      <span class="soft-badge bad">Nonaktif</span>
+                    {/if}
+                  </td>
+                  <td class="col-actions">
+                    {#if p.aktif}
+                      <button
+                        type="button"
+                        class="btn-action bad"
+                        onclick={() => openConfirm({ kind: 'patient-deactivate', patient: p })}
+                      >
+                        Nonaktifkan
+                      </button>
+                    {:else}
+                      <button
+                        type="button"
+                        class="btn-action ok"
+                        onclick={() => openConfirm({ kind: 'patient-activate', patient: p })}
+                      >
+                        Aktifkan
+                      </button>
+                    {/if}
+                  </td>
+                </tr>
+              {/each}
+            {/if}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="table-footer">
+        <span class="table-count">
+          {#if patientLoading}
+            Memuat daftar pengguna Android...
+          {:else if patientEmpty}
+            Menampilkan 0 dari 0 pengguna
+          {:else}
+            Menampilkan {patientStart} - {patientEnd} dari {patientTotal} pengguna
+          {/if}
+        </span>
+
+        <nav class="pagination" aria-label="Paginasi pengguna Android">
+          <button type="button" class="page-btn" disabled={patientLoading || patientEmpty || patientPage <= 1} onclick={() => { patientPage -= 1; void loadPatients(patientPage); }}>
+            Sebelumnya
+          </button>
+          {#each patientPages as p (p)}
+            <button
+              type="button"
+              class="page-num"
+              class:active={p === patientPage && !patientEmpty}
+              disabled={patientLoading || patientEmpty}
+              onclick={() => { patientPage = p; void loadPatients(p); }}
+            >
+              {p}
+            </button>
+          {/each}
+          <button type="button" class="page-btn" disabled={patientLoading || patientEmpty || patientPage >= patientTotalPages} onclick={() => { patientPage += 1; void loadPatients(patientPage); }}>
+            Berikutnya
+          </button>
+        </nav>
+      </div>
+    </div>
+  {/if}
 </section>
 
+<!-- Modal Buat Akun Dokter -->
 {#if showCreateModal}
   <div
     class="modal-overlay"
@@ -570,8 +910,10 @@
     <div class="modal-box wide" role="dialog" aria-modal="true" aria-labelledby="create-pakar-title">
       <div class="modal-head">
         <div>
-          <h3 id="create-pakar-title">Tambah Akun Ahli Pakar</h3>
-          <p class="modal-sub">Akun yang dibuat Admin langsung berstatus STR Terverifikasi dan wajib ganti sandi saat login pertama.</p>
+          <h3 id="create-pakar-title">Buat Akun Dokter (Ahli Pakar)</h3>
+          <p class="modal-sub">
+            Dokter wajib mengganti kata sandi sementara saat masuk pertama kali. Pilih status verifikasi awal sesuai kebutuhan.
+          </p>
         </div>
         <button type="button" class="modal-x" aria-label="Tutup dialog" disabled={createBusy} onclick={closeCreateModal}>
           &times;
@@ -582,10 +924,10 @@
         <div class="toast danger" role="alert"><span>{createError}</span></div>
       {/if}
 
-      <form class="create-form" novalidate onsubmit={submitCreatePakar}>
+      <form class="modal-form" novalidate onsubmit={submitCreatePakar}>
         <div class="form-grid">
           <label class="modal-field">
-            <span>Nama Lengkap Dokter *</span>
+            <span>Nama Lengkap &amp; Gelar *</span>
             <input type="text" placeholder="dr. Andi Pratama, Sp.PD" bind:value={formNama} disabled={createBusy} />
           </label>
           <label class="modal-field">
@@ -610,20 +952,29 @@
           </label>
         </div>
 
-        <label class="modal-field">
-          <span>Kata Sandi Sementara (Opsional, otomatis dibuat jika kosong)</span>
-          <input
-            type="text"
-            placeholder="Kosongkan untuk generate sandi acak yang aman"
-            bind:value={formPassword}
-            disabled={createBusy}
-          />
-        </label>
+        <div class="form-grid">
+          <label class="modal-field">
+            <span>Status Verifikasi STR Awal</span>
+            <select bind:value={formStatusVerifikasi} disabled={createBusy}>
+              <option value="VERIFIED">Langsung Terverifikasi (Siap Pakai)</option>
+              <option value="PENDING">Menunggu Persetujuan STR</option>
+            </select>
+          </label>
+          <label class="modal-field">
+            <span>Kata Sandi Sementara (Opsional)</span>
+            <input
+              type="text"
+              placeholder="Kosongkan untuk buat otomatis"
+              bind:value={formPassword}
+              disabled={createBusy}
+            />
+          </label>
+        </div>
 
         <div class="modal-actions">
-          <button type="button" class="btn-cancel" disabled={createBusy} onclick={closeCreateModal}>Batal</button>
-          <button type="submit" class="btn-primary-solid" disabled={createBusy}>
-            {createBusy ? 'Membuat Akun...' : 'Buat Akun Pakar'}
+          <button type="button" class="btn-glass" disabled={createBusy} onclick={closeCreateModal}>Batal</button>
+          <button type="submit" class="btn-primary" disabled={createBusy}>
+            {createBusy ? 'Membuat Akun...' : 'Buat Akun Dokter'}
           </button>
         </div>
       </form>
@@ -631,6 +982,7 @@
   </div>
 {/if}
 
+<!-- Modal Konfirmasi -->
 {#if confirmModal}
   <div
     class="modal-overlay"
@@ -647,11 +999,15 @@
           {:else if confirmModal.kind === 'deactivate'}
             Nonaktifkan Akun Staf
           {:else if confirmModal.kind === 'activate'}
-            Aktifkan Kembali Akun
+            Aktifkan Kembali Akun Staf
           {:else if confirmModal.kind === 'reset-password'}
             Reset Kata Sandi Staf
+          {:else if confirmModal.kind === 'patient-deactivate'}
+            Nonaktifkan Pengguna Android
+          {:else if confirmModal.kind === 'patient-activate'}
+            Aktifkan Pengguna Android
           {:else}
-            Hapus Akun Pakar
+            Hapus Akun Dokter
           {/if}
         </h3>
         <button type="button" class="modal-x" aria-label="Tutup dialog" disabled={modalBusy} onclick={closeConfirm}>
@@ -661,32 +1017,37 @@
 
       <p class="modal-desc">
         {#if confirmModal.kind === 'reject'}
-          Apakah Anda yakin menolak verifikasi <strong>STR {confirmModal.user.nomorStr ?? '-'}</strong> milik
+          Tolak verifikasi <strong>STR {confirmModal.user.nomorStr ?? '-'}</strong> milik
           <strong>{confirmModal.user.nama}</strong>?
         {:else if confirmModal.kind === 'deactivate'}
-          Nonaktifkan akun <strong>{confirmModal.user.nama}</strong>? Sesi aktif akun ini akan segera dihentikan.
+          Nonaktifkan akun <strong>{confirmModal.user.nama}</strong>? Sesi aktifnya akan segera dihentikan.
         {:else if confirmModal.kind === 'activate'}
-          Aktifkan kembali akun <strong>{confirmModal.user.nama}</strong> agar dapat masuk ke portal Screna?
+          Aktifkan kembali akun <strong>{confirmModal.user.nama}</strong> agar dapat masuk kembali ke portal?
         {:else if confirmModal.kind === 'reset-password'}
-          Sistem akan membuat kata sandi sementara baru untuk <strong>{confirmModal.user.nama}</strong> dan menghentikan
-          semua sesi aktifnya. Staf wajib mengganti kata sandi saat login berikutnya.
+          Sistem akan menerbitkan kata sandi sementara baru untuk <strong>{confirmModal.user.nama}</strong> dan mencabut
+          semua sesi aktifnya.
+        {:else if confirmModal.kind === 'patient-deactivate'}
+          Nonaktifkan akun pengguna Android <strong>{confirmModal.patient.nama}</strong> ({confirmModal.patient.email})?
+          Semua sesi aktif di perangkat akan dihentikan.
+        {:else if confirmModal.kind === 'patient-activate'}
+          Aktifkan kembali akun pengguna Android <strong>{confirmModal.patient.nama}</strong>?
         {:else}
-          Hapus permanen akun Pakar <strong>{confirmModal.user.nama}</strong> ({confirmModal.user.email})? Tindakan ini
-          tidak dapat dibatalkan dan dicatat ke Log Audit.
+          Hapus permanen akun dokter <strong>{confirmModal.user.nama}</strong> ({confirmModal.user.email})? Tindakan ini
+          dicatat ke Log Audit dan tidak dapat dibatalkan.
         {/if}
       </p>
 
-      {#if confirmModal.kind === 'reject' || confirmModal.kind === 'deactivate'}
+      {#if confirmModal.kind === 'reject' || confirmModal.kind === 'deactivate' || confirmModal.kind === 'patient-deactivate'}
         <label class="modal-field">
           <span>
-            {confirmModal.kind === 'reject' ? 'Alasan penolakan (opsional)' : 'Alasan penonaktifan (opsional)'}
+            {confirmModal.kind === 'patient-deactivate' ? 'Alasan penonaktifan (wajib)' : 'Alasan (opsional)'}
           </span>
           <textarea
             rows="3"
             maxlength="300"
             placeholder={confirmModal.kind === 'reject'
               ? 'Contoh: Nomor STR tidak sesuai atau sudah kedaluwarsa'
-              : 'Contoh: Staf sudah tidak bertugas di instansi'}
+              : 'Contoh: Permintaan penangguhan sementara atau pelanggaran penggunaan'}
             bind:value={modalReason}
             disabled={modalBusy}
           ></textarea>
@@ -694,28 +1055,24 @@
       {/if}
 
       <div class="modal-actions">
-        <button type="button" class="btn-cancel" disabled={modalBusy} onclick={closeConfirm}>Batal</button>
-        {#if confirmModal.kind === 'activate' || confirmModal.kind === 'reset-password'}
-          <button type="button" class="btn-primary-solid" disabled={modalBusy} onclick={submitConfirm}>
-            {#if modalBusy}
-              Memproses...
-            {:else if confirmModal.kind === 'reset-password'}
-              Reset Kata Sandi
-            {:else}
-              Aktifkan Kembali
-            {/if}
+        <button type="button" class="btn-glass" disabled={modalBusy} onclick={closeConfirm}>Batal</button>
+        {#if confirmModal.kind === 'activate' || confirmModal.kind === 'reset-password' || confirmModal.kind === 'patient-activate'}
+          <button type="button" class="btn-primary" disabled={modalBusy} onclick={submitConfirm}>
+            {modalBusy
+              ? 'Memproses...'
+              : confirmModal.kind === 'reset-password'
+                ? 'Reset Kata Sandi'
+                : 'Aktifkan Kembali'}
           </button>
         {:else}
-          <button type="button" class="btn-danger-solid" disabled={modalBusy} onclick={submitConfirm}>
-            {#if modalBusy}
-              Memproses...
-            {:else if confirmModal.kind === 'reject'}
-              Tolak STR
-            {:else if confirmModal.kind === 'delete'}
-              Hapus Akun
-            {:else}
-              Nonaktifkan Akun
-            {/if}
+          <button type="button" class="btn-danger" disabled={modalBusy} onclick={submitConfirm}>
+            {modalBusy
+              ? 'Memproses...'
+              : confirmModal.kind === 'reject'
+                ? 'Tolak STR'
+                : confirmModal.kind === 'delete'
+                  ? 'Hapus Akun'
+                  : 'Nonaktifkan'}
           </button>
         {/if}
       </div>
@@ -727,113 +1084,206 @@
   .users-section {
     display: flex;
     flex-direction: column;
-    gap: 1.1rem;
+    gap: 1.05rem;
   }
 
   .section-top {
     display: flex;
     align-items: flex-end;
     justify-content: space-between;
-    gap: 1rem 1.25rem;
+    gap: 1rem;
     flex-wrap: wrap;
   }
 
   .section-copy h2 {
     margin: 0 0 0.2rem;
-    font-size: 1.2rem;
+    font-size: 1.25rem;
     font-weight: 800;
-    color: var(--screna-text);
     letter-spacing: -0.025em;
   }
 
   .section-copy p {
     margin: 0;
-    font-size: 0.86rem;
+    font-size: 0.85rem;
     color: var(--screna-text-secondary);
   }
 
-  .btn-add-pakar {
-    display: inline-flex;
+  .mini-stats {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.85rem;
+  }
+
+  .glass-stat {
+    background: var(--screna-glass-card);
+    backdrop-filter: saturate(1.8) blur(16px);
+    -webkit-backdrop-filter: saturate(1.8) blur(16px);
+    border: 1px solid var(--screna-glass-border);
+    box-shadow: var(--screna-glass-specular), var(--screna-shadow-sm);
+    border-radius: 18px;
+    padding: 0.95rem 1.15rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+  }
+
+  .glass-stat span {
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: var(--screna-text-secondary);
+  }
+
+  .glass-stat strong {
+    font-size: 1.55rem;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .glass-stat strong.warn {
+    color: var(--t2-teks);
+  }
+
+  .seg-row {
+    display: flex;
     align-items: center;
-    gap: 0.45rem;
-    min-height: 42px;
-    padding: 0.55rem 1.15rem;
-    border: none;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+
+  .segmented {
+    display: inline-flex;
+    padding: 4px;
     border-radius: 999px;
+    background: var(--screna-glass-strong);
+    border: 1px solid var(--screna-glass-border);
+    box-shadow: var(--screna-glass-specular);
+  }
+
+  .segmented button {
+    border: none;
+    background: transparent;
+    color: var(--screna-text-secondary);
+    border-radius: 999px;
+    padding: 0.5rem 1.1rem;
+    font: 700 0.82rem/1 var(--screna-font);
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+  }
+
+  .segmented button.active {
     background: var(--screna-primary-gradient);
     color: #ffffff;
-    font: 700 0.86rem/1 var(--screna-font);
+    box-shadow: 0 4px 12px rgba(14, 165, 233, 0.25);
+  }
+
+  .toolbar-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+  }
+
+  .chip-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+  }
+
+  .filter-chip {
+    min-height: 35px;
+    padding: 0.38rem 0.9rem;
+    border-radius: 999px;
+    border: 1px solid var(--screna-glass-border);
+    background: var(--screna-glass-strong);
+    color: var(--screna-text-secondary);
+    font: 600 0.79rem/1 var(--screna-font);
     cursor: pointer;
-    box-shadow: 0 6px 16px rgba(14, 165, 233, 0.24);
-    transition: transform 0.12s ease, opacity 0.15s ease;
   }
 
-  .btn-add-pakar:active {
-    transform: scale(0.97);
+  .filter-chip.active {
+    background: var(--screna-accent-bg);
+    border-color: var(--screna-accent-border);
+    color: var(--nila-gelap);
+    font-weight: 700;
   }
 
-  .btn-add-pakar svg {
-    width: 17px;
-    height: 17px;
+  .sort-select {
+    min-height: 36px;
+    padding: 0.35rem 0.9rem;
+    border-radius: 999px;
+    border: 1px solid var(--screna-glass-border);
+    background: var(--screna-glass-strong);
+    color: var(--screna-text);
+    font: 600 0.8rem var(--screna-font);
   }
 
-  .temp-cred-card {
+  .privacy-note {
+    display: flex;
+    flex-direction: column;
+    gap: 0.16rem;
+    padding: 0.9rem 1.15rem;
+    border-radius: 18px;
+    background: var(--screna-accent-soft);
+    border: 1px solid var(--screna-accent-border);
+    font-size: 0.81rem;
+    color: var(--screna-text-secondary);
+  }
+
+  .privacy-note strong {
+    color: var(--nila-gelap);
+    font-size: 0.83rem;
+  }
+
+  .glass-cred {
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
     gap: 1rem;
     padding: 1rem 1.2rem;
-    border-radius: 18px;
+    border-radius: 20px;
     background: var(--screna-accent-bg);
     border: 1px solid var(--screna-accent-border);
-    color: var(--screna-text);
   }
 
-  .temp-cred-copy {
+  .cred-copy {
     display: flex;
     flex-direction: column;
-    gap: 0.45rem;
+    gap: 0.42rem;
   }
 
-  .temp-kicker {
-    font-size: 0.75rem;
+  .cred-kicker {
+    font-size: 0.74rem;
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.04em;
     color: var(--nila-gelap);
   }
 
-  .temp-cred-copy p {
+  .cred-copy p {
     margin: 0;
-    font-size: 0.86rem;
-    line-height: 1.45;
+    font-size: 0.83rem;
+    color: var(--screna-text);
   }
 
-  .temp-code-row {
+  .cred-row {
     display: flex;
     align-items: center;
     gap: 0.65rem;
     flex-wrap: wrap;
-    margin-top: 0.15rem;
   }
 
-  .temp-code-row code {
-    font-size: 0.95rem;
-    font-weight: 700;
-    padding: 0.32rem 0.75rem;
-    background: var(--screna-surface);
-    border: 1px solid var(--screna-accent-border);
+  .cred-row code {
+    padding: 0.36rem 0.75rem;
     border-radius: 10px;
-  }
-
-  .btn-copy {
-    padding: 0.38rem 0.85rem;
-    border-radius: 999px;
-    border: none;
-    background: var(--screna-primary);
-    color: #ffffff;
-    font: 600 0.8rem var(--screna-font);
-    cursor: pointer;
+    background: var(--screna-surface);
+    border: 1px solid var(--screna-border);
+    font-family: var(--font-mono);
+    font-size: 0.92rem;
+    font-weight: 700;
   }
 
   .toast {
@@ -842,7 +1292,7 @@
     justify-content: space-between;
     gap: 0.75rem;
     padding: 0.82rem 1.05rem;
-    border-radius: 14px;
+    border-radius: 16px;
     font-size: 0.86rem;
     font-weight: 600;
   }
@@ -859,7 +1309,7 @@
     color: var(--t1-teks);
   }
 
-  .toast-close {
+  .close-x {
     border: none;
     background: none;
     color: inherit;
@@ -873,60 +1323,60 @@
     background: var(--screna-surface);
     color: inherit;
     border-radius: 999px;
-    padding: 0.32rem 0.8rem;
+    padding: 0.35rem 0.8rem;
     font: 600 0.8rem var(--screna-font);
     cursor: pointer;
   }
 
-  .table-card {
-    background: var(--screna-surface);
-    border: 1px solid var(--screna-border);
-    border-radius: 20px;
+  .glass-table-card {
+    background: var(--screna-glass-card);
+    backdrop-filter: saturate(1.8) blur(18px);
+    -webkit-backdrop-filter: saturate(1.8) blur(18px);
+    border: 1px solid var(--screna-glass-border);
+    box-shadow: var(--screna-glass-specular), var(--screna-shadow-sm);
+    border-radius: 22px;
     overflow: hidden;
-    box-shadow: var(--screna-shadow-sm);
   }
 
   .table-scroll {
     overflow-x: auto;
   }
 
-  .staff-table {
+  .data-table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 0.88rem;
+    font-size: 0.85rem;
   }
 
-  .staff-table thead th {
+  .data-table thead th {
     background: var(--screna-surface-2);
     color: var(--screna-text-secondary);
-    font-size: 0.75rem;
+    font-size: 0.72rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    padding: 0.85rem 1.15rem;
+    padding: 0.85rem 1.05rem;
     border-bottom: 1px solid var(--screna-border);
     white-space: nowrap;
+    text-align: left;
   }
 
-  .staff-table tbody td {
-    padding: 0.92rem 1.15rem;
+  .data-table tbody td {
+    padding: 0.88rem 1.05rem;
     border-bottom: 1px solid var(--garis-lembut);
     vertical-align: middle;
-    color: var(--screna-text);
   }
 
-  .staff-table tbody tr:last-child td {
+  .data-table tbody tr:last-child td {
     border-bottom: none;
   }
 
   .col-actions {
-    text-align: right;
+    text-align: right !important;
+    white-space: nowrap;
   }
 
   .sort-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
     border: none;
     background: none;
     padding: 0;
@@ -937,160 +1387,197 @@
     cursor: pointer;
   }
 
-  .sort-icon {
-    width: 15px;
-    height: 15px;
-  }
-
-  .user-cell {
+  .cell-stack {
     display: flex;
     flex-direction: column;
-    gap: 0.14rem;
-    min-width: 185px;
-  }
-
-  .user-name {
-    font-weight: 700;
-  }
-
-  .user-email {
-    font-size: 0.8rem;
-    color: var(--screna-text-secondary);
-  }
-
-  .role-badge,
-  .status-badge,
-  .account-badge {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.22rem 0.65rem;
-    border-radius: 999px;
-    font-size: 0.75rem;
-    font-weight: 700;
-    white-space: nowrap;
-  }
-
-  .role-badge.pakar {
-    background: var(--screna-accent-bg);
-    color: var(--nila-gelap);
-  }
-
-  .role-badge.admin {
-    background: var(--screna-surface-2);
-    border: 1px solid var(--screna-border);
-    color: var(--screna-text);
-  }
-
-  .str-cell {
-    display: flex;
-    flex-direction: column;
+    gap: 0.16rem;
     align-items: flex-start;
-    gap: 0.3rem;
   }
 
-  .str-number {
+  .cell-stack strong {
+    color: var(--screna-text);
+    font-size: 0.86rem;
+  }
+
+  .cell-stack span {
+    color: var(--screna-text-secondary);
+    font-size: 0.78rem;
+  }
+
+  .sub-mini {
+    font-size: 0.72rem !important;
+  }
+
+  .sub-warn {
+    font-size: 0.7rem !important;
+    font-weight: 700;
+    color: var(--t2-teks) !important;
+  }
+
+  .mono-str {
     font-family: var(--font-mono);
+    font-size: 0.76rem !important;
+    font-weight: 600;
+    color: var(--screna-text) !important;
+  }
+
+  .contrib-num {
+    font-weight: 700;
+    color: var(--screna-text) !important;
+    font-size: 0.79rem !important;
+  }
+
+  .muted {
     font-size: 0.78rem;
     color: var(--screna-text-secondary);
   }
 
-  .no-str {
-    font-size: 0.8rem;
-    color: var(--screna-text-secondary);
+  .role-pill,
+  .soft-badge,
+  .tiny-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.18rem 0.6rem;
+    border-radius: 999px;
+    font-size: 0.71rem;
+    font-weight: 700;
+    white-space: nowrap;
   }
 
-  .status-badge.verified,
-  .account-badge.aktif {
+  .role-pill.pakar,
+  .tiny-tag.sky {
+    background: var(--screna-accent-bg);
+    color: var(--nila-gelap);
+  }
+
+  .role-pill.admin {
+    background: var(--screna-surface-2);
+    color: var(--screna-text);
+    border: 1px solid var(--screna-border);
+  }
+
+  .soft-badge.ok {
     background: var(--t3-latar);
     color: var(--t3-teks);
   }
 
-  .status-badge.pending,
-  .account-badge.tertunda {
+  .soft-badge.warn,
+  .tiny-tag.warn {
     background: var(--t2-latar);
     color: var(--t2-teks);
   }
 
-  .status-badge.rejected,
-  .account-badge.nonaktif {
+  .soft-badge.bad {
     background: var(--t1-latar);
     color: var(--t1-teks);
   }
 
-  .actions-cell {
-    text-align: right;
-    white-space: nowrap;
+  .tiny-tags {
+    display: flex;
+    gap: 0.3rem;
+    flex-wrap: wrap;
+    margin-top: 0.1rem;
   }
 
   .action-group {
     display: inline-flex;
     align-items: center;
+    gap: 0.4rem;
     justify-content: flex-end;
-    gap: 0.45rem;
   }
 
-  .self-tag,
-  .inactive-note {
-    font-size: 0.8rem;
-    font-weight: 600;
-    color: var(--screna-text-secondary);
-  }
-
-  .btn-approve,
-  .btn-sky-outline,
-  .btn-activate-outline,
-  .btn-danger-outline {
-    padding: 0.38rem 0.78rem;
+  .btn-action {
+    min-height: 32px;
+    padding: 0.32rem 0.78rem;
     border-radius: 999px;
-    font: 600 0.78rem/1.1 var(--screna-font);
+    border: 1px solid transparent;
+    font: 700 0.75rem/1 var(--screna-font);
     cursor: pointer;
-    transition: transform 0.12s ease, opacity 0.15s ease;
+    white-space: nowrap;
   }
 
-  .btn-approve {
-    border: none;
-    background: var(--screna-primary);
-    color: #ffffff;
-  }
-
-  .btn-sky-outline {
-    border: 1px solid var(--screna-accent-border);
-    background: var(--screna-accent-bg);
-    color: var(--nila-gelap);
-  }
-
-  .btn-activate-outline {
-    border: 1px solid var(--t3-garis);
+  .btn-action.ok {
     background: var(--t3-latar);
+    border-color: var(--t3-garis);
     color: var(--t3-teks);
   }
 
-  .btn-danger-outline {
-    border: 1px solid var(--t1-garis);
+  .btn-action.sky {
+    background: var(--screna-accent-bg);
+    border-color: var(--screna-accent-border);
+    color: var(--nila-gelap);
+  }
+
+  .btn-action.bad {
     background: var(--t1-latar);
+    border-color: var(--t1-garis);
     color: var(--t1-teks);
   }
 
-  .empty-cell {
-    padding: 2.5rem 1.5rem !important;
+  .self-tag {
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: var(--screna-text-secondary);
   }
 
-  .empty-state {
-    display: flex;
-    flex-direction: column;
+  .btn-primary,
+  .btn-glass,
+  .btn-danger {
+    min-height: 40px;
+    display: inline-flex;
     align-items: center;
+    justify-content: center;
+    gap: 0.42rem;
+    padding: 0.5rem 1.12rem;
+    border-radius: 999px;
+    font: 700 0.83rem/1 var(--screna-font);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .btn-primary {
+    border: none;
+    background: var(--screna-primary-gradient);
+    color: #ffffff;
+    box-shadow: 0 8px 18px rgba(14, 165, 233, 0.24);
+  }
+
+  .btn-primary svg {
+    width: 17px;
+    height: 17px;
+  }
+
+  .btn-glass {
+    border: 1px solid var(--screna-glass-border);
+    background: var(--screna-glass-strong);
+    color: var(--screna-text);
+  }
+
+  .btn-glass.sm {
+    min-height: 34px;
+    padding: 0.34rem 0.85rem;
+    font-size: 0.76rem;
+  }
+
+  .btn-danger {
+    border: none;
+    background: var(--t1);
+    color: #ffffff;
+  }
+
+  .empty-cell {
+    padding: 2.4rem 1.5rem !important;
     text-align: center;
-    gap: 0.4rem;
   }
 
   .empty-state h3 {
-    margin: 0;
-    font-size: 1rem;
+    margin: 0 0 0.3rem;
+    font-size: 0.98rem;
   }
 
   .empty-state p {
     margin: 0;
-    font-size: 0.85rem;
+    font-size: 0.84rem;
     color: var(--screna-text-secondary);
   }
 
@@ -1100,13 +1587,13 @@
     justify-content: space-between;
     gap: 0.75rem 1rem;
     flex-wrap: wrap;
-    padding: 0.85rem 1.15rem;
-    border-top: 1px solid var(--screna-border);
+    padding: 0.85rem 1.1rem;
+    border-top: 1px solid var(--garis-lembut);
     background: var(--screna-surface-2);
   }
 
   .table-count {
-    font-size: 0.82rem;
+    font-size: 0.8rem;
     color: var(--screna-text-secondary);
   }
 
@@ -1148,70 +1635,72 @@
   .modal-overlay {
     position: fixed;
     inset: 0;
-    background: rgba(15, 23, 42, 0.45);
-    backdrop-filter: blur(8px);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 1.25rem;
-    z-index: 65;
+    z-index: 60;
+    background: rgba(15, 23, 42, 0.42);
+    backdrop-filter: blur(6px);
+    display: grid;
+    place-items: center;
+    padding: 1rem;
   }
 
   .modal-box {
     width: 100%;
-    max-width: 460px;
+    max-width: 480px;
+    max-height: 92vh;
+    overflow-y: auto;
     background: var(--screna-surface);
-    border: 1px solid var(--screna-border);
-    border-radius: 22px;
-    padding: 1.5rem;
-    box-shadow: 0 24px 56px rgba(15, 23, 42, 0.25);
+    border: 1px solid var(--screna-glass-border);
+    border-radius: 24px;
+    padding: 1.4rem 1.5rem;
+    box-shadow: var(--screna-shadow-lg);
     display: flex;
     flex-direction: column;
     gap: 1rem;
-    max-height: 92vh;
-    overflow-y: auto;
   }
 
   .modal-box.wide {
-    max-width: 600px;
+    max-width: 640px;
   }
 
   .modal-head {
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
-    gap: 1rem;
+    gap: 0.75rem;
   }
 
   .modal-head h3 {
-    margin: 0 0 0.2rem;
-    font-size: 1.1rem;
-    font-weight: 700;
+    margin: 0;
+    font-size: 1.12rem;
+    font-weight: 800;
   }
 
   .modal-sub {
-    margin: 0;
-    font-size: 0.83rem;
+    margin: 0.25rem 0 0;
+    font-size: 0.8rem;
     color: var(--screna-text-secondary);
   }
 
   .modal-x {
     border: none;
-    background: none;
-    color: var(--screna-text-secondary);
-    font-size: 1.4rem;
+    background: var(--screna-surface-2);
+    color: var(--screna-text);
+    width: 32px;
+    height: 32px;
+    border-radius: 999px;
+    font-size: 1.2rem;
     cursor: pointer;
-    line-height: 1;
+    flex-shrink: 0;
   }
 
   .modal-desc {
     margin: 0;
-    font-size: 0.88rem;
-    line-height: 1.55;
+    font-size: 0.86rem;
     color: var(--screna-text-secondary);
+    line-height: 1.5;
   }
 
-  .create-form {
+  .modal-form {
     display: flex;
     flex-direction: column;
     gap: 0.9rem;
@@ -1220,53 +1709,39 @@
   .form-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.85rem;
+    gap: 0.8rem;
   }
 
   .modal-field {
     display: flex;
     flex-direction: column;
     gap: 0.32rem;
-    font-size: 0.82rem;
-    font-weight: 600;
+  }
+
+  .modal-field span {
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: var(--screna-text-secondary);
+  }
+
+  .modal-field input,
+  .modal-field select,
+  .modal-field textarea {
+    width: 100%;
+    padding: 0.58rem 0.85rem;
+    border-radius: 13px;
+    border: 1px solid var(--screna-border);
+    background: var(--screna-surface-2);
     color: var(--screna-text);
+    font: 500 0.85rem/1.35 var(--screna-font);
   }
 
   .modal-actions {
     display: flex;
+    align-items: center;
     justify-content: flex-end;
-    gap: 0.65rem;
-    margin-top: 0.25rem;
-  }
-
-  .btn-cancel {
-    padding: 0.58rem 1.05rem;
-    border-radius: 999px;
-    border: 1px solid var(--screna-border);
-    background: var(--screna-surface);
-    color: var(--screna-text);
-    font: 600 0.85rem var(--screna-font);
-    cursor: pointer;
-  }
-
-  .btn-primary-solid {
-    padding: 0.58rem 1.2rem;
-    border-radius: 999px;
-    border: none;
-    background: var(--screna-primary-gradient);
-    color: #ffffff;
-    font: 700 0.85rem var(--screna-font);
-    cursor: pointer;
-  }
-
-  .btn-danger-solid {
-    padding: 0.58rem 1.2rem;
-    border-radius: 999px;
-    border: none;
-    background: var(--t1);
-    color: #ffffff;
-    font: 700 0.85rem var(--screna-font);
-    cursor: pointer;
+    gap: 0.6rem;
+    padding-top: 0.25rem;
   }
 
   .sk {
@@ -1274,12 +1749,19 @@
     border-radius: 6px;
     background: var(--screna-surface-2);
   }
-  .sk-name { width: 160px; }
-  .sk-pill { width: 76px; }
-  .sk-str { width: 140px; }
-  .sk-action { width: 120px; margin-left: auto; }
 
-  @media (max-width: 600px) {
+  .sk-wide { width: 170px; }
+  .sk-med { width: 115px; }
+  .sk-sm { width: 72px; }
+  .sk-act { width: 95px; margin-left: auto; }
+
+  @media (max-width: 960px) {
+    .mini-stats {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 640px) {
     .form-grid {
       grid-template-columns: 1fr;
     }
