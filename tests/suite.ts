@@ -1668,6 +1668,133 @@ const apiSuite: Suite = {
       },
     },
     {
+      name: 'Dashboard Klinis Dokter: GET /api/pakar/overview, kontrol peran, bebas kode teknis, dan filter triase antrean',
+      fn: async () => {
+        const admin = await login('admin@healio.id');
+        const budi = await login('budi@healio.id');
+        const sari = await login('sari@healio.id');
+
+        // 1. Pasien dan admin tidak boleh mengakses Dashboard Klinis Dokter
+        assert.equal((await api('GET', '/api/pakar/overview', { token: budi })).status, 403);
+        assert.equal((await api('GET', '/api/pakar/overview', { token: admin })).status, 403);
+        assert.equal((await api('GET', '/api/pakar/overview')).status, 401);
+
+        // 2. Dokter terverifikasi mendapat ringkasan lengkap
+        const ov = await api<{
+          antrean: {
+            totalAktif: number;
+            belumDitinjau: number;
+            tingkatPenyelesaianPersen: number;
+            prioritasTeratas: Array<{
+              keluhanUtama: string;
+              dugaanUtama: string;
+              labelPenanganan: string;
+            }>;
+          };
+          populasi: {
+            totalSkrining: number;
+            trenHarian: Array<{ tanggal: string; total: number }>;
+            distribusiPenanganan: {
+              darurat: { jumlah: number; persen: number };
+              konsultasi: { jumlah: number; persen: number };
+              mandiri: { jumlah: number; persen: number };
+            };
+            distribusiKeluhan: Array<{ label: string; jumlah: number; persen: number }>;
+            distribusiDugaan: Array<{ nama: string; jumlah: number; persen: number }>;
+            lokasiNyeriTersering: Array<{ label: string; jumlah: number; persen: number }>;
+            aturanTersering: Array<{ label: string; jenisLabel: string; jumlah: number; persen: number }>;
+          };
+          tataKelola: {
+            versiAktif: number;
+            jumlahPertanyaan: number;
+            jumlahTandaBahaya: number;
+            jumlahAturan: number;
+            jumlahJalurAktif: number;
+            riwayatVersi: Array<{ versi: number; status: string }>;
+          };
+          kontribusiSaya: {
+            jumlahVersiDisusun: number;
+            jumlahValidasiSelesai: number;
+            totalAktivitas: number;
+          };
+          aktivitasTerbaru: Array<{ id: number; aksi: string }>;
+        }>('GET', '/api/pakar/overview', { token: sari });
+        assert.equal(ov.status, 200, JSON.stringify(ov.body));
+        assert.equal(ov.body.populasi.trenHarian.length, 7);
+        assert.ok(Array.isArray(ov.body.populasi.aturanTersering));
+        assert.ok(ov.body.tataKelola.versiAktif >= 1);
+        assert.ok(ov.body.tataKelola.jumlahPertanyaan >= 1);
+        assert.ok(ov.body.tataKelola.jumlahAturan >= 1);
+        assert.ok(ov.body.tataKelola.jumlahJalurAktif >= 4);
+        assert.ok(ov.body.tataKelola.riwayatVersi.length >= 1);
+        assert.equal(typeof ov.body.kontribusiSaya.jumlahVersiDisusun, 'number');
+        assert.equal(typeof ov.body.kontribusiSaya.totalAktivitas, 'number');
+
+        // 2b. Profil dokter: boleh ubah spesialisasi & instansi, STR & status verifikasi tetap utuh
+        const meBefore = await api<UserProfile>('GET', '/api/auth/me', { token: sari });
+        assert.equal(meBefore.status, 200);
+        const origSpec = meBefore.body.spesialisasi ?? 'Dokter Umum';
+        const origInst = meBefore.body.instansi ?? 'Puskesmas / Klinik';
+        const patched = await api<UserProfile>('PATCH', '/api/users/me', {
+          token: sari,
+          body: {
+            spesialisasi: 'Spesialis Penyakit Dalam',
+            instansi: 'RS Pendidikan Screna',
+          },
+        });
+        assert.equal(patched.status, 200, JSON.stringify(patched.body));
+        assert.equal(patched.body.spesialisasi, 'Spesialis Penyakit Dalam');
+        assert.equal(patched.body.instansi, 'RS Pendidikan Screna');
+        assert.equal(patched.body.nomorStr, meBefore.body.nomorStr);
+        assert.equal(patched.body.statusVerifikasi, 'VERIFIED');
+        // Kembalikan nilai awal agar tidak memengaruhi ekspektasi tes lain
+        await api('PATCH', '/api/users/me', {
+          token: sari,
+          body: { spesialisasi: origSpec, instansi: origInst },
+        });
+
+        // 3. Pastikan label yang dikirim untuk UI bebas kode dokumen (P01)/(G17)/(T1)
+        const leakedCodeRe = /\((P|G|R|F|E)\d+[a-z]?\)|\bT[123]\b/i;
+        for (const item of ov.body.antrean.prioritasTeratas) {
+          assert.equal(leakedCodeRe.test(item.dugaanUtama), false, `Kode bocor di dugaanUtama: ${item.dugaanUtama}`);
+          assert.equal(leakedCodeRe.test(item.labelPenanganan), false, `Kode bocor di labelPenanganan: ${item.labelPenanganan}`);
+          assert.equal(leakedCodeRe.test(item.keluhanUtama), false, `Kode bocor di keluhanUtama: ${item.keluhanUtama}`);
+        }
+        for (const row of ov.body.populasi.distribusiDugaan) {
+          assert.equal(leakedCodeRe.test(row.nama), false, `Kode bocor di distribusiDugaan: ${row.nama}`);
+        }
+
+        // 4. Filter triage di /api/pakar/summaries & pastikan dugaanUtama bersih dari kode
+        const listAll = await api<{
+          items: Array<{ kodeTriase: string; dugaanUtama: string }>;
+          stats: {
+            totalAktif: number;
+            baruCount: number;
+            t1BaruCount: number;
+            t2BaruCount?: number;
+            t3BaruCount?: number;
+            ditinjauCount: number;
+          };
+        }>('GET', '/api/pakar/summaries', { token: sari });
+        assert.equal(listAll.status, 200);
+        assert.equal(typeof listAll.body.stats.t2BaruCount, 'number');
+        assert.equal(typeof listAll.body.stats.t3BaruCount, 'number');
+        for (const item of listAll.body.items) {
+          assert.equal(leakedCodeRe.test(item.dugaanUtama), false, `Kode bocor di summaries: ${item.dugaanUtama}`);
+        }
+
+        const listT1 = await api<{ items: Array<{ kodeTriase: string }> }>(
+          'GET',
+          '/api/pakar/summaries?triage=T1',
+          { token: sari }
+        );
+        assert.equal(listT1.status, 200);
+        for (const item of listT1.body.items) {
+          assert.equal(item.kodeTriase, 'T1');
+        }
+      },
+    },
+    {
       name: 'Endpoint API tak dikenal → 404 JSON; rute SPA → HTML',
       fn: async () => {
         const r = await api('GET', '/api/tidak-ada');
