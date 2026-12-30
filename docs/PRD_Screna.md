@@ -190,20 +190,19 @@ Sebagai pasien, saya ingin akun yang aman supaya riwayat saya bisa disinkronkan 
 
 Sebagai pengguna yang sedang mengeluh, saya ingin pertanyaan yang sesuai keluhan saya, dengan bentuk jawaban yang masuk akal, lalu melihat hasil beserta alasannya.
 
-Alur (K10):
+Alur ringkas 4 tahap (K10 diperbarui K13, selesai dalam ±45–90 detik):
 
-1. **Pembuka.** Bila ada draf: "Lanjutkan atau mulai baru?". Lalu informed consent (UU PDP) dan **Skrining untuk siapa** (diri sendiri memakai profil akun; anggota keluarga/anak mengisi usia dan jenis kelamin subjek). Muat basis pengetahuan lokal (versi_kb), buat id_sesi (UUID), simpan draf otomatis.
-2. **Pilih satu keluhan utama** (yang paling mengganggu): A dada/ulu hati, B BAB cair, C sulit BAB, D nyeri perut.
-3. **Tahap 1, tanda bahaya.** G17–G21 dan G23 selalu ditanyakan; G22 hanya untuk subjek perempuan usia reproduktif. Urutan disesuaikan keluhan (A: G21 dulu; B: G19, G18 dulu; C: G20, G18 dulu; D: G20, G22 dulu), tetapi daftarnya tidak pernah dikurangi.
-   - Jawaban Ya dicatat sebagai red flag dan skrining **tetap berlanjut** (K6).
-   - Sejak red flag pertama, setiap layar menampilkan banner merah "Anda melaporkan tanda bahaya. Jangan menunda: Hubungi 119" dengan tombol 119 dan "Lewati sisa pertanyaan dan lihat hasil".
-4. **Tahap 2, informasi umum (3 layar, sama untuk semua jalur).**
-   - F01 durasi: chip < 3 hari, 3–6, 7–13, 14–20, ≥ 21 hari, atau isian 0–365.
-   - Kondisi Anda (centang; sebagian terisi dari profil): hamil (perempuan), penyakit kronis, imunokompromais (F02, usia dihitung otomatis), rutin minum NSAID atau nyeri ulu hati menjalar ke punggung (F04), pernah didiagnosis alergi makanan/intoleransi laktosa (E11).
-   - Tanda waspada (F03): sulit/nyeri menelan, BB turun tanpa sebab, muntah berulang, pucat ekstrem, pola BAB berubah mendadak.
-5. **Tahap 3, jalur keluhan.** Satu layar pemicu (centang, "dalam 3 hari terakhir") lalu pertanyaan gejala sesuai jalur, dimulai dari gejala kunci (Tabel jalur di bagian Sistem pakar). Pertanyaan turunan dilewati bila gejala kuncinya tidak ada dan dicatat sebagai "tidak ditanyakan", bukan "Tidak". Setiap jalur memuat pertanyaan silang keselamatan (G16, dan G15 bila G16 Ya) kecuali jalur C.
-6. **"Ada keluhan lain juga?"** Bila ya, pilih keluhan kedua; jalurnya ditambahkan tanpa mengulang pertanyaan yang sudah dijawab.
-7. **Inferensi**: forward chaining hybrid + CF (lihat bagian Sistem pakar), lalu transaksi atomik ke Room (< 20 ms): sesi, jawaban (termasuk pemicu), dugaan, jejak aturan, waktu consent, versi KB. Setelah itu sinkronisasi idempoten ke server (antrean pending sync bila offline).
+1. **Pembuka & Langkah 1 — Subjek + Keluhan Utama (1 layar).** Bila ada draf: "Lanjutkan atau mulai baru?". Lalu informed consent (UU PDP). Di bagian atas layar Keluhan Utama terdapat toggle subjek (*Diri sendiri* default memakai profil akun termasuk riwayat alergi E11; *Anggota keluarga/anak* mengisi usia dan jenis kelamin subjek), diikuti pilih 1 keluhan utama: A dada/ulu hati, B BAB cair, C sulit BAB, D nyeri perut. Muat basis pengetahuan lokal (`versi_kb`), buat `id_sesi` (UUID), simpan draf otomatis.
+2. **Langkah 2 — Tanda Bahaya (1 Layar Fokus).** G17–G21 dan G23 selalu ditampilkan; G22 hanya untuk subjek perempuan usia reproduktif (12–50 tahun). Urutan memprioritaskan bahaya paling dekat dengan keluhan utama, tetapi daftarnya tidak pernah dikurangi.
+   - Pasien wajib menekan konfirmasi eksplisit *"Tidak ada satu pun tanda bahaya di atas, Lanjutkan"* bila tidak ada yang dicentang.
+   - Bila ≥ 1 dicentang, banner merah "Anda melaporkan tanda bahaya. Jangan menunda: Hubungi 119" (K6) langsung aktif bersama tombol utama *"Segera Lihat Panduan IGD"* dan opsi *"Lanjut isi detail gejala untuk catatan IGD"*.
+3. **Langkah 3 — Gejala Inti Jalur (2–5 layar, 12 gejala inti).** Tanpa pembuka redundan di Jalur A; hanya Jalur D yang menampilkan Peta Lokasi Nyeri interaktif sebelum `G16`. Pertanyaan memakai tipe jawaban objektif (K5, data-driven dari KB v2), berurutan dari gejala kunci ke turunan dengan gerbang deterministik (turunan dilewati dicatat "tidak ditanyakan" = CF 0). Pertanyaan silang keselamatan `G16` (+ `G15` bila Ya) selalu hadir di jalur A, B, dan D.
+4. **Langkah 4 — Durasi & Faktor Risiko Penentu Triase (1 layar dinamis).**
+   - `F01` durasi: 3 chip cepat sesuai ambang jalur (A: `<7 / 7–13 / ≥14`; B: `<3 / 3–6 / ≥7`; C: `<7 / 7–20 / ≥21`; D: `<24 jam / 1–2 / ≥3 hari`) atau isian 0–365.
+   - `F02` kelompok rentan: usia `<5`/`≥60` otomatis dari profil/subjek; centang ringkas hamil (perempuan 12–50 thn) dan penyakit kronis berat/imun rendah.
+   - Risiko terfokus per jalur (`F03`, `F04`, `E02`, `E05`, `E08`, `E10`, hanya 2–4 butir yang benar-benar menentukan triase). Riwayat alergi (`E11`) otomatis dari profil (`T38`); jam terakhir makan (`E09`) hanya tampil kondisional bila nyeri kanan bawah / G16 Ya / red flag.
+   - Tombol utama *"Lihat Hasil Skrining"* dan tombol opsional *"Punya keluhan pencernaan lain juga?"* di bagian bawah (tanpa mengulang pertanyaan yang sudah dijawab).
+5. **Inferensi**: forward chaining hybrid + CF (data-driven dari `kb.rules`, `kb.pathways`, `cfPakar`), lalu transaksi atomik ke Room (< 20 ms) dan sinkronisasi idempoten ke server.
 
 - Satu pertanyaan per layar untuk gejala dan red flag; layar centang untuk kondisi, tanda waspada, dan pemicu. Bentuk jawaban mengikuti tipe pertanyaan (K5).
 - Bantuan: tautan "Apa maksudnya?", gambar lokasi nyeri (jalur D), dan gambar Bristol Stool Chart.
@@ -236,7 +235,7 @@ Ditampilkan untuk T2, T3, dan R20.
 - Panel "Mengapa hasil ini?" berisi aturan yang terpicu dalam bahasa awam, dan bagian "Jawaban Anda" dengan sorotan jawaban penentu.
 - Langkah selanjutnya dengan batas waktu (mis. konsultasi dokter dalam 24–72 jam).
 - Tab edukasi non-farmakologis Lakukan, Hindari, Segera ke dokter bila (Tabel 4.10 PAIM). Saran yang sesuai dengan pemicu yang dicentang ditampilkan paling atas (Tabel 4.11 PAIM), misalnya "beri jarak 2–3 jam antara makan malam dan tidur" bila E06 dicentang. Untuk R20 ditampilkan edukasi pemantauan umum.
-- Aksi: Bagikan ke Dokter, Unduh PDF, Skrining Ulang, Kembali ke Beranda.
+- Aksi: Buka Peta & Cari Faskes Terdekat di tab `Faskes` sesuai triase (K14: `T2` menyorot Puskesmas/Klinik/RS; `T3` menyorot Apotek untuk Oralit/termometer/konsultasi apoteker) atau pintasan langsung ke Google Maps, Bagikan ke Dokter, Unduh PDF, Skrining Ulang, Kembali ke Beranda.
 - ReminderWorker dijadwalkan otomatis: 12 jam untuk T2, 24 jam untuk T3 dan R20.
 - Kriteria terima: TC03–TC09, TC12, TC18, TC19, TC21, TC23, TC26–TC29 sesuai tabel uji.
 
@@ -263,10 +262,11 @@ Ditampilkan untuk T2, T3, dan R20.
 
 ### F-9 Edukasi (P1)
 
-- Konten 5 penyakit dari cache Room (offline-ready), disinkronkan mengikuti versi_kb.
-- Cari dan filter kategori: GERD, Gastritis, Diare, Konstipasi, Apendisitis.
-- Detail materi tervalidasi dokter dengan tab Lakukan, Hindari, Segera ke Dokter/IGD.
-- CTA "Punya gejala serupa?" membuka consent skrining.
+- **20 modul edukasi non-farmakologis siap offline** (disinkronkan mengikuti `versi_kb`, data-driven dari KB v2 untuk pengelolaan Ahli Pakar S9 & Admin S10):
+  - **5 profil lengkap gangguan pencernaan (`P01–P05`)**: gambaran umum & mekanisme awam, gejala khas, penyebab & faktor pemicu, tab *Lakukan / Hindari / Ke Dokter & IGD* (memisahkan tanda konsultasi T2 vs darurat IGD T1), *Mitos vs Fakta Klinis*, dan referensi pedoman klinis (ACG 2022, NICE CG184, WGO/WHO, Rome IV/AGA, WSES 2020, Kemenkes PPK FKTP).
+  - **15 panduan praktis pencernaan**: 7 Tanda Bahaya (IGD/119), Beda GERD vs Maag vs Usus Buntu, Skala Tinja Bristol 1–7 & Arti Warna Feses, Panduan Hidrasi & Dehidrasi Dewasa/Anak, 5 Kunci Keamanan Pangan WHO, Alergi vs Intoleransi Makanan & Anafilaksis, Bahaya Swamedikasi Sembarangan, Persiapan Konsultasi Dokter/IGD, Pola Makan/Tidur/Puasa Ramah Lambung, Stres & Gut–Brain Axis + Napas Diafragma, Panduan Serat Lokal 20–30 g/hari, Pencernaan Ibu Hamil, Diare/Nyeri Perut Balita & Anak, Pencernaan Lansia (≥ 60 thn), serta Cuci Tangan 6 Langkah WHO & Pencegahan Penularan di Rumah.
+- Pencarian menyeluruh (judul, gejala, pemicu, mitos/fakta, kata kunci awam) dan filter kategori (`Semua`, `Gangguan Pencernaan`, `Keselamatan & IGD`, `Pola Makan & Hidrasi`, `Panduan Praktis`).
+- CTA "Punya gejala serupa? Mulai Skrining" membuka consent skrining. Tanpa rekomendasi obat atau dosis.
 
 ### F-10 Profil, pengaturan, dan privasi (P1)
 
@@ -419,14 +419,14 @@ Pemicu ditanyakan dalam satu layar centang sesuai jalur ("dalam 3 hari terakhir"
 | E10 | Keluhan muncul setelah makan makanan yang biasanya membuat alergi atau "tidak cocok" (susu, seafood, kacang, telur, gandum, lainnya) | Semua | R21; edukasi menghindari pemicu |
 | E11 | Pernah didiagnosis dokter alergi makanan atau intoleransi laktosa (dari profil) | Semua (layar Kondisi Anda) | Membedakan reaksi baru (R21) dan yang sudah diketahui |
 
-### Jalur pertanyaan per keluhan (K10)
+### Jalur pertanyaan per keluhan (K10 disempurnakan K13)
 
-| Jalur | Pertanyaan pembuka (hanya pengarah) | Urutan gejala: kunci → turunan | Gerbang (turunan dilewati bila…) | Pertanyaan silang keselamatan |
-| --- | --- | --- | --- | --- |
-| A Dada/ulu hati | "Rasanya paling seperti apa?" (panas terbakar di dada / perih di ulu hati / keduanya), menentukan G01 atau G05 yang ditanyakan dulu | G01 → G02 → G03 → G04; G05 → G06 → G07 → G08 | G01 = 0 hari → lewati G02–G04; G05 = tidak ada → lewati G07, G08 (G06 tetap) | G16 (+ G15 bila Ya): nyeri apendisitis sering dimulai di ulu hati |
-| B BAB cair | – | G09 → G10 → G06 → G11 | G09 = 0–2 kali → lewati G10 | G16 (+ G15): apendisitis bisa disertai diare |
-| C Sulit BAB | – | G13 → G12 → G14 → G07 | Bristol 3–7 → lewati G12, G14, G07 | Sudah tercakup G20 dan F03 |
-| D Nyeri perut | "Tunjuk lokasi nyeri" di gambar perut (ulu hati / sekitar pusar / kanan bawah / kiri bawah / menyebar), mengatur urutan dan mengisi ringkasan | G16 → G15 → G11 → G06 → G08; bila lokasi ulu hati, pertanyaan inti jalur A ikut ditanyakan | G16 = Tidak → lewati G15 | Lokasi nyeri tidak pernah dipakai untuk melewati G16 |
+| Jalur | Pembuka | Urutan gejala inti (12 gejala) | Gerbang efisiensi (turunan dilewati bila…) | Pertanyaan silang keselamatan | Risiko penentu triase (Langkah 4) |
+| --- | --- | --- | --- | --- | --- |
+| A Dada/ulu hati | – *(dihapus, K13)* | `G01` → `G02` *(gabungan refluks/asam/berbaring)* → `G05` → `G06` *(mual/begah/cepat kenyang)* | `G01 = 0 hari` → lewati `G02` | `G16` (+ `G15` bila Ya) | `F03` GI atas, `F04` NSAID/tembus punggung, `E10` |
+| B BAB cair | – | `G09` → `G11` → `G10` *(kram/mulas/mual)* | `G09 = 0–2×` → lewati `G10` | `G16` (+ `G15` bila Ya) | `E05` antibiotik 3 bln, `E02` keracunan bersama, `F03`, `E10` |
+| C Sulit BAB | – | `G13` (Bristol) → `G12` → `G14` *(mengejan/tak tuntas/begah)* | `G13` normal ∧ `G12 ≥ 3×` → lewati `G14` | Tercakup `G20` & `F03` | `F03` perubahan BAB mendadak / BB turun / pucat, `E08` obat baru |
+| D Nyeri perut | Peta Lokasi Nyeri interaktif | `G16` → `G15` → `G11` → `G06` *(mual/hilang nafsu makan)* → `G05`/`G01` *(bila ulu hati & ¬G16)* | `G15` hanya bila `G16 = Ya` atau lokasi RLQ/pusar | Lokasi nyeri tidak pernah melewati `G16` | `F03`, `F04` NSAID, `E10`, `E09` *(kondisional RLQ/G16/RF)* |
 
 Gerbang aman karena hanya melewati gejala yang tidak bisa mengaktifkan aturan tanpa gejala kuncinya (mis. R03 dan R04 sama-sama mensyaratkan G01). Red flag tidak pernah dilewati. Gejala yang sudah dijawab di jalur lain tidak ditanyakan ulang. Kalimat pertanyaan boleh berbeda per jalur dengan kode yang sama (mis. G06 "Apakah perihnya disertai mual?" di jalur A dan "Apakah diarenya disertai mual?" di jalur B).
 
@@ -551,13 +551,13 @@ Tombol 119 dan Hubungi Keluarga memakai Intent.ACTION_DIAL sehingga tidak membut
 
 | Elemen | Spesifikasi |
 | --- | --- |
-| Gaya | Apple-inspired minimalism, warna dominan Deep Medical Cyan (K12). Acuan rinci di kode: `ui/theme/DESIGN_SYSTEM.md` |
-| Warna primer | Terang `#08829F` (kontras 4,52:1 terhadap putih), gelap `#22D3EE`; aksen `#22D3EE`/`#67E8F9`; gradien hero `#0E7490` → `#0891B2` |
+| Gaya | Sky Medical Blue + Obsidian Ink modern & lega (K15, menggantikan K12). Acuan rinci di kode: `ui/theme/DESIGN_SYSTEM.md` |
+| Warna primer | Terang `#1D74D8` (kontras 4,68:1 terhadap putih), gelap `#58AEFF`; aksen Sky `#318FE4` & Obsidian Ink CTA `#181D24`; gradien hero `#2886E6` → `#53AAF7`; *sky mist* `#CFE7FF` → `#EAF4FF` |
 | Warna triase | Token semantik `triageSurfaceColors(code)` dan `triageBadgeColor(code)`; T1 danger `#C62828`, T2 warn (`#B45309` / latar `#FFFBEB`), T3 success (`#047857` / latar `#ECFDF5`); jangan hardcode warna di layar |
-| Netral | Terang: latar `#F5F9FA`, permukaan `#FFFFFF`, teks `#0F172A` / `#475569`; gelap: latar `#0B1319`, permukaan `#111C24`, teks `#F1F5F9` / `#94A3B8` |
+| Netral | Terang: latar `#F5F9FE`, permukaan `#FFFFFF`, sub-tile `#F1F6FD`, teks `#141921` / `#526071`; gelap: latar `#0B121C`, permukaan `#121C2A`, sub-tile `#182537`, teks `#F2F6FC` / `#98A9BE` |
 | Tipografi | Plus Jakarta Sans (lokal, 4 weight): largeTitle 30 sp, title1 24 sp, title2 20 sp, headline/body 16 sp, footnote 13 sp, caption 12/11 sp |
-| Spasi dan bentuk | Grid 4/8 dp, margin layar 20 dp, tinggi tombol 52 dp, target sentuh ≥ 48 dp; radius kartu 18 dp, tombol 14 dp; web 12 kolom |
-| Navigasi | Bottom navigation: Beranda, Riwayat, Edukasi, Profil; tata letak tablet 640 dp |
+| Spasi dan bentuk | Grid 4/8 dp, margin layar 20 dp, tinggi tombol 52 dp, target sentuh ≥ 48 dp; radius kartu 20 dp, hero/bento 26 dp, tombol & input 16 dp, search bar & dock `pill`; web 12 kolom |
+| Navigasi | Floating Pill Dock 5 tab (K14/K15): Beranda, Riwayat, Faskes, Edukasi, Profil; tata letak tablet 640 dp |
 | Komponen jawaban | Tombol Ya/Tidak besar, chip frekuensi, kartu intensitas 3 tingkat, grid gambar Bristol 1–7, chip suhu, gambar lokasi nyeri, layar centang pemicu |
 | Tema | Material 3 (`ScrenaTheme`), tema gelap adaptif, SplashScreen API, ikon adaptif monokrom |
 
@@ -593,6 +593,7 @@ Alur mengikuti enam diagram alur sistem: Login (mobile), Beranda, Core Screening
 | history | HistoryScreen | S7 | - |
 | history/{sessionId} | HistoryDetailScreen | S7 | sessionId: String |
 | share/{sessionId} | ShareWizardScreen | S8 | sessionId: String |
+| facilities | FacilityScreen (lokasi on-device GPS/manual, pratinjau peta OSM, 5 kategori faskes → Google Maps; K14) | Tab | - |
 | education | EducationListScreen | Tab | - |
 | education/{diseaseCode} | EducationDetailScreen | Tab | diseaseCode: P01 sampai P05 |
 | profile | ProfileScreen | Tab | - |

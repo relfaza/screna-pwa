@@ -372,11 +372,11 @@ const apiSuite: Suite = {
     {
       name: 'Registrasi pasien (Android) dengan OTP, login, dan /auth/me',
       fn: async () => {
-        // Jalur lama tanpa OTP tidak lagi menerima pasien.
+        // K3: Pendaftaran publik /api/auth/register dinonaktifkan (pasien wajib OTP Android, pakar dibuat Admin).
         const old = await api('POST', '/api/auth/register', {
           body: { nama: 'Rani', email: 'rani.uji@contoh.id', password: 'rahasia123', peran: 'pasien', disclaimerDisetujui: true },
         });
-        assert.equal(old.status, 400);
+        assert.equal(old.status, 403);
 
         const reg = await registerPatient({ nama: 'Rani Uji', email: 'Rani.Uji@Contoh.id', password: 'rahasia123', tanggalLahir: '1999-04-12' });
         assert.equal(reg.user.email, 'rani.uji@contoh.id');
@@ -449,7 +449,7 @@ const apiSuite: Suite = {
         });
         assert.deepEqual(Object.keys(mismatch.body.detail.fields), ['konfirmasiPassword']);
         const base = { nama: 'X Uji', email: 'x@contoh.id', peran: 'dokter', disclaimerDisetujui: true };
-        assert.equal((await api('POST', '/api/auth/register', { body: { ...base, password: 'rahasia123' } })).status, 400);
+        assert.equal((await api('POST', '/api/auth/register', { body: { ...base, password: 'rahasia123' } })).status, 403);
       },
     },
     {
@@ -676,7 +676,7 @@ const apiSuite: Suite = {
         });
         assert.equal(share.status, 200, JSON.stringify(share.body));
         assert.equal(share.body.status, 'AKTIF');
-        assert.match(share.body.token, /^HLO-/);
+        assert.match(share.body.token, /^SCR-/);
         shareToken = share.body.token;
         shareId = share.body.id;
       },
@@ -1044,6 +1044,178 @@ const apiSuite: Suite = {
         const { db } = await fixture();
         const left = await db.query<{ n: number }>('SELECT COUNT(*)::int AS n FROM berbagi_hasil WHERE sesi_id = $1', [savedSessionId]);
         assert.equal(left.rows[0].n, 0);
+      },
+    },
+    {
+      name: 'Sinkronisasi Screna Android <-> Web: /api/home, clientUuid idempotent, K3 buat/reset Pakar, open-code, notifikasi, revoke-all, hapus akun',
+      fn: async () => {
+        const admin = await login('admin@healio.id');
+
+        // 1. Pasien ditolak masuk di portal web (K3)
+        const patientWeb = await api('POST', '/api/auth/login', {
+          body: { identitas: 'dina@healio.id', password: 'Healio123!', aplikasi: 'web' },
+        });
+        assert.equal(patientWeb.status, 403);
+
+        // 2. Pendaftaran pakar publik ditolak 403 (K3)
+        const pubPakar = await api('POST', '/api/pakar/auth/register', {
+          body: { nama: 'dr. Gelap', email: 'gelap@screna.id', password: 'Password1!', nomorStr: '31.1.1.100.4.25.123456' },
+        });
+        assert.equal(pubPakar.status, 403);
+
+        // 3. Admin membuat akun Pakar baru -> wajibGantiSandi = true
+        const created = await api<{ item: { id: number; email: string }; temporaryPassword: string }>(
+          'POST',
+          '/api/admin/staff',
+          {
+            token: admin,
+            body: {
+              nama: 'dr. Citra Kusuma',
+              email: 'citra@screna.id',
+              nomorStr: '31.1.1.100.4.25.888111',
+              instansi: 'RSUD Screna',
+              spesialisasi: 'Penyakit Dalam',
+            },
+          }
+        );
+        assert.equal(created.status, 200, JSON.stringify(created.body));
+        assert.ok(created.body.temporaryPassword.length >= 8);
+
+        const citraLogin = await api<AuthResponse>('POST', '/api/admin/auth/login', {
+          body: { identitas: 'citra@screna.id', password: created.body.temporaryPassword },
+        });
+        assert.equal(citraLogin.status, 200, JSON.stringify(citraLogin.body));
+        assert.equal(citraLogin.body.user.wajibGantiSandi, true);
+
+        // 4. Pakar mengganti sandi sementara -> wajibGantiSandi = false
+        const changedPw = await api<{ ok: boolean; token: string; user: UserProfile }>('PATCH', '/api/users/me/password', {
+          token: citraLogin.body.token,
+          body: {
+            passwordLama: created.body.temporaryPassword,
+            passwordBaru: 'CitraBaru123!',
+            konfirmasiPassword: 'CitraBaru123!',
+          },
+        });
+        assert.equal(changedPw.status, 200, JSON.stringify(changedPw.body));
+        assert.equal(changedPw.body.user.wajibGantiSandi, false);
+        const citraToken = changedPw.body.token;
+
+        // 5. Pasien menyimpan skrining dengan clientUuid (idempotent) + painLocation + lastMealTime
+        const syncPatient = await registerPatient({
+          nama: 'Nadia Sync',
+          email: 'nadia.sync@contoh.id',
+          password: 'Password123',
+        });
+        const nadiaToken = syncPatient.token;
+
+        // Update riwayat alergi
+        const patchProfile = await api<UserProfile>('PATCH', '/api/users/me', {
+          token: nadiaToken,
+          body: { riwayatAlergi: 'Alergi kacang dan susu sapi' },
+        });
+        assert.equal(patchProfile.status, 200);
+        assert.equal(patchProfile.body.riwayatAlergi, 'Alergi kacang dan susu sapi');
+
+        const screeningBody = {
+          clientUuid: 'uuid-sync-android-001',
+          complaintCategory: 'CHEST_EPIGASTRIC',
+          painLocation: 'EPIGASTRIUM',
+          lastMealTime: '2 jam lalu',
+          answers: { G01: true, G02: true, G17: false, G18: false, G19: false, G20: false },
+          durationDays: 5,
+          isVulnerable: false,
+          hasAlarmSigns: false,
+          consent: true,
+        };
+        const s1 = await api<{ id: number; deduplicated?: boolean }>('POST', '/api/screenings', {
+          token: nadiaToken,
+          body: screeningBody,
+        });
+        assert.equal(s1.status, 200, JSON.stringify(s1.body));
+        const s2 = await api<{ id: number; deduplicated?: boolean }>('POST', '/api/screenings', {
+          token: nadiaToken,
+          body: screeningBody,
+        });
+        assert.equal(s2.status, 200);
+        assert.equal(s2.body.id, s1.body.id, 'clientUuid harus idempotent');
+        const listNadia = await api<SessionSummary[]>('GET', '/api/screenings', { token: nadiaToken });
+        assert.equal(listNadia.body.length, 1, 'tidak boleh ada duplikasi sesi untuk clientUuid sama');
+
+        // 6. Pasien membagikan hasil ke dr. Citra -> Pakar membuka via kode SCR-... -> simpan catatan -> notifikasi masuk ke Android!
+        const sh = await api<ShareInfo>('POST', '/api/shares', {
+          token: nadiaToken,
+          body: {
+            sessionId: s1.body.id,
+            doctorId: created.body.item.id,
+            options: { jawaban: true, jejakAturan: true, konteks: true },
+            durasiHari: 3,
+            consent: true,
+          },
+        });
+        assert.equal(sh.status, 200, JSON.stringify(sh.body));
+        assert.match(sh.body.token, /^SCR-/);
+
+        const openedByCode = await api<{ ok: boolean; detail: { id: number; kode: string; lokasiNyeri: string | null } }>(
+          'POST',
+          '/api/pakar/summaries/open-code',
+          { token: citraToken, body: { kode: sh.body.token } }
+        );
+        assert.equal(openedByCode.status, 200, JSON.stringify(openedByCode.body));
+        assert.equal(openedByCode.body.detail.kode, sh.body.token);
+        assert.equal(openedByCode.body.detail.lokasiNyeri, 'EPIGASTRIUM');
+
+        const noteRes = await api('POST', `/api/pakar/summaries/${openedByCode.body.detail.id}/note`, {
+          token: citraToken,
+          body: { catatan: 'Hindari berbaring 3 jam setelah makan dan pantau gejala.' },
+        });
+        assert.equal(noteRes.status, 200, JSON.stringify(noteRes.body));
+
+        // 7. Cek GET /api/home & GET /api/notifications di Android pasien (field persis seperti HomeResponseDto)
+        const home = await api<{
+          profil: { nama: string };
+          sesiTerakhir: { id: number; activeShares: number } | null;
+          notifikasi: { unreadCount: number; items: Array<{ id: number; tipe: string; dibaca: boolean }> };
+          versiKb: number;
+        }>('GET', '/api/home', { token: nadiaToken });
+        assert.equal(home.status, 200, JSON.stringify(home.body));
+        assert.equal(home.body.profil.nama, 'Nadia Sync');
+        assert.equal(home.body.sesiTerakhir?.id, s1.body.id);
+        assert.equal(home.body.sesiTerakhir?.activeShares, 1);
+        assert.ok(home.body.notifikasi.unreadCount >= 1);
+        const notifId = home.body.notifikasi.items[0].id;
+        assert.equal(home.body.notifikasi.items[0].tipe, 'DOCTOR_NOTE');
+
+        const markRead = await api('PATCH', `/api/notifications/${notifId}/read`, { token: nadiaToken });
+        assert.equal(markRead.status, 200);
+        const notifAfter = await api<Array<{ id: number; dibaca: boolean }>>('GET', '/api/notifications', {
+          token: nadiaToken,
+        });
+        assert.equal(notifAfter.status, 200);
+        assert.equal(notifAfter.body.filter((n) => !n.dibaca).length, 0);
+
+        // 8. Revoke all shares & hapus akun pasien
+        const revAll = await api<{ ok: boolean; revokedCount: number }>('POST', '/api/shares/revoke-all', {
+          token: nadiaToken,
+        });
+        assert.equal(revAll.status, 200);
+        assert.equal(revAll.body.revokedCount, 1);
+
+        const delAcc = await api('DELETE', '/api/users/me', {
+          token: nadiaToken,
+          body: { password: 'Password123' },
+        });
+        assert.equal(delAcc.status, 200);
+        assert.equal((await api('GET', '/api/auth/me', { token: nadiaToken })).status, 401);
+
+        // 9. Admin reset sandi dr. Citra -> token lama dicabut
+        const resetRes = await api<{ temporaryPassword: string }>(
+          'POST',
+          `/api/admin/staff/${created.body.item.id}/reset-password`,
+          { token: admin }
+        );
+        assert.equal(resetRes.status, 200, JSON.stringify(resetRes.body));
+        assert.ok(resetRes.body.temporaryPassword.length >= 8);
+        assert.equal((await api('GET', '/api/auth/me', { token: citraToken })).status, 401);
       },
     },
     {
